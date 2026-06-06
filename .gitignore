@@ -14,7 +14,8 @@ data/
 .env.local
 .env.*.local
 
-# WhatsApp ephemeral cache (session is committed in .wwebjs_auth/ for VM deploy)
+# WhatsApp session cache (scan QR on first run; not committed)
+.wwebjs_auth/
 .wwebjs_cache/
 
 # OS / editor

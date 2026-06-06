@@ -31,8 +31,7 @@ app.listen(PORT, () => {
   console.log(`[server] Listening on http://localhost:${PORT}`);
 });
 
-// Initialise the WhatsApp client immediately on startup.
-// Session is reused from .wwebjs_auth/ — no QR scan needed after first link.
+// Initialise WhatsApp on startup. First run prints a QR code; later runs reuse .wwebjs_auth/.
 initWhatsApp().catch((err) => {
   console.error("[whatsapp] Failed to initialise:", err);
 });
