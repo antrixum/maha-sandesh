@@ -21,6 +21,7 @@ const MAX_INIT_ATTEMPTS = 3;
 const INIT_RETRY_DELAY_MS = 30_000;
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
 const SESSION_DIR = process.env.WHATSAPP_SESSION_DIR?.trim() || ".wwebjs_auth";
+const PAIR_PHONE = process.env.WHATSAPP_PAIR_PHONE?.replace(/\D/g, "") || "";
 
 const SYSTEM_CHROMIUM_PATHS = [
   "/usr/bin/chromium-browser",
@@ -118,14 +119,47 @@ async function destroyClient(): Promise<void> {
   ready = false;
 }
 
+function buildClientOptions(): ConstructorParameters<typeof Client>[0] {
+  const opts: ConstructorParameters<typeof Client>[0] = {
+    authStrategy: new LocalAuth({ dataPath: SESSION_DIR }),
+    puppeteer: buildPuppeteerOptions(),
+  };
+
+  if (PAIR_PHONE) {
+    opts.pairWithPhoneNumber = {
+      phoneNumber: PAIR_PHONE,
+      showNotification: true,
+      intervalMs: 180_000,
+    };
+    console.log(
+      `[whatsapp] Pairing-code mode — phone ${PAIR_PHONE} (no QR)`
+    );
+  }
+
+  return opts;
+}
+
 function connectClient(): Promise<void> {
   return new Promise((resolve, reject) => {
-    client = new Client({
-      authStrategy: new LocalAuth({ dataPath: SESSION_DIR }),
-      puppeteer: buildPuppeteerOptions(),
+    client = new Client(buildClientOptions());
+
+    client.on("code", (code: string) => {
+      console.log("[whatsapp] ────────────────────────────────────────");
+      console.log(`[whatsapp] Pairing code: ${code}`);
+      console.log("[whatsapp] On your phone:");
+      console.log("[whatsapp]   Settings → Linked devices → Link a device");
+      console.log(
+        "[whatsapp]   → Link with phone number instead → enter code above"
+      );
+      console.log("[whatsapp] ────────────────────────────────────────");
     });
 
     client.on("qr", (qr: string) => {
+      if (PAIR_PHONE) {
+        console.warn(
+          "[whatsapp] QR fallback shown — pairing code should be used; check WHATSAPP_PAIR_PHONE"
+        );
+      }
       console.log("[whatsapp] Scan the QR code below with your WhatsApp app:");
       qrcode.generate(qr, { small: true });
     });
