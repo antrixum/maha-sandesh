@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalRefNum, type ResolutionRow } from "./types.js";
 import { syncScrapedRowsToSupabase } from "./supabaseSync.js";
+import { initWhatsApp, isWhatsAppReady } from "./whatsapp.js";
 
 const LIST_URL = "https://gr.maharashtra.gov.in/1145/Government-Resolutions";
 const DATA_TABLE = "#SitePH_dgvDocuments";
@@ -223,6 +224,18 @@ async function scrapeAllPages(): Promise<ResolutionRow[]> {
 
 // ── Public entry points ───────────────────────────────────────────────────────
 
+/** Start WhatsApp after Playwright closes so both Chromiums don't compete for RAM. */
+async function ensureWhatsAppReady(): Promise<void> {
+  if (isWhatsAppReady()) return;
+  log("WhatsApp not ready — initialising before notifications …");
+  try {
+    await initWhatsApp();
+    log("WhatsApp ready — notifications will be sent");
+  } catch (err) {
+    log("WhatsApp init failed — matches will be logged only:", err);
+  }
+}
+
 /** Scrape all pages, write to JSON, then sync to Supabase. */
 export async function run(): Promise<void> {
   log("Starting full scrape run …");
@@ -238,6 +251,7 @@ export async function run(): Promise<void> {
   );
   log(`Saved ${resolutions.length} unique row(s) → ${OUTPUT_FILE}`);
 
+  await ensureWhatsAppReady();
   log("Starting Supabase sync …");
   await syncScrapedRowsToSupabase(resolutions);
   log("Run complete");
@@ -249,6 +263,7 @@ export async function syncOnly(): Promise<void> {
   const rows = await loadResolutionsJson(OUTPUT_FILE);
   log(`Loaded ${rows.length} row(s) from ${OUTPUT_FILE}`);
 
+  await ensureWhatsAppReady();
   log("Starting Supabase sync …");
   await syncScrapedRowsToSupabase(rows);
   log("Sync-only run complete");

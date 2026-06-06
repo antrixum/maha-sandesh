@@ -13,36 +13,60 @@ let client: InstanceType<typeof Client> | null = null;
 let ready = false;
 let initPromise: Promise<void> | null = null;
 
-// ── Public API ────────────────────────────────────────────────────────────────
+const MAX_INIT_ATTEMPTS = 3;
+const INIT_RETRY_DELAY_MS = 30_000;
+const READY_TIMEOUT_MS = 10 * 60 * 1000;
 
-/**
- * Initialises the WhatsApp client exactly once.
- * On first run a QR code is printed to the terminal — scan it with the
- * WhatsApp mobile app to authenticate. The session is then persisted to
- * `.wwebjs_auth/` so subsequent restarts skip the QR step.
- *
- * Call this once at server startup (e.g. in `src/index.ts`) before any
- * messages are sent.
- */
-export function initWhatsApp(): Promise<void> {
-  if (initPromise) return initPromise;
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
-  initPromise = new Promise((resolve, reject) => {
+function buildPuppeteerOptions(): {
+  headless: boolean;
+  executablePath?: string;
+  args: string[];
+} {
+  const executablePath = process.env.PUPPETEER_EXECUTABLE_PATH?.trim();
+  const opts = {
+    headless: true,
+    args: [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      "--disable-extensions",
+      "--disable-software-rasterizer",
+      "--disable-background-networking",
+      "--disable-default-apps",
+      "--disable-sync",
+      "--mute-audio",
+    ],
+    ...(executablePath ? { executablePath } : {}),
+  };
+  if (executablePath) {
+    console.log(`[whatsapp] Using Chromium at ${executablePath}`);
+  } else {
+    console.log("[whatsapp] Using bundled Puppeteer Chromium");
+  }
+  return opts;
+}
+
+async function destroyClient(): Promise<void> {
+  if (!client) return;
+  try {
+    await client.destroy();
+  } catch {
+    // Browser may already be dead after Target closed.
+  }
+  client = null;
+  ready = false;
+}
+
+function connectClient(): Promise<void> {
+  return new Promise((resolve, reject) => {
     client = new Client({
       authStrategy: new LocalAuth(),
-      puppeteer: {
-        headless: true,
-        args: [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
-          "--disable-dev-shm-usage",
-          "--disable-gpu",
-          "--no-zygote",
-          "--single-process",
-          "--disable-extensions",
-          "--disable-software-rasterizer",
-        ],
-      },
+      puppeteer: buildPuppeteerOptions(),
     });
 
     client.on("qr", (qr: string) => {
@@ -64,7 +88,7 @@ export function initWhatsApp(): Promise<void> {
           "[whatsapp] ready event not received after 10 min — Chromium may be OOM-killed or hung"
         );
       }
-    }, 10 * 60 * 1000);
+    }, READY_TIMEOUT_MS);
 
     client.on("ready", () => {
       clearTimeout(readyTimeout);
@@ -74,6 +98,7 @@ export function initWhatsApp(): Promise<void> {
     });
 
     client.on("auth_failure", (msg: string) => {
+      clearTimeout(readyTimeout);
       console.error("[whatsapp] Authentication failed:", msg);
       ready = false;
       reject(new Error(`WhatsApp auth failure: ${msg}`));
@@ -86,15 +111,52 @@ export function initWhatsApp(): Promise<void> {
     });
 
     void client.initialize().catch((err: unknown) => {
+      clearTimeout(readyTimeout);
       const msg = err instanceof Error ? err.message : String(err);
       console.error("[whatsapp] Initialize failed:", msg);
       ready = false;
-      initPromise = null;
-      client = null;
       reject(err instanceof Error ? err : new Error(msg));
     });
   });
+}
 
+async function initWithRetries(): Promise<void> {
+  for (let attempt = 1; attempt <= MAX_INIT_ATTEMPTS; attempt++) {
+    try {
+      console.log(`[whatsapp] Starting init (attempt ${attempt}/${MAX_INIT_ATTEMPTS}) …`);
+      await connectClient();
+      return;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[whatsapp] Init attempt ${attempt}/${MAX_INIT_ATTEMPTS} failed: ${msg}`);
+      await destroyClient();
+
+      if (attempt === MAX_INIT_ATTEMPTS) {
+        initPromise = null;
+        throw err instanceof Error ? err : new Error(msg);
+      }
+
+      console.log(`[whatsapp] Retrying in ${INIT_RETRY_DELAY_MS / 1000}s …`);
+      await sleep(INIT_RETRY_DELAY_MS);
+    }
+  }
+}
+
+// ── Public API ────────────────────────────────────────────────────────────────
+
+/**
+ * Initialises the WhatsApp client exactly once.
+ * On first run a QR code is printed to the terminal — scan it with the
+ * WhatsApp mobile app to authenticate. The session is then persisted to
+ * `.wwebjs_auth/` so subsequent restarts skip the QR step.
+ *
+ * Call this once at server startup (e.g. in `src/index.ts`) before any
+ * messages are sent.
+ */
+export function initWhatsApp(): Promise<void> {
+  if (initPromise) return initPromise;
+
+  initPromise = initWithRetries();
   return initPromise;
 }
 
