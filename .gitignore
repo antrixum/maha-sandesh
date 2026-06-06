@@ -17,7 +17,6 @@ data/
 # WhatsApp session cache
 .wwebjs_auth/
 .wwebjs_cache/
-.baileys_auth/
 
 # OS / editor
 .DS_Store

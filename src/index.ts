@@ -4,6 +4,7 @@ import cron from "node-cron";
 import { run as scrapeAndSync } from "./websiteScraper.js";
 import {
   initWhatsApp,
+  isWhatsAppInitializing,
   isWhatsAppReady,
   shutdownWhatsApp,
 } from "./whatsapp.js";
@@ -31,8 +32,7 @@ app.listen(PORT, () => {
 });
 
 // Initialise the WhatsApp client immediately on startup.
-// A QR code will be printed to the terminal on first run — scan it once with
-// the WhatsApp mobile app. The session is then cached in .baileys_auth/.
+// Session is reused from .wwebjs_auth/ — no QR scan needed after first link.
 initWhatsApp().catch((err) => {
   console.error("[whatsapp] Failed to initialise:", err);
 });
@@ -48,6 +48,14 @@ process.on("SIGINT", () => void shutdown("SIGINT"));
 
 // Scrape Maharashtra Government Resolutions and sync to Supabase every hour.
 cron.schedule("*/10 * * * *", async () => {
+  // On low-RAM VMs, Playwright + Puppeteer Chromium together trigger OOM kills.
+  if (isWhatsAppInitializing()) {
+    console.log(
+      "[cron] WhatsApp still initializing — skipping scrape this cycle to avoid OOM"
+    );
+    return;
+  }
+
   console.log("[cron] Starting government resolution scrape …");
   try {
     await scrapeAndSync();
