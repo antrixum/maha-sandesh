@@ -5,7 +5,6 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalRefNum, type ResolutionRow } from "./types.js";
 import { syncScrapedRowsToSupabase } from "./supabaseSync.js";
-import { initWhatsApp, isWhatsAppReady } from "./whatsapp.js";
 
 const LIST_URL = "https://gr.maharashtra.gov.in/1145/Government-Resolutions";
 const DATA_TABLE = "#SitePH_dgvDocuments";
@@ -219,13 +218,6 @@ async function scrapeAllPages(): Promise<ResolutionRow[]> {
 /** Scrape all pages, write to JSON, then sync to Supabase. */
 export async function run(): Promise<void> {
   log("Starting full scrape run …");
-  if (!isWhatsAppReady()) {
-    log("WhatsApp not ready — starting init in background (scrape won't wait) …");
-    void initWhatsApp().catch((err) => {
-      log("WhatsApp init failed (scrape continues):", err);
-    });
-  }
-
   const resolutions = await scrapeAllPages();
 
   const payload = { resolutions, scrapedAt: new Date().toISOString() };
@@ -246,13 +238,6 @@ export async function run(): Promise<void> {
 /** Skip scraping — load the existing JSON file and re-sync to Supabase. */
 export async function syncOnly(): Promise<void> {
   log(`Sync-only mode — loading ${OUTPUT_FILE}`);
-  if (!isWhatsAppReady()) {
-    log("WhatsApp not ready — starting init in background …");
-    void initWhatsApp().catch((err) => {
-      log("WhatsApp init failed (sync continues):", err);
-    });
-  }
-
   const rows = await loadResolutionsJson(OUTPUT_FILE);
   log(`Loaded ${rows.length} row(s) from ${OUTPUT_FILE}`);
 

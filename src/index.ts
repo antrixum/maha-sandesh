@@ -2,7 +2,11 @@ import "dotenv/config";
 import express, { type Request, type Response } from "express";
 import cron from "node-cron";
 import { run as scrapeAndSync } from "./websiteScraper.js";
-import { initWhatsApp, isWhatsAppReady } from "./whatsapp.js";
+import {
+  initWhatsApp,
+  isWhatsAppInitializing,
+  isWhatsAppReady,
+} from "./whatsapp.js";
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -35,6 +39,14 @@ initWhatsApp().catch((err) => {
 
 // Scrape Maharashtra Government Resolutions and sync to Supabase every hour.
 cron.schedule("*/10 * * * *", async () => {
+  // On low-RAM VMs, Playwright + Puppeteer Chromium together trigger OOM kills.
+  if (isWhatsAppInitializing()) {
+    console.log(
+      "[cron] WhatsApp still initializing — skipping scrape this cycle to avoid OOM"
+    );
+    return;
+  }
+
   console.log("[cron] Starting government resolution scrape …");
   try {
     await scrapeAndSync();

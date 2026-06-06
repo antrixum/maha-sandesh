@@ -14,10 +14,12 @@ Both WhatsApp (Puppeteer) and the scraper (Playwright) need Chromium and system 
 
 ## VM sizing
 
-| Machine | RAM | Notes |
-|---------|-----|-------|
-| **e2-micro** | 1 GB | Works with swap; may OOM during hourly scrape |
+
+| Machine      | RAM  | Notes                                                  |
+| ------------ | ---- | ------------------------------------------------------ |
+| **e2-micro** | 1 GB | Works with swap; may OOM during hourly scrape          |
 | **e2-small** | 2 GB | Recommended if Chromium crashes or process gets killed |
+
 
 Rough memory use:
 
@@ -468,16 +470,18 @@ sudo systemctl daemon-reload
 
 ## Quick reference
 
-| Task | Command |
-|------|---------|
-| Start service | `sudo systemctl start gov-server` |
-| Stop service | `sudo systemctl stop gov-server` |
-| Restart | `sudo systemctl restart gov-server` |
-| Status | `sudo systemctl status gov-server` |
-| Live logs | `sudo journalctl -u gov-server -f` |
-| Health | `curl http://localhost:3000/health` |
-| Build | `npm ci && npm run build` |
-| Manual scrape | `node dist/websiteScraper.js` |
+
+| Task          | Command                             |
+| ------------- | ----------------------------------- |
+| Start service | `sudo systemctl start gov-server`   |
+| Stop service  | `sudo systemctl stop gov-server`    |
+| Restart       | `sudo systemctl restart gov-server` |
+| Status        | `sudo systemctl status gov-server`  |
+| Live logs     | `sudo journalctl -u gov-server -f`  |
+| Health        | `curl http://localhost:3000/health` |
+| Build         | `npm ci && npm run build`           |
+| Manual scrape | `node dist/websiteScraper.js`       |
+
 
 ---
 
@@ -485,4 +489,5 @@ sudo systemctl daemon-reload
 
 - **Docker** — extra overhead on 1 GB RAM; systemd is simpler
 - **Public port 3000** — app is a background worker; SSH + localhost health checks are enough
-- **`/opt` directory** — `~/workspace/gov/gov-server` works fine if systemd paths match
+- `**/opt` directory** — `~/workspace/gov/gov-server` works fine if systemd paths match
+

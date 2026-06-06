@@ -37,6 +37,10 @@ export function initWhatsApp(): Promise<void> {
           "--disable-setuid-sandbox",
           "--disable-dev-shm-usage",
           "--disable-gpu",
+          "--no-zygote",
+          "--single-process",
+          "--disable-extensions",
+          "--disable-software-rasterizer",
         ],
       },
     });
@@ -50,7 +54,20 @@ export function initWhatsApp(): Promise<void> {
       console.log("[whatsapp] Authenticated — session saved");
     });
 
+    client.on("loading_screen", (percent: number, message: string) => {
+      console.log(`[whatsapp] Loading: ${percent}% — ${message}`);
+    });
+
+    const readyTimeout = setTimeout(() => {
+      if (!ready) {
+        console.error(
+          "[whatsapp] ready event not received after 3 min — Chromium may be OOM-killed or hung"
+        );
+      }
+    }, 3 * 60 * 1000);
+
     client.on("ready", () => {
+      clearTimeout(readyTimeout);
       console.log("[whatsapp] Client ready — messages can now be sent");
       ready = true;
       resolve();
@@ -84,6 +101,11 @@ export function initWhatsApp(): Promise<void> {
 /** True once the client has completed authentication and is ready to send. */
 export function isWhatsAppReady(): boolean {
   return ready;
+}
+
+/** True while init is in progress (Puppeteer Chromium is open). */
+export function isWhatsAppInitializing(): boolean {
+  return initPromise !== null && !ready;
 }
 
 /**
