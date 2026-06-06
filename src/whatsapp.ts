@@ -31,8 +31,13 @@ export function initWhatsApp(): Promise<void> {
     client = new Client({
       authStrategy: new LocalAuth(),
       puppeteer: {
-        // Reuse the system Chromium that Playwright downloaded when possible.
-        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+        headless: true,
+        args: [
+          "--no-sandbox",
+          "--disable-setuid-sandbox",
+          "--disable-dev-shm-usage",
+          "--disable-gpu",
+        ],
       },
     });
 
@@ -60,9 +65,17 @@ export function initWhatsApp(): Promise<void> {
     client.on("disconnected", (reason: string) => {
       console.warn("[whatsapp] Disconnected:", reason);
       ready = false;
+      initPromise = null;
     });
 
-    client.initialize();
+    void client.initialize().catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[whatsapp] Initialize failed:", msg);
+      ready = false;
+      initPromise = null;
+      client = null;
+      reject(err instanceof Error ? err : new Error(msg));
+    });
   });
 
   return initPromise;
