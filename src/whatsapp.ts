@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { chromium as playwrightChromium } from "playwright";
 
 // whatsapp-web.js is CommonJS; use createRequire for clean interop in NodeNext ESM.
 const require = createRequire(import.meta.url);
@@ -41,15 +42,32 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+function getPlaywrightChromiumPath(): string | undefined {
+  try {
+    const path = playwrightChromium.executablePath();
+    return path && existsSync(path) ? path : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function resolveChromiumPath(): string | undefined {
   const fromEnv = process.env.PUPPETEER_EXECUTABLE_PATH?.trim();
   if (fromEnv) {
     if (existsSync(fromEnv)) return fromEnv;
-    console.warn(`[whatsapp] PUPPETEER_EXECUTABLE_PATH not found: ${fromEnv}`);
+    console.warn(
+      `[whatsapp] PUPPETEER_EXECUTABLE_PATH not found: ${fromEnv} — ignoring`
+    );
+    delete process.env.PUPPETEER_EXECUTABLE_PATH;
   }
+
   for (const path of SYSTEM_CHROMIUM_PATHS) {
     if (existsSync(path)) return path;
   }
+
+  const playwrightPath = getPlaywrightChromiumPath();
+  if (playwrightPath) return playwrightPath;
+
   return undefined;
 }
 
@@ -79,8 +97,10 @@ function buildPuppeteerOptions(): {
     console.log(`[whatsapp] Using Chromium at ${executablePath}`);
   } else {
     console.warn(
-      "[whatsapp] No system Chromium found — using bundled Puppeteer binary " +
-        "(often fails on e2-micro; run: sudo apt install -y chromium-browser)"
+      "[whatsapp] No Chromium found — install one of:\n" +
+        "  npx playwright install chromium   (recommended; already used by scraper)\n" +
+        "  sudo snap install chromium          (Ubuntu 22.04)\n" +
+        "  npx puppeteer browsers install chrome"
     );
   }
   return opts;
