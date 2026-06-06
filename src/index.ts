@@ -34,7 +34,7 @@ initWhatsApp().catch((err) => {
 });
 
 // Scrape Maharashtra Government Resolutions and sync to Supabase every hour.
-cron.schedule("0 * * * *", async () => {
+cron.schedule("*/10 * * * *", async () => {
   console.log("[cron] Starting government resolution scrape …");
   try {
     await scrapeAndSync();
