@@ -20,6 +20,7 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 const MAX_INIT_ATTEMPTS = 3;
 const INIT_RETRY_DELAY_MS = 30_000;
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
+const SESSION_DIR = process.env.WHATSAPP_SESSION_DIR?.trim() || ".wwebjs_auth";
 
 const SYSTEM_CHROMIUM_PATHS = [
   "/usr/bin/chromium-browser",
@@ -120,7 +121,7 @@ async function destroyClient(): Promise<void> {
 function connectClient(): Promise<void> {
   return new Promise((resolve, reject) => {
     client = new Client({
-      authStrategy: new LocalAuth(),
+      authStrategy: new LocalAuth({ dataPath: SESSION_DIR }),
       puppeteer: buildPuppeteerOptions(),
     });
 
