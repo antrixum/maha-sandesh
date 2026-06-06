@@ -61,10 +61,10 @@ export function initWhatsApp(): Promise<void> {
     const readyTimeout = setTimeout(() => {
       if (!ready) {
         console.error(
-          "[whatsapp] ready event not received after 3 min — Chromium may be OOM-killed or hung"
+          "[whatsapp] ready event not received after 10 min — Chromium may be OOM-killed or hung"
         );
       }
-    }, 3 * 60 * 1000);
+    }, 10 * 60 * 1000);
 
     client.on("ready", () => {
       clearTimeout(readyTimeout);

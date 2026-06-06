@@ -11,6 +11,13 @@ const DATA_TABLE = "#SitePH_dgvDocuments";
 const OUTPUT_FILE =
   process.env.OUTPUT_FILE?.trim() || "government-resolutions.json";
 
+// Tuned for slow VMs (e.g. GCP e2-micro). Playwright default is 30s.
+const GOTO_TIMEOUT_MS = 240_000;
+const NETWORK_IDLE_TIMEOUT_MS = 120_000;
+const TABLE_VISIBLE_TIMEOUT_MS = 120_000;
+const LANGUAGE_SWITCH_DELAY_MS = 3_000;
+const PAGE_SETTLE_DELAY_MS = 2_000;
+
 function log(message: string, ...args: unknown[]): void {
   console.log(`[scraper] ${message}`, ...args);
 }
@@ -37,7 +44,7 @@ async function clickEnglishIfNeeded(page: Page): Promise<void> {
   log("Switching page language to English …");
   await btn.click({ force: true, timeout: 0 });
   await page.waitForLoadState("domcontentloaded").catch(() => {});
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(LANGUAGE_SWITCH_DELAY_MS);
   log("Language switched to English");
 }
 
@@ -160,21 +167,22 @@ async function scrapeAllPages(): Promise<ResolutionRow[]> {
   log(`Launching browser (headless) — target: ${LIST_URL}`);
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
+  page.setDefaultTimeout(TABLE_VISIBLE_TIMEOUT_MS);
   await page.setViewportSize({ width: 1400, height: 900 });
 
   try {
     log("Navigating to list page …");
     await page.goto(LIST_URL, {
       waitUntil: "domcontentloaded",
-      timeout: 120_000,
+      timeout: GOTO_TIMEOUT_MS,
     });
     await clickEnglishIfNeeded(page);
     await page
-      .waitForLoadState("networkidle", { timeout: 60_000 })
+      .waitForLoadState("networkidle", { timeout: NETWORK_IDLE_TIMEOUT_MS })
       .catch(() => {});
     await page
       .locator(DATA_TABLE)
-      .waitFor({ state: "visible", timeout: 60_000 });
+      .waitFor({ state: "visible", timeout: TABLE_VISIBLE_TIMEOUT_MS });
     log("Document table ready — starting pagination");
 
     let pageNum = 1;
@@ -193,12 +201,12 @@ async function scrapeAllPages(): Promise<ResolutionRow[]> {
       log(`Moving to page ${pageNum + 1} …`);
       pageNum += 1;
       await page
-        .waitForLoadState("networkidle", { timeout: 45_000 })
+        .waitForLoadState("networkidle", { timeout: NETWORK_IDLE_TIMEOUT_MS })
         .catch(() => {});
       await page
         .locator(DATA_TABLE)
-        .waitFor({ state: "visible", timeout: 30_000 });
-      await page.waitForTimeout(750);
+        .waitFor({ state: "visible", timeout: TABLE_VISIBLE_TIMEOUT_MS });
+      await page.waitForTimeout(PAGE_SETTLE_DELAY_MS);
     }
   } finally {
     await browser.close();
