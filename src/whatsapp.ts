@@ -21,6 +21,12 @@ const MAX_INIT_ATTEMPTS = 3;
 const INIT_RETRY_DELAY_MS = 30_000;
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
 const SESSION_DIR = process.env.WHATSAPP_SESSION_DIR?.trim() || ".wwebjs_auth";
+const PROTOCOL_TIMEOUT_MS =
+  Number(process.env.WHATSAPP_PROTOCOL_TIMEOUT_MS || 600_000) || 600_000;
+const SEND_DELAY_MS =
+  Number(process.env.WHATSAPP_SEND_DELAY_MS || 1_000) || 1_000;
+
+let lastSendAt = 0;
 
 const SYSTEM_CHROMIUM_PATHS = [
   "/usr/bin/chromium-browser",
@@ -75,11 +81,13 @@ function resolveChromiumPath(): string | undefined {
 function buildPuppeteerOptions(): {
   headless: boolean;
   executablePath?: string;
+  protocolTimeout: number;
   args: string[];
 } {
   const executablePath = resolveChromiumPath();
   const opts = {
     headless: true,
+    protocolTimeout: PROTOCOL_TIMEOUT_MS,
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
@@ -105,6 +113,35 @@ function buildPuppeteerOptions(): {
     );
   }
   return opts;
+}
+
+function formatWhatsAppError(err: unknown): string {
+  if (err instanceof Error) {
+    // Puppeteer often puts the real cause in stack; message alone can be "t".
+    return err.stack ?? err.message;
+  }
+  return String(err);
+}
+
+async function waitBetweenSends(): Promise<void> {
+  const elapsed = Date.now() - lastSendAt;
+  const wait = SEND_DELAY_MS - elapsed;
+  if (wait > 0) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  lastSendAt = Date.now();
+}
+
+async function resolveChatId(digits: string): Promise<string | null> {
+  if (!client) return null;
+
+  const numberId = await client.getNumberId(digits);
+  if (!numberId?._serialized) {
+    console.warn(`[whatsapp] ${digits} is not registered on WhatsApp — skipping`);
+    return null;
+  }
+
+  return numberId._serialized;
 }
 
 async function destroyClient(): Promise<void> {
@@ -263,12 +300,18 @@ export async function sendWhatsAppMessage(
     );
     return;
   }
-  const chatId = `${digits}@c.us`;
+
   try {
-    await client.sendMessage(chatId, text);
-    console.log(`[whatsapp] Sent message to ${digits}`);
+    await waitBetweenSends();
+
+    const chatId = await resolveChatId(digits);
+    if (!chatId) return;
+
+    await client.sendMessage(chatId, text, { sendSeen: false });
+    console.log(`[whatsapp] Sent message to ${digits} (${chatId})`);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`[whatsapp] Failed to send to ${digits}: ${msg}`);
+    console.error(
+      `[whatsapp] Failed to send to ${digits}:\n${formatWhatsAppError(err)}`
+    );
   }
 }
