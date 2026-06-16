@@ -4,7 +4,13 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalRefNum, type ResolutionRow } from "./types.js";
-import { syncScrapedRowsToSupabase } from "./supabaseSync.js";
+import {
+  fetchMaxRefIdFromDb,
+  resolutionToGovResRow,
+  syncNewGovResRows,
+  syncScrapedRowsToSupabase,
+  type GovResRow,
+} from "./supabaseSync.js";
 import { ensureWhatsAppReady } from "./whatsapp.js";
 
 const LIST_URL = "https://gr.maharashtra.gov.in/1145/Government-Resolutions";
@@ -18,6 +24,12 @@ const NETWORK_IDLE_TIMEOUT_MS = 120_000;
 const TABLE_VISIBLE_TIMEOUT_MS = 120_000;
 const LANGUAGE_SWITCH_DELAY_MS = 3_000;
 const PAGE_SETTLE_DELAY_MS = 2_000;
+
+/** Stop pagination once a page has no rows newer than the DB high-water mark. */
+const SCRAPE_EARLY_STOP = process.env.SCRAPE_EARLY_STOP !== "0";
+/** Safety cap on pages per run (0 = unlimited). */
+const SCRAPE_MAX_PAGES =
+  Number(process.env.SCRAPE_MAX_PAGES || 0) || 0;
 
 function log(message: string, ...args: unknown[]): void {
   console.log(`[scraper] ${message}`, ...args);
@@ -128,44 +140,37 @@ async function goToNextPage(page: Page): Promise<boolean> {
   return false;
 }
 
-// ── Deduplication ─────────────────────────────────────────────────────────────
+// ── Incremental scrape ──────────────────────────────────────────────────────────
 
-function collectUniqueResolutions(rows: ResolutionRow[]): ResolutionRow[] {
-  const seen = new Set<string>();
-  const out: ResolutionRow[] = [];
-  for (const row of rows) {
-    const k =
-      canonicalRefNum(row) ?? row.referenceNumber.replace(/\s+/g, "").trim();
-    if (!k || seen.has(k)) continue;
-    seen.add(k);
-    out.push(row);
-  }
-  const duplicates = rows.length - out.length;
-  if (duplicates > 0) {
-    log(`Removed ${duplicates} duplicate row(s) — ${out.length} unique remaining`);
-  }
-  return out;
-}
+type ScrapeResult = {
+  /** Raw scraped rows (only new when early-stop is on). */
+  resolutions: ResolutionRow[];
+  pagesVisited: number;
+  earlyStopped: boolean;
+};
 
-// ── File I/O ──────────────────────────────────────────────────────────────────
-
-async function loadResolutionsJson(filePath: string): Promise<ResolutionRow[]> {
-  const raw = JSON.parse(await readFile(filePath, "utf-8")) as {
-    resolutions?: unknown;
-  };
-  if (!Array.isArray(raw.resolutions)) {
-    throw new Error(`${filePath}: expected { resolutions: [...] }`);
-  }
-  return raw.resolutions as ResolutionRow[];
-}
-
-// ── Scraping ──────────────────────────────────────────────────────────────────
-
-async function scrapeAllPages(): Promise<ResolutionRow[]> {
+/**
+ * Scrapes list pages newest-first. When `maxRefId` is set and early-stop is
+ * enabled, stops once a full page has no rows newer than the DB high-water mark.
+ * Only matching rows are kept — not the entire catalog.
+ */
+async function scrapeResolutions(opts: {
+  maxRefId: string | null;
+  earlyStop: boolean;
+}): Promise<ScrapeResult> {
   const startedAt = Date.now();
   const resolutions: ResolutionRow[] = [];
+  const seen = new Set<string>();
+  let pagesVisited = 0;
+  let earlyStopped = false;
 
   log(`Launching browser (headless) — target: ${LIST_URL}`);
+  if (opts.earlyStop && opts.maxRefId) {
+    log(`Early-stop enabled — DB high-water ref_id=${opts.maxRefId}`);
+  } else if (opts.earlyStop) {
+    log("Early-stop enabled — empty DB, will scan all pages this run");
+  }
+
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   page.setDefaultTimeout(TABLE_VISIBLE_TIMEOUT_MS);
@@ -186,21 +191,49 @@ async function scrapeAllPages(): Promise<ResolutionRow[]> {
       .waitFor({ state: "visible", timeout: TABLE_VISIBLE_TIMEOUT_MS });
     log("Document table ready — starting pagination");
 
-    let pageNum = 1;
     for (;;) {
+      pagesVisited += 1;
       const pageRows = await extractGrid(page);
-      resolutions.push(...pageRows);
+      let newOnPage = 0;
+
+      for (const row of pageRows) {
+        const ref = canonicalRefNum(row);
+        if (!ref || seen.has(ref)) continue;
+        seen.add(ref);
+        if (opts.earlyStop && opts.maxRefId && ref <= opts.maxRefId) continue;
+        resolutions.push(row);
+        newOnPage += 1;
+      }
+
       log(
-        `Page ${pageNum}: extracted ${pageRows.length} row(s) — running total ${resolutions.length}`
+        `Page ${pagesVisited}: ${pageRows.length} row(s) on page, ` +
+          `${newOnPage} new — running total ${resolutions.length}`
       );
 
-      if (!(await goToNextPage(page))) {
-        log(`No next-page link — finished after ${pageNum} page(s)`);
+      if (
+        opts.earlyStop &&
+        opts.maxRefId &&
+        pageRows.length > 0 &&
+        newOnPage === 0
+      ) {
+        log(
+          `Early-stop: page ${pagesVisited} has no rows newer than ${opts.maxRefId}`
+        );
+        earlyStopped = true;
         break;
       }
 
-      log(`Moving to page ${pageNum + 1} …`);
-      pageNum += 1;
+      if (SCRAPE_MAX_PAGES > 0 && pagesVisited >= SCRAPE_MAX_PAGES) {
+        log(`Reached SCRAPE_MAX_PAGES=${SCRAPE_MAX_PAGES} — stopping`);
+        break;
+      }
+
+      if (!(await goToNextPage(page))) {
+        log(`No next-page link — finished after ${pagesVisited} page(s)`);
+        break;
+      }
+
+      log(`Moving to page ${pagesVisited + 1} …`);
       await page
         .waitForLoadState("networkidle", { timeout: NETWORK_IDLE_TIMEOUT_MS })
         .catch(() => {});
@@ -214,39 +247,100 @@ async function scrapeAllPages(): Promise<ResolutionRow[]> {
     log("Browser closed");
   }
 
-  const unique = collectUniqueResolutions(resolutions);
   log(
     `Scrape complete in ${((Date.now() - startedAt) / 1000).toFixed(1)}s — ` +
-      `${resolutions.length} raw row(s), ${unique.length} unique`
+      `${pagesVisited} page(s), ${resolutions.length} new row(s)` +
+      (earlyStopped ? " (early-stop)" : "")
   );
-  return unique;
+
+  return { resolutions, pagesVisited, earlyStopped };
 }
 
-// ── Public entry points ───────────────────────────────────────────────────────
+function toGovResRows(rows: ResolutionRow[]): GovResRow[] {
+  const out: GovResRow[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const payload = resolutionToGovResRow(row);
+    if (!payload || seen.has(payload.ref_id)) continue;
+    seen.add(payload.ref_id);
+    out.push(payload);
+  }
+  return out;
+}
 
-/** Scrape all pages, write to JSON, then sync to Supabase. */
-export async function run(): Promise<void> {
-  log("Starting full scrape run …");
-  const resolutions = await scrapeAllPages();
+// ── File I/O ──────────────────────────────────────────────────────────────────
 
-  const payload = { resolutions, scrapedAt: new Date().toISOString() };
+async function loadResolutionsJson(filePath: string): Promise<ResolutionRow[]> {
+  const raw = JSON.parse(await readFile(filePath, "utf-8")) as {
+    resolutions?: unknown;
+  };
+  if (!Array.isArray(raw.resolutions)) {
+    throw new Error(`${filePath}: expected { resolutions: [...] }`);
+  }
+  return raw.resolutions as ResolutionRow[];
+}
+
+async function writeScrapeOutput(
+  resolutions: ResolutionRow[],
+  meta: { maxRefId: string | null; earlyStopped: boolean; pagesVisited: number }
+): Promise<void> {
+  const payload = {
+    scrapedAt: new Date().toISOString(),
+    maxRefId: meta.maxRefId,
+    earlyStopped: meta.earlyStopped,
+    pagesVisited: meta.pagesVisited,
+    resolutions,
+  };
   log(`Writing ${resolutions.length} row(s) → ${OUTPUT_FILE}`);
   await mkdir(dirname(OUTPUT_FILE), { recursive: true });
-  await writeFile(
-    OUTPUT_FILE,
-    `${JSON.stringify(payload, null, 2)}\n`,
-    "utf-8"
-  );
-  log(`Saved ${resolutions.length} unique row(s) → ${OUTPUT_FILE}`);
+  // Compact JSON — pretty-print doubles memory and disk for large catalogs.
+  await writeFile(OUTPUT_FILE, `${JSON.stringify(payload)}\n`, "utf-8");
+}
 
+async function prepareWhatsAppForNotifications(): Promise<void> {
   try {
     await ensureWhatsAppReady();
     log("WhatsApp ready — notifications will be sent");
   } catch (err) {
     log("WhatsApp not ready — matches will be logged only:", err);
   }
+}
+
+// ── Public entry points ───────────────────────────────────────────────────────
+
+/** Scrape (incrementally when possible), write JSON, then sync to Supabase. */
+export async function run(): Promise<void> {
+  log("Starting full scrape run …");
+
+  let maxRefId: string | null = null;
+  if (SCRAPE_EARLY_STOP) {
+    try {
+      maxRefId = await fetchMaxRefIdFromDb();
+    } catch (err) {
+      log("Could not read DB high-water ref_id — scraping all pages:", err);
+    }
+  }
+
+  const { resolutions, pagesVisited, earlyStopped } = await scrapeResolutions({
+    maxRefId,
+    earlyStop: SCRAPE_EARLY_STOP,
+  });
+
+  await writeScrapeOutput(resolutions, {
+    maxRefId,
+    earlyStopped,
+    pagesVisited,
+  });
+
+  await prepareWhatsAppForNotifications();
+
   log("Starting Supabase sync …");
-  await syncScrapedRowsToSupabase(resolutions);
+  if (SCRAPE_EARLY_STOP && maxRefId !== null) {
+    const payloads = toGovResRows(resolutions);
+    await syncNewGovResRows(payloads);
+  } else {
+    await syncScrapedRowsToSupabase(resolutions);
+  }
   log("Run complete");
 }
 
@@ -256,12 +350,8 @@ export async function syncOnly(): Promise<void> {
   const rows = await loadResolutionsJson(OUTPUT_FILE);
   log(`Loaded ${rows.length} row(s) from ${OUTPUT_FILE}`);
 
-  try {
-    await ensureWhatsAppReady();
-    log("WhatsApp ready — notifications will be sent");
-  } catch (err) {
-    log("WhatsApp not ready — matches will be logged only:", err);
-  }
+  await prepareWhatsAppForNotifications();
+
   log("Starting Supabase sync …");
   await syncScrapedRowsToSupabase(rows);
   log("Sync-only run complete");
