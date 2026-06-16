@@ -42,12 +42,18 @@ function normalizePhone(p: number | null): string {
 }
 
 function formatGrMessage(gr: GovResRow): string {
+  const dept =
+    gr.department_name != null
+      ? deptCodeToName(gr.department_name) ??
+        `Department #${gr.department_name}`
+      : "Unknown Department";
   const lines = [
-    "New Maharashtra Government Resolution (GR) Alert",
-    "A new Government Resolution has been published on the Maharashtra Government GR Portal.",
+    "📋 *New Government Resolution*",
     "",
-    gr.title ? `Title: ${gr.title}` : null,
-    gr.pdf_link ? `Read the full GR: ${gr.pdf_link}` : null,
+    `*Department:* ${dept}`,
+    gr.title ? `*Title:* ${gr.title}` : null,
+    gr.gr_date ? `*Date:* ${gr.gr_date}` : null,
+    gr.pdf_link ? `*PDF:* ${gr.pdf_link}` : null,
   ].filter((l): l is string => l !== null);
   return lines.join("\n");
 }
