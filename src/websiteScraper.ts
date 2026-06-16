@@ -5,7 +5,8 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalRefNum, type ResolutionRow } from "./types.js";
 import {
-  fetchMaxRefIdFromDb,
+  findExistingRefIds,
+  readSupabaseConfigForScrape,
   resolutionToGovResRow,
   syncNewGovResRows,
   syncScrapedRowsToSupabase,
@@ -25,8 +26,13 @@ const TABLE_VISIBLE_TIMEOUT_MS = 120_000;
 const LANGUAGE_SWITCH_DELAY_MS = 3_000;
 const PAGE_SETTLE_DELAY_MS = 2_000;
 
-/** Stop pagination once a page has no rows newer than the DB high-water mark. */
+/**
+ * Stop after N consecutive pages where every ref_id is already in the DB.
+ * Does not assume ref_id sort order (refs are YYYYMMDD + random + dept).
+ */
 const SCRAPE_EARLY_STOP = process.env.SCRAPE_EARLY_STOP !== "0";
+const SCRAPE_EARLY_STOP_STREAK =
+  Number(process.env.SCRAPE_EARLY_STOP_STREAK || 2) || 2;
 /** Safety cap on pages per run (0 = unlimited). */
 const SCRAPE_MAX_PAGES =
   Number(process.env.SCRAPE_MAX_PAGES || 0) || 0;
@@ -143,32 +149,41 @@ async function goToNextPage(page: Page): Promise<boolean> {
 // ── Incremental scrape ──────────────────────────────────────────────────────────
 
 type ScrapeResult = {
-  /** Raw scraped rows (only new when early-stop is on). */
+  /** Rows not yet stored in the DB (when early-stop uses DB checks). */
   resolutions: ResolutionRow[];
   pagesVisited: number;
   earlyStopped: boolean;
+  /** True when per-page DB existence checks ran during the scrape. */
+  usedDbEarlyStop: boolean;
 };
 
 /**
- * Scrapes list pages newest-first. When `maxRefId` is set and early-stop is
- * enabled, stops once a full page has no rows newer than the DB high-water mark.
- * Only matching rows are kept — not the entire catalog.
+ * Scrapes list pages and keeps only rows whose ref_id is not in the DB.
+ * Early-stop: after `streakTarget` consecutive pages with zero new ref_ids,
+ * assuming the portal lists recent GRs first (ref_id order is not relied on).
  */
 async function scrapeResolutions(opts: {
-  maxRefId: string | null;
   earlyStop: boolean;
+  streakTarget: number;
 }): Promise<ScrapeResult> {
   const startedAt = Date.now();
   const resolutions: ResolutionRow[] = [];
   const seen = new Set<string>();
   let pagesVisited = 0;
   let earlyStopped = false;
+  let consecutiveKnownPages = 0;
+  const canUseDbEarlyStop = opts.earlyStop && readSupabaseConfigForScrape();
 
   log(`Launching browser (headless) — target: ${LIST_URL}`);
-  if (opts.earlyStop && opts.maxRefId) {
-    log(`Early-stop enabled — DB high-water ref_id=${opts.maxRefId}`);
+  if (canUseDbEarlyStop) {
+    log(
+      `Early-stop enabled — stop after ${opts.streakTarget} consecutive page(s) ` +
+        "with no ref_ids new to the DB"
+    );
   } else if (opts.earlyStop) {
-    log("Early-stop enabled — empty DB, will scan all pages this run");
+    log(
+      "Early-stop requested but Supabase is not configured — scanning all pages"
+    );
   }
 
   const browser = await chromium.launch({ headless: true });
@@ -194,33 +209,63 @@ async function scrapeResolutions(opts: {
     for (;;) {
       pagesVisited += 1;
       const pageRows = await extractGrid(page);
+
+      const refsOnPage: string[] = [];
+      for (const row of pageRows) {
+        const ref = canonicalRefNum(row);
+        if (ref && !seen.has(ref)) refsOnPage.push(ref);
+      }
+
+      let existingInDb = new Set<string>();
+      if (canUseDbEarlyStop && refsOnPage.length > 0) {
+        try {
+          existingInDb = await findExistingRefIds(refsOnPage);
+        } catch (err) {
+          log(
+            "DB existence check failed — continuing without early-stop for remaining pages:",
+            err
+          );
+        }
+      }
+
       let newOnPage = 0;
+      let knownOnPage = 0;
 
       for (const row of pageRows) {
         const ref = canonicalRefNum(row);
         if (!ref || seen.has(ref)) continue;
         seen.add(ref);
-        if (opts.earlyStop && opts.maxRefId && ref <= opts.maxRefId) continue;
+
+        if (canUseDbEarlyStop && existingInDb.has(ref)) {
+          knownOnPage += 1;
+          continue;
+        }
+
         resolutions.push(row);
         newOnPage += 1;
       }
 
       log(
         `Page ${pagesVisited}: ${pageRows.length} row(s) on page, ` +
-          `${newOnPage} new — running total ${resolutions.length}`
+          `${newOnPage} new, ${knownOnPage} already in DB — running total ${resolutions.length}`
       );
 
-      if (
-        opts.earlyStop &&
-        opts.maxRefId &&
-        pageRows.length > 0 &&
-        newOnPage === 0
-      ) {
-        log(
-          `Early-stop: page ${pagesVisited} has no rows newer than ${opts.maxRefId}`
+      if (canUseDbEarlyStop && refsOnPage.length > 0) {
+        const allRefsAlreadyStored = refsOnPage.every((ref) =>
+          existingInDb.has(ref)
         );
-        earlyStopped = true;
-        break;
+        if (allRefsAlreadyStored && newOnPage === 0) {
+          consecutiveKnownPages += 1;
+          if (consecutiveKnownPages >= opts.streakTarget) {
+            log(
+              `Early-stop: ${consecutiveKnownPages} consecutive page(s) with no new ref_ids`
+            );
+            earlyStopped = true;
+            break;
+          }
+        } else if (newOnPage > 0) {
+          consecutiveKnownPages = 0;
+        }
       }
 
       if (SCRAPE_MAX_PAGES > 0 && pagesVisited >= SCRAPE_MAX_PAGES) {
@@ -253,7 +298,12 @@ async function scrapeResolutions(opts: {
       (earlyStopped ? " (early-stop)" : "")
   );
 
-  return { resolutions, pagesVisited, earlyStopped };
+  return {
+    resolutions,
+    pagesVisited,
+    earlyStopped,
+    usedDbEarlyStop: canUseDbEarlyStop,
+  };
 }
 
 function toGovResRows(rows: ResolutionRow[]): GovResRow[] {
@@ -282,18 +332,21 @@ async function loadResolutionsJson(filePath: string): Promise<ResolutionRow[]> {
 
 async function writeScrapeOutput(
   resolutions: ResolutionRow[],
-  meta: { maxRefId: string | null; earlyStopped: boolean; pagesVisited: number }
+  meta: {
+    earlyStopped: boolean;
+    pagesVisited: number;
+    usedDbEarlyStop: boolean;
+  }
 ): Promise<void> {
   const payload = {
     scrapedAt: new Date().toISOString(),
-    maxRefId: meta.maxRefId,
     earlyStopped: meta.earlyStopped,
     pagesVisited: meta.pagesVisited,
+    usedDbEarlyStop: meta.usedDbEarlyStop,
     resolutions,
   };
   log(`Writing ${resolutions.length} row(s) → ${OUTPUT_FILE}`);
   await mkdir(dirname(OUTPUT_FILE), { recursive: true });
-  // Compact JSON — pretty-print doubles memory and disk for large catalogs.
   await writeFile(OUTPUT_FILE, `${JSON.stringify(payload)}\n`, "utf-8");
 }
 
@@ -312,32 +365,23 @@ async function prepareWhatsAppForNotifications(): Promise<void> {
 export async function run(): Promise<void> {
   log("Starting full scrape run …");
 
-  let maxRefId: string | null = null;
-  if (SCRAPE_EARLY_STOP) {
-    try {
-      maxRefId = await fetchMaxRefIdFromDb();
-    } catch (err) {
-      log("Could not read DB high-water ref_id — scraping all pages:", err);
-    }
-  }
-
-  const { resolutions, pagesVisited, earlyStopped } = await scrapeResolutions({
-    maxRefId,
-    earlyStop: SCRAPE_EARLY_STOP,
-  });
+  const { resolutions, pagesVisited, earlyStopped, usedDbEarlyStop } =
+    await scrapeResolutions({
+      earlyStop: SCRAPE_EARLY_STOP,
+      streakTarget: SCRAPE_EARLY_STOP_STREAK,
+    });
 
   await writeScrapeOutput(resolutions, {
-    maxRefId,
     earlyStopped,
     pagesVisited,
+    usedDbEarlyStop,
   });
 
   await prepareWhatsAppForNotifications();
 
   log("Starting Supabase sync …");
-  if (SCRAPE_EARLY_STOP && maxRefId !== null) {
-    const payloads = toGovResRows(resolutions);
-    await syncNewGovResRows(payloads);
+  if (usedDbEarlyStop) {
+    await syncNewGovResRows(toGovResRows(resolutions));
   } else {
     await syncScrapedRowsToSupabase(resolutions);
   }

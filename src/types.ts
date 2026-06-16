@@ -24,3 +24,19 @@ export function canonicalRefNum(row: ResolutionRow): string | null {
     return null;
   }
 }
+
+/**
+ * Parses the 18-digit GR ref layout: YYYYMMDD (8) + middle (8) + dept (2).
+ * Ref ids are not listed in ascending order on the portal, so callers must not
+ * use numeric ordering alone for incremental scrape decisions.
+ */
+export function parseGrRefId(refId: string): {
+  datePrefix: string;
+  deptSuffix: string;
+} | null {
+  if (!/^\d{18}$/.test(refId)) return null;
+  return {
+    datePrefix: refId.slice(0, 8),
+    deptSuffix: refId.slice(16, 18),
+  };
+}

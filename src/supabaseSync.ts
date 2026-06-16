@@ -78,6 +78,11 @@ function logSupabaseSkipped(missing: "url" | "key"): void {
   );
 }
 
+/** Whether Supabase env is set (used by scraper early-stop). */
+export function readSupabaseConfigForScrape(): boolean {
+  return readSupabaseConfig() !== null;
+}
+
 // ── Scrape → DB conversion ────────────────────────────────────────────────────
 
 /** Converts one scraped row to a DB payload, or null if ref_id is missing. */
@@ -108,25 +113,31 @@ function rowsToGovResRows(rows: ResolutionRow[]): GovResRow[] {
 // ── DB reads ──────────────────────────────────────────────────────────────────
 
 /**
- * Highest stored ref_id (18-digit, chronological). Used to stop scraping once
- * older pages are reached — avoids holding the full GR catalog in memory.
+ * Returns ref_ids from `refs` that already exist in the DB.
+ * One bounded `.in()` query per batch — safe for per-page early-stop checks.
  */
-export async function fetchMaxRefIdFromDb(): Promise<string | null> {
+export async function findExistingRefIds(refs: string[]): Promise<Set<string>> {
   const cfg = readSupabaseConfig();
-  if (!cfg) return null;
+  if (!cfg || !refs.length) return new Set();
 
   const sb = createSupabaseClient(cfg);
-  const { data, error } = await sb
-    .from(cfg.table)
-    .select(cfg.onConflict)
-    .order(cfg.onConflict, { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const unique = [...new Set(refs)];
+  const existing = new Set<string>();
 
-  if (error) throw error;
-  if (!data) return null;
-  const v = (data as unknown as Record<string, unknown>)[cfg.onConflict];
-  return v == null || v === "" ? null : String(v);
+  for (let i = 0; i < unique.length; i += cfg.batchSize) {
+    const batch = unique.slice(i, i + cfg.batchSize);
+    const { data, error } = await sb
+      .from(cfg.table)
+      .select(cfg.onConflict)
+      .in(cfg.onConflict, batch);
+    if (error) throw error;
+    for (const row of data ?? []) {
+      const v = (row as unknown as Record<string, unknown>)[cfg.onConflict];
+      if (v != null && v !== "") existing.add(String(v));
+    }
+  }
+
+  return existing;
 }
 
 async function fetchAllGovUsers(
