@@ -15,6 +15,7 @@ let client: InstanceType<typeof Client> | null = null;
 let ready = false;
 let initPromise: Promise<void> | null = null;
 let shuttingDown = false;
+let destroying = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 const MAX_INIT_ATTEMPTS = 3;
@@ -123,6 +124,44 @@ function formatWhatsAppError(err: unknown): string {
   return String(err);
 }
 
+function isSessionBrokenError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("detached Frame") ||
+    msg.includes("Target closed") ||
+    msg.includes("Session closed") ||
+    msg.includes("Protocol error") ||
+    msg.includes("Execution context was destroyed")
+  );
+}
+
+/** True when Puppeteer still has a live WhatsApp Web page. */
+function verifyWhatsAppSession(): boolean {
+  if (!client || !ready) return false;
+  const page = client.pupPage;
+  return Boolean(page && !page.isClosed());
+}
+
+async function reconnectWhatsApp(): Promise<boolean> {
+  if (shuttingDown) return false;
+
+  console.warn("[whatsapp] Browser session lost — reconnecting …");
+  ready = false;
+  initPromise = null;
+  await destroyClient();
+
+  try {
+    await initWithRetries();
+    return ready;
+  } catch (err) {
+    console.error(
+      "[whatsapp] Reconnect failed:\n",
+      formatWhatsAppError(err)
+    );
+    return false;
+  }
+}
+
 async function waitBetweenSends(): Promise<void> {
   const elapsed = Date.now() - lastSendAt;
   const wait = SEND_DELAY_MS - elapsed;
@@ -132,20 +171,26 @@ async function waitBetweenSends(): Promise<void> {
   lastSendAt = Date.now();
 }
 
-async function resolveChatId(digits: string): Promise<string | null> {
-  if (!client) return null;
+async function resolveChatId(digits: string): Promise<string> {
+  if (!client) return `${digits}@c.us`;
 
-  const numberId = await client.getNumberId(digits);
-  if (!numberId?._serialized) {
+  try {
+    const numberId = await client.getNumberId(digits);
+    if (numberId?._serialized) return numberId._serialized;
     console.warn(`[whatsapp] ${digits} is not registered on WhatsApp — skipping`);
-    return null;
+    return "";
+  } catch (err) {
+    if (isSessionBrokenError(err)) throw err;
+    console.warn(
+      `[whatsapp] getNumberId failed for ${digits}, using @c.us fallback`
+    );
+    return `${digits}@c.us`;
   }
-
-  return numberId._serialized;
 }
 
 async function destroyClient(): Promise<void> {
   if (!client) return;
+  destroying = true;
   try {
     await client.destroy();
   } catch {
@@ -153,6 +198,7 @@ async function destroyClient(): Promise<void> {
   }
   client = null;
   ready = false;
+  destroying = false;
 }
 
 function connectClient(): Promise<void> {
@@ -201,6 +247,9 @@ function connectClient(): Promise<void> {
       console.warn("[whatsapp] Disconnected:", reason);
       ready = false;
       initPromise = null;
+      if (!shuttingDown && !destroying) {
+        void reconnectWhatsApp();
+      }
     });
 
     void client.initialize().catch((err: unknown) => {
@@ -268,6 +317,28 @@ export function isWhatsAppInitializing(): boolean {
   return initPromise !== null && !ready;
 }
 
+/**
+ * Ensures WhatsApp is connected before sending notifications.
+ * Reconnects if the client thinks it is ready but the browser frame is dead.
+ */
+export async function ensureWhatsAppReady(): Promise<void> {
+  if (shuttingDown) return;
+
+  if (isWhatsAppInitializing()) {
+    await initPromise!;
+  } else if (!initPromise) {
+    await initWhatsApp();
+  }
+
+  if (verifyWhatsAppSession()) return;
+
+  console.warn("[whatsapp] Session not alive — reconnecting …");
+  const ok = await reconnectWhatsApp();
+  if (!ok) {
+    throw new Error("WhatsApp not ready after reconnect");
+  }
+}
+
 /** Tear down Chromium so systemd stop/restart does not hang on retry timers. */
 export async function shutdownWhatsApp(): Promise<void> {
   shuttingDown = true;
@@ -294,24 +365,42 @@ export async function sendWhatsAppMessage(
     console.warn("[whatsapp] sendMessage: empty phone — skipping");
     return;
   }
-  if (!client || !ready) {
+  if (!client || !ready || !verifyWhatsAppSession()) {
     console.warn(
       `[whatsapp] sendMessage: client not ready — skipping message to ${digits}`
     );
     return;
   }
 
-  try {
+  const deliver = async (): Promise<void> => {
     await waitBetweenSends();
-
     const chatId = await resolveChatId(digits);
     if (!chatId) return;
-
-    await client.sendMessage(chatId, text, { sendSeen: false });
+    await client!.sendMessage(chatId, text, { sendSeen: false });
     console.log(`[whatsapp] Sent message to ${digits} (${chatId})`);
+  };
+
+  try {
+    await deliver();
   } catch (err) {
-    console.error(
-      `[whatsapp] Failed to send to ${digits}:\n${formatWhatsAppError(err)}`
+    if (!isSessionBrokenError(err)) {
+      console.error(
+        `[whatsapp] Failed to send to ${digits}:\n${formatWhatsAppError(err)}`
+      );
+      return;
+    }
+
+    console.warn(
+      `[whatsapp] Session broken while sending to ${digits} — reconnecting …`
     );
+    if (!(await reconnectWhatsApp())) return;
+
+    try {
+      await deliver();
+    } catch (retryErr) {
+      console.error(
+        `[whatsapp] Failed to send to ${digits} after reconnect:\n${formatWhatsAppError(retryErr)}`
+      );
+    }
   }
 }
