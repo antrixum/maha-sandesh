@@ -42,18 +42,17 @@ function normalizePhone(p: number | null): string {
 }
 
 function formatGrMessage(gr: GovResRow): string {
-  const dept =
+  const deptLabel =
     gr.department_name != null
       ? deptCodeToName(gr.department_name) ??
         `Department #${gr.department_name}`
       : "Unknown Department";
   const lines = [
-    "📋 *New Government Resolution*",
+    `📋 New GR by ${deptLabel}`,
     "",
-    `*Department:* ${dept}`,
-    gr.title ? `*Title:* ${gr.title}` : null,
-    gr.gr_date ? `*Date:* ${gr.gr_date}` : null,
-    gr.pdf_link ? `*PDF:* ${gr.pdf_link}` : null,
+    gr.title ? `Title: ${gr.title}` : null,
+    gr.gr_date ? `Date: ${gr.gr_date}` : null,
+    gr.pdf_link ? `PDF: ${gr.pdf_link}` : null,
   ].filter((l): l is string => l !== null);
   return lines.join("\n");
 }
