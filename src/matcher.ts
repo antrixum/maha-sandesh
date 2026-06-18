@@ -1,6 +1,6 @@
 import { deptCodeToName, parseInterestCodes } from "./departments.js";
 import type { GovResRow, GovUserRow } from "./supabaseSync.js";
-import { sendWhatsAppMessage, isWhatsAppReady } from "./whatsapp.js";
+import { ensureWhatsAppReady, sendWhatsAppMessage } from "./whatsapp.js";
 
 // ── Matching logic ────────────────────────────────────────────────────────────
 
@@ -80,8 +80,11 @@ export async function reportMatchesForNewGrs(
 ): Promise<void> {
   if (!newGrRows.length) return;
 
-  const whatsappAvailable = isWhatsAppReady();
-  if (!whatsappAvailable) {
+  let whatsappAvailable = false;
+  try {
+    await ensureWhatsAppReady();
+    whatsappAvailable = true;
+  } catch {
     console.warn(
       "[matcher] WhatsApp client not ready — matches will be logged only"
     );

@@ -12,7 +12,7 @@ import {
   syncScrapedRowsToSupabase,
   type GovResRow,
 } from "./supabaseSync.js";
-import { ensureWhatsAppReady } from "./whatsapp.js";
+import { ensureWhatsAppReady, waitAfterScrapeBeforeWhatsApp } from "./whatsapp.js";
 
 const LIST_URL = "https://gr.maharashtra.gov.in/1145/Government-Resolutions";
 const DATA_TABLE = "#SitePH_dgvDocuments";
@@ -351,6 +351,7 @@ async function writeScrapeOutput(
 }
 
 async function prepareWhatsAppForNotifications(): Promise<void> {
+  await waitAfterScrapeBeforeWhatsApp();
   try {
     await ensureWhatsAppReady();
     log("WhatsApp ready — notifications will be sent");
