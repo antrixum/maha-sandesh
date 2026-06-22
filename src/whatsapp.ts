@@ -33,6 +33,9 @@ let loggedOut = false;
 
 const POST_SCRAPE_READY_DELAY_MS =
   Number(process.env.WHATSAPP_POST_SCRAPE_DELAY_MS || 3_000) || 3_000;
+/** If `ready` never fires after loading hits 100%, ping the page and proceed. */
+const READY_FALLBACK_MS =
+  Number(process.env.WHATSAPP_READY_FALLBACK_MS || 90_000) || 90_000;
 
 const SYSTEM_CHROMIUM_PATHS = [
   "/usr/bin/chromium-browser",
@@ -156,15 +159,21 @@ function verifyWhatsAppSession(): boolean {
   return Boolean(page && !page.isClosed());
 }
 
-/** Lightweight CDP ping — catches "ready" flag with a dead page. */
-async function pingWhatsAppSession(): Promise<boolean> {
-  if (!verifyWhatsAppSession() || !client?.pupPage) return false;
+/** Lightweight CDP ping — does not require `ready` (used during init fallback). */
+async function pingWhatsAppPage(): Promise<boolean> {
+  if (!client?.pupPage || client.pupPage.isClosed()) return false;
   try {
     await client.pupPage.evaluate(() => true);
     return true;
   } catch {
     return false;
   }
+}
+
+/** True when Puppeteer still has a live WhatsApp Web page and client is ready. */
+async function pingWhatsAppSession(): Promise<boolean> {
+  if (!verifyWhatsAppSession()) return false;
+  return pingWhatsAppPage();
 }
 
 async function reconnectWhatsApp(): Promise<boolean> {
@@ -225,6 +234,33 @@ async function destroyClient(): Promise<void> {
 
 function connectClient(): Promise<void> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const finishReady = (source: string, readyTimeout: ReturnType<typeof setTimeout>) => {
+      if (settled || ready) return;
+      settled = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      clearTimeout(readyTimeout);
+      ready = true;
+      console.log(`[whatsapp] Client ready (${source}) — messages can now be sent`);
+      resolve();
+    };
+
+    const tryReadyFallback = async (
+      source: string,
+      readyTimeout: ReturnType<typeof setTimeout>
+    ) => {
+      if (settled || ready) return;
+      if (await pingWhatsAppPage()) {
+        finishReady(source, readyTimeout);
+      } else {
+        console.warn(
+          `[whatsapp] ${source}: page ping failed — still waiting for ready event …`
+        );
+      }
+    };
+
     client = new Client({
       authStrategy: new LocalAuth({ dataPath: SESSION_DIR }),
       puppeteer: buildPuppeteerOptions(),
@@ -239,27 +275,34 @@ function connectClient(): Promise<void> {
       console.log("[whatsapp] Authenticated — session saved");
     });
 
-    client.on("loading_screen", (percent: number, message: string) => {
-      console.log(`[whatsapp] Loading: ${percent}% — ${message}`);
-    });
-
     const readyTimeout = setTimeout(() => {
-      if (!ready) {
-        console.error(
-          "[whatsapp] ready event not received after 10 min — Chromium may be OOM-killed or hung"
+      if (!ready && !settled) {
+        console.warn(
+          "[whatsapp] ready event not received after 10 min — trying page ping fallback …"
         );
+        void tryReadyFallback("10 min timeout fallback", readyTimeout);
       }
     }, READY_TIMEOUT_MS);
 
+    client.on("loading_screen", (percent: number, message: string) => {
+      console.log(`[whatsapp] Loading: ${percent}% — ${message}`);
+      if (percent === 100 && !settled && !ready) {
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        fallbackTimer = setTimeout(() => {
+          void tryReadyFallback("post-loading fallback", readyTimeout);
+        }, READY_FALLBACK_MS);
+      }
+    });
+
     client.on("ready", () => {
-      clearTimeout(readyTimeout);
-      console.log("[whatsapp] Client ready — messages can now be sent");
-      ready = true;
-      resolve();
+      finishReady("ready event", readyTimeout);
     });
 
     client.on("auth_failure", (msg: string) => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       clearTimeout(readyTimeout);
+      if (settled) return;
+      settled = true;
       console.error("[whatsapp] Authentication failed:", msg);
       ready = false;
       reject(new Error(`WhatsApp auth failure: ${msg}`));
@@ -289,7 +332,10 @@ function connectClient(): Promise<void> {
     });
 
     void client.initialize().catch((err: unknown) => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
       clearTimeout(readyTimeout);
+      if (settled) return;
+      settled = true;
       const msg = err instanceof Error ? err.message : String(err);
       console.error("[whatsapp] Initialize failed:", msg);
       ready = false;
