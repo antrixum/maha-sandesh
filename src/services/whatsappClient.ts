@@ -197,7 +197,6 @@ async function resolveChatId(digits: string): Promise<string | null> {
   const numberId = await client.getNumberId(digits);
   if (numberId?._serialized) return numberId._serialized;
 
-  log.warn(`${digits} is not registered on WhatsApp — skipping`);
   return null;
 }
 
@@ -445,49 +444,61 @@ export async function shutdownWhatsApp(): Promise<void> {
 
 /**
  * Sends a WhatsApp message to a phone number.
+ * @returns `true` only when WhatsApp accepted the send.
  * @param phone - Digits with country code (e.g. `"919876543210"`).
  */
 export async function sendWhatsAppMessage(
   phone: string,
-  text: string
-): Promise<void> {
+  text: string,
+  referenceId?: string
+): Promise<boolean> {
+  const grLabel = referenceId ? ` (GR ${referenceId})` : "";
   const digits = phone.replace(/\D/g, "");
   if (!digits) {
-    log.warn("sendMessage: empty phone — skipping");
-    return;
+    log.unsent(`empty phone${grLabel}`);
+    return false;
   }
 
   if (loggedOut) {
-    log.warn(`sendMessage: session logged out — skipping ${digits}`);
-    return;
+    log.unsent(`${digits} — session logged out${grLabel}`);
+    return false;
   }
 
-  const deliver = async (): Promise<void> => {
+  const deliver = async (): Promise<boolean> => {
     if (!client || !ready) throw new Error("WhatsApp client not ready");
     await waitBetweenSends();
     const chatId = await resolveChatId(digits);
-    if (!chatId) return;
+    if (!chatId) {
+      log.unsent(`${digits} — not registered on WhatsApp${grLabel}`);
+      return false;
+    }
     await client.sendMessage(chatId, text, { sendSeen: false });
     log.info(`Sent message to ${digits}`);
+    return true;
   };
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       if (!(await pingWhatsAppSession())) {
         if (!(await reconnectWhatsApp())) {
-          log.warn(`sendMessage: client not ready — skipping ${digits}`);
-          return;
+          log.unsent(`${digits} — client not ready${grLabel}`);
+          return false;
         }
       }
-      await deliver();
-      return;
+      return await deliver();
     } catch (err) {
       if (attempt === 2 || !isSessionBrokenError(err)) {
-        log.error(`Failed to send to ${digits}: ${formatWhatsAppError(err)}`);
-        return;
+        log.unsent(
+          `${digits}${grLabel}: ${formatWhatsAppError(err)}`
+        );
+        return false;
       }
       log.warn(`Send error for ${digits} — reconnecting (attempt ${attempt}/2)`);
-      if (!(await reconnectWhatsApp())) return;
+      if (!(await reconnectWhatsApp())) {
+        log.unsent(`${digits} — reconnect failed${grLabel}`);
+        return false;
+      }
     }
   }
+  return false;
 }

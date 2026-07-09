@@ -10,7 +10,7 @@ Guide for running this app on a small GCP VM. Covers VM setup, Git auth, build, 
 - **WhatsApp Web** stays connected via Puppeteer/Chromium (session cached in `.wwebjs_auth/`)
 - **Scrape cron** (default every 10 min) scrapes Maharashtra GR website with Playwright, syncs to Supabase, and sends WhatsApp alerts
 - **Daily cleanup cron** deletes GR rows older than 30 days (`gr_date`)
-- **`APP_ENV`** selects staging vs production tables (see [STAGING.md](./STAGING.md))
+- `APP_ENV` selects staging vs production tables (see [STAGING.md](./STAGING.md))
 
 Both WhatsApp (Puppeteer) and the scraper (Playwright) need Chromium and system libraries on the VM.
 
@@ -34,6 +34,8 @@ Rough memory use:
 e2-micro free tier applies only in `us-central1`, `us-west1`, and `us-east1`.
 
 ---
+
+
 
 ## 1. Create the VM
 
@@ -63,7 +65,11 @@ gcloud compute ssh gov-vm2 --zone=us-central1-a
 
 ---
 
+
+
 ## 2. System setup
+
+
 
 ### Install Node.js 22
 
@@ -72,6 +78,8 @@ curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 node -v   # should show v22.x
 ```
+
+
 
 ### Install Chromium / Playwright system dependencies
 
@@ -93,6 +101,8 @@ sudo apt install -y \
   ca-certificates wget xdg-utils
 ```
 
+
+
 ### Swap setup (1 GB RAM)
 
 ```bash
@@ -105,6 +115,8 @@ free -h   # verify Swap line shows ~2G
 ```
 
 ---
+
+
 
 ## 3. Git authentication (SSH)
 
@@ -141,6 +153,8 @@ git clone git@github.com:GitArya27/gov-server.git
 cd gov-server
 ```
 
+
+
 ### Alternative: HTTPS + Personal Access Token
 
 ```bash
@@ -150,6 +164,8 @@ git clone https://github.com/GitArya27/gov-server.git
 ```
 
 ---
+
+
 
 ## 4. Build and install
 
@@ -176,6 +192,8 @@ Verify build output:
 ls dist/index.js
 ```
 
+
+
 ### Environment file
 
 `.env` is gitignored — create it on the VM manually:
@@ -201,6 +219,8 @@ See `.env.example` for optional tuning (cron, retention, WhatsApp delays).
 
 ---
 
+
+
 ## 5. First run (foreground — for WhatsApp QR)
 
 Run once in the foreground to scan the WhatsApp QR code:
@@ -215,6 +235,8 @@ On first run, a QR code prints in the terminal. Scan it with WhatsApp mobile app
 Stop with `Ctrl+C` after confirming it works, then set up systemd below.
 
 ---
+
+
 
 ## 6. Run in background (survives closing browser SSH)
 
@@ -273,6 +295,8 @@ node dist/index.js
 # Reattach later: tmux attach -t gov
 ```
 
+
+
 ### Optional install path (`/opt`)
 
 Using `/opt/gov-server` is a convention, not required. Home directory works fine:
@@ -288,7 +312,11 @@ If you use `/opt`, update `WorkingDirectory` in the systemd unit accordingly.
 
 ---
 
+
+
 ## 7. Logs and monitoring
+
+
 
 ### View logs (systemd / journald)
 
@@ -306,11 +334,15 @@ sudo journalctl -u gov-server --since today
 sudo journalctl -u gov-server --since "1 hour ago"
 ```
 
+
+
 ### Service status
 
 ```bash
 sudo systemctl status gov-server
 ```
+
+
 
 ### Health check
 
@@ -346,6 +378,8 @@ sudo systemctl stop gov-server
 sudo systemctl restart gov-server
 ```
 
+
+
 ### Optional: Monit
 
 Not required — systemd already restarts on failure. Use Monit if you want a web UI or email alerts.
@@ -376,6 +410,8 @@ sudo monit status
 
 ---
 
+
+
 ## 8. WhatsApp session persistence
 
 After first QR scan, back up the session directory:
@@ -387,6 +423,8 @@ tar -czf ~/wwebjs_auth-backup.tgz -C ~/workspace/gov/gov-server .wwebjs_auth
 Keep `.wwebjs_auth/` on the VM across redeploys. Without it, you must scan the QR again.
 
 ---
+
+
 
 ## 9. Deploying updates
 
@@ -401,6 +439,8 @@ sudo journalctl -u gov-server -n 30
 ```
 
 ---
+
+
 
 ## 10. Manual scrape / cleanup (without waiting for cron)
 
@@ -436,6 +476,8 @@ Watch progress in logs:
 sudo journalctl -u gov-server -f
 ```
 
+
+
 ### Via CLI (one-off Node process)
 
 ```bash
@@ -446,7 +488,11 @@ node dist/services/resolutionScraper.js --sync-only   # re-sync existing JSON on
 
 ---
 
+
+
 ## Troubleshooting
+
+
 
 ### `error: src refspec main does not match any` (git push)
 
@@ -457,6 +503,8 @@ git add .
 git commit -m "Initial commit"
 git push -u origin main
 ```
+
+
 
 ### `Permission denied (publickey)` (git clone)
 
@@ -471,6 +519,8 @@ cd ~/workspace/gov/gov-server
 ls package.json
 ```
 
+
+
 ### `tsc: not found` (npm run build)
 
 Dev dependencies not installed. Run `npm ci` (not `npm ci --omit=dev`) before building.
@@ -482,6 +532,8 @@ Chromium system libraries missing:
 ```bash
 sudo npx playwright install-deps chromium
 ```
+
+
 
 ### Process dies when closing browser SSH
 
@@ -507,28 +559,32 @@ sudo systemctl daemon-reload
 
 ---
 
+
+
 ## Quick reference
 
 
-| Task          | Command                             |
-| ------------- | ----------------------------------- |
-| Start service | `sudo systemctl start gov-server`   |
-| Stop service  | `sudo systemctl stop gov-server`    |
-| Restart       | `sudo systemctl restart gov-server` |
-| Status        | `sudo systemctl status gov-server`  |
-| Live logs     | `sudo journalctl -u gov-server -f`  |
-| Health        | `curl http://localhost:3000/health` |
-| Build         | `npm ci && npm run build`           |
-| Manual scrape | `curl -X POST http://localhost:3000/admin/scrape` |
+| Task           | Command                                            |
+| -------------- | -------------------------------------------------- |
+| Start service  | `sudo systemctl start gov-server`                  |
+| Stop service   | `sudo systemctl stop gov-server`                   |
+| Restart        | `sudo systemctl restart gov-server`                |
+| Status         | `sudo systemctl status gov-server`                 |
+| Live logs      | `sudo journalctl -u gov-server -f`                 |
+| Health         | `curl http://localhost:3000/health`                |
+| Build          | `npm ci && npm run build`                          |
+| Manual scrape  | `curl -X POST http://localhost:3000/admin/scrape`  |
 | Manual cleanup | `curl -X POST http://localhost:3000/admin/cleanup` |
-| CLI scrape    | `node dist/services/resolutionScraper.js` |
+| CLI scrape     | `node dist/services/resolutionScraper.js`          |
 
 
 ---
 
+
+
 ## What you do not need
 
 - **Docker** — extra overhead on 1 GB RAM; systemd is simpler
-- **Public port 3000** — app is a background worker; SSH + localhost health checks are enough
+- **Public port 3000** — app is a background workecleanr; SSH + localhost health checks are enough
 - `**/opt` directory** — `~/workspace/gov/gov-server` works fine if systemd paths match
 

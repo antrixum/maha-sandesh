@@ -99,8 +99,12 @@ export async function notifyUsersOfNewResolutions(
   try {
     await ensureWhatsAppReady();
     isWhatsAppAvailable = true;
-  } catch {
-    log.warn("WhatsApp not ready — matches will be logged only");
+  } catch (error) {
+    log.unsent(
+      `WhatsApp not ready — no messages will be sent: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
   }
 
   log.info(
@@ -109,6 +113,7 @@ export async function notifyUsersOfNewResolutions(
 
   let messagesSent = 0;
   let matchCount = 0;
+  let skipped = 0;
 
   for (const resolution of newResolutions) {
     const matchingUsers = users.filter((user) =>
@@ -125,14 +130,33 @@ export async function notifyUsersOfNewResolutions(
     for (const user of matchingUsers) {
       const phone = normalizePhoneNumber(user.phone);
       matchCount += 1;
-      log.info(`Match → ${phone} (${resolution.ref_id})`);
+      log.info(`Match → ${phone || "(no phone)"} (${resolution.ref_id})`);
 
-      if (isWhatsAppAvailable && phone) {
-        await sendWhatsAppMessage(phone, message);
-        messagesSent += 1;
+      if (!phone) {
+        log.unsent(`empty phone for GR ${resolution.ref_id}`);
+        skipped += 1;
+        continue;
       }
+
+      if (!isWhatsAppAvailable) {
+        log.unsent(`${phone} — WhatsApp not ready (GR ${resolution.ref_id})`);
+        skipped += 1;
+        continue;
+      }
+
+      const sent = await sendWhatsAppMessage(phone, message, resolution.ref_id);
+      if (sent) messagesSent += 1;
+      else skipped += 1;
     }
   }
 
-  log.info(`Match run complete: ${matchCount} match(es), ${messagesSent} sent`);
+  if (skipped > 0) {
+    log.unsent(
+      `${skipped} of ${matchCount} match(es) not delivered (${messagesSent} sent)`
+    );
+  } else {
+    log.info(
+      `Match run complete: ${matchCount} match(es), ${messagesSent} sent`
+    );
+  }
 }
