@@ -4,11 +4,13 @@ Guide for running this app on a small GCP VM. Covers VM setup, Git auth, build, 
 
 ## What this app does
 
-`gov-server` is a **long-running background worker**, not a typical public web API:
+`gov-server` is a **long-running background worker**, not a typical public web API. See [ARCHITECTURE.md](./ARCHITECTURE.md) for the source folder layout.
 
 - **Express** listens on port 3000 (`/` and `/health`)
 - **WhatsApp Web** stays connected via Puppeteer/Chromium (session cached in `.wwebjs_auth/`)
-- **Hourly cron** scrapes Maharashtra GR website with Playwright, syncs to Supabase, and sends WhatsApp alerts
+- **Scrape cron** (default every 10 min) scrapes Maharashtra GR website with Playwright, syncs to Supabase, and sends WhatsApp alerts
+- **Daily cleanup cron** deletes GR rows older than 30 days (`gr_date`)
+- **`APP_ENV`** selects staging vs production tables (see [STAGING.md](./STAGING.md))
 
 Both WhatsApp (Puppeteer) and the scraper (Playwright) need Chromium and system libraries on the VM.
 
@@ -186,12 +188,16 @@ nano .env
 Required variables:
 
 ```env
+APP_ENV=production
 PORT=3000
 SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 ```
 
-See `.env.example` for optional tuning (table names, batch sizes, `OUTPUT_FILE`).
+`APP_ENV=production` → `gov-res` / `gov-users` and **error-only logs** by default.  
+For staging VMs use `APP_ENV=staging` after running `sql/001_create_staging_tables.sql` (see [STAGING.md](./STAGING.md)).
+
+See `.env.example` for optional tuning (cron, retention, WhatsApp delays).
 
 ---
 
@@ -235,6 +241,7 @@ Type=simple
 User=singharya2792
 WorkingDirectory=/home/singharya2792/workspace/gov/gov-server
 Environment=NODE_ENV=production
+Environment=APP_ENV=production
 ExecStart=/usr/bin/node dist/index.js
 Restart=on-failure
 RestartSec=10
@@ -395,14 +402,46 @@ sudo journalctl -u gov-server -n 30
 
 ---
 
-## 10. Manual scrape (without waiting for cron)
+## 10. Manual scrape / cleanup (without waiting for cron)
 
-Cron runs at the top of every hour (`0 * * * *`). To run immediately:
+Scrape cron defaults to every 10 minutes (`SCRAPE_CRON`). Cleanup runs daily at 02:00 (`CLEANUP_CRON`).
+
+### Via HTTP (no auth token required)
+
+While the service is running (`systemd` or foreground), trigger jobs with a plain POST. No `ADMIN_TOKEN` or headers needed — port 3000 is local-only on the VM.
+
+```bash
+# Full scrape + Supabase sync + WhatsApp notifications
+curl -X POST http://localhost:3000/admin/scrape
+
+# Delete GRs older than GR_RETENTION_DAYS (default 30)
+curl -X POST http://localhost:3000/admin/cleanup
+```
+
+Expected success response:
+
+```json
+{ "status": "ok" }
+```
+
+Cleanup also returns counts:
+
+```json
+{ "status": "ok", "result": { "scanned": 100, "deleted": 12, "unparseable": 0 } }
+```
+
+Watch progress in logs:
+
+```bash
+sudo journalctl -u gov-server -f
+```
+
+### Via CLI (one-off Node process)
 
 ```bash
 cd ~/workspace/gov/gov-server
-node dist/websiteScraper.js           # full scrape + sync
-node dist/websiteScraper.js --sync-only   # re-sync existing JSON only
+node dist/services/resolutionScraper.js           # full scrape + sync
+node dist/services/resolutionScraper.js --sync-only   # re-sync existing JSON only
 ```
 
 ---
@@ -480,7 +519,9 @@ sudo systemctl daemon-reload
 | Live logs     | `sudo journalctl -u gov-server -f`  |
 | Health        | `curl http://localhost:3000/health` |
 | Build         | `npm ci && npm run build`           |
-| Manual scrape | `node dist/websiteScraper.js`       |
+| Manual scrape | `curl -X POST http://localhost:3000/admin/scrape` |
+| Manual cleanup | `curl -X POST http://localhost:3000/admin/cleanup` |
+| CLI scrape    | `node dist/services/resolutionScraper.js` |
 
 
 ---

@@ -22,7 +22,3 @@ data/
 .DS_Store
 *.swp
 .vscode/settings.json
-
-.wwebjs_auth/
-.wwebjs_cache/
-._.wwebjs_auth

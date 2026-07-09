@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium as playwrightChromium } from "playwright";
+import { loadConfig } from "../config/index.js";
+import { createLogger } from "../lib/logger.js";
 
 // whatsapp-web.js is CommonJS; use createRequire for clean interop in NodeNext ESM.
 const require = createRequire(import.meta.url);
@@ -8,6 +10,8 @@ const require = createRequire(import.meta.url);
 const { Client, LocalAuth } = require("whatsapp-web.js") as typeof import("whatsapp-web.js");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const qrcode = require("qrcode-terminal") as typeof import("qrcode-terminal");
+
+const log = createLogger("whatsapp");
 
 // ── Singleton state ───────────────────────────────────────────────────────────
 
@@ -21,21 +25,14 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 const MAX_INIT_ATTEMPTS = 3;
 const INIT_RETRY_DELAY_MS = 30_000;
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
-const SESSION_DIR = process.env.WHATSAPP_SESSION_DIR?.trim() || ".wwebjs_auth";
-const PROTOCOL_TIMEOUT_MS =
-  Number(process.env.WHATSAPP_PROTOCOL_TIMEOUT_MS || 600_000) || 600_000;
-const SEND_DELAY_MS =
-  Number(process.env.WHATSAPP_SEND_DELAY_MS || 1_000) || 1_000;
 
 let lastSendAt = 0;
 let reconnecting = false;
 let loggedOut = false;
 
-const POST_SCRAPE_READY_DELAY_MS =
-  Number(process.env.WHATSAPP_POST_SCRAPE_DELAY_MS || 3_000) || 3_000;
-/** If `ready` never fires after loading hits 100%, ping the page and proceed. */
-const READY_FALLBACK_MS =
-  Number(process.env.WHATSAPP_READY_FALLBACK_MS || 90_000) || 90_000;
+function getWhatsAppConfig() {
+  return loadConfig().whatsapp;
+}
 
 const SYSTEM_CHROMIUM_PATHS = [
   "/usr/bin/chromium-browser",
@@ -71,9 +68,7 @@ function resolveChromiumPath(): string | undefined {
   const fromEnv = process.env.PUPPETEER_EXECUTABLE_PATH?.trim();
   if (fromEnv) {
     if (existsSync(fromEnv)) return fromEnv;
-    console.warn(
-      `[whatsapp] PUPPETEER_EXECUTABLE_PATH not found: ${fromEnv} — ignoring`
-    );
+    log.warn("PUPPETEER_EXECUTABLE_PATH not found — ignoring", { path: fromEnv });
     delete process.env.PUPPETEER_EXECUTABLE_PATH;
   }
 
@@ -81,10 +76,7 @@ function resolveChromiumPath(): string | undefined {
     if (existsSync(path)) return path;
   }
 
-  const playwrightPath = getPlaywrightChromiumPath();
-  if (playwrightPath) return playwrightPath;
-
-  return undefined;
+  return getPlaywrightChromiumPath();
 }
 
 function buildPuppeteerOptions(): {
@@ -96,7 +88,7 @@ function buildPuppeteerOptions(): {
   const executablePath = resolveChromiumPath();
   const opts = {
     headless: true,
-    protocolTimeout: PROTOCOL_TIMEOUT_MS,
+    protocolTimeout: getWhatsAppConfig().protocolTimeoutMs,
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
@@ -112,13 +104,10 @@ function buildPuppeteerOptions(): {
     ...(executablePath ? { executablePath } : {}),
   };
   if (executablePath) {
-    console.log(`[whatsapp] Using Chromium at ${executablePath}`);
+    log.info("Using Chromium", { path: executablePath });
   } else {
-    console.warn(
-      "[whatsapp] No Chromium found — install one of:\n" +
-        "  npx playwright install chromium   (recommended; already used by scraper)\n" +
-        "  sudo snap install chromium          (Ubuntu 22.04)\n" +
-        "  npx puppeteer browsers install chrome"
+    log.warn(
+      "No Chromium found — install via `npx playwright install chromium` or system package"
     );
   }
   return opts;
@@ -126,8 +115,7 @@ function buildPuppeteerOptions(): {
 
 function formatWhatsAppError(err: unknown): string {
   if (err instanceof Error) {
-    const parts = [err.name, err.message, err.stack].filter(Boolean);
-    return parts.join("\n");
+    return [err.name, err.message, err.stack].filter(Boolean).join("\n");
   }
   return String(err);
 }
@@ -137,11 +125,9 @@ function isSessionBrokenError(err: unknown): boolean {
     const s = String(err);
     return s === "t" || s.includes("Evaluation failed");
   }
-  const msg = err.message;
-  const stack = err.stack ?? "";
-  const combined = `${err.name} ${msg} ${stack}`;
+  const combined = `${err.name} ${err.message} ${err.stack ?? ""}`;
   return (
-    msg === "t" ||
+    err.message === "t" ||
     err.name === "t" ||
     combined.includes("Evaluation failed") ||
     combined.includes("detached Frame") ||
@@ -152,14 +138,12 @@ function isSessionBrokenError(err: unknown): boolean {
   );
 }
 
-/** True when Puppeteer still has a live WhatsApp Web page. */
 function verifyWhatsAppSession(): boolean {
   if (!client || !ready || loggedOut) return false;
   const page = client.pupPage;
   return Boolean(page && !page.isClosed());
 }
 
-/** Lightweight CDP ping — does not require `ready` (used during init fallback). */
 async function pingWhatsAppPage(): Promise<boolean> {
   if (!client?.pupPage || client.pupPage.isClosed()) return false;
   try {
@@ -170,7 +154,6 @@ async function pingWhatsAppPage(): Promise<boolean> {
   }
 }
 
-/** True when Puppeteer still has a live WhatsApp Web page and client is ready. */
 async function pingWhatsAppSession(): Promise<boolean> {
   if (!verifyWhatsAppSession()) return false;
   return pingWhatsAppPage();
@@ -180,7 +163,7 @@ async function reconnectWhatsApp(): Promise<boolean> {
   if (shuttingDown || loggedOut || reconnecting) return false;
 
   reconnecting = true;
-  console.warn("[whatsapp] Browser session lost — reconnecting …");
+  log.warn("Browser session lost — reconnecting");
   ready = false;
   initPromise = null;
 
@@ -190,10 +173,7 @@ async function reconnectWhatsApp(): Promise<boolean> {
     await initWithRetries();
     return ready;
   } catch (err) {
-    console.error(
-      "[whatsapp] Reconnect failed:\n",
-      formatWhatsAppError(err)
-    );
+    log.error("Reconnect failed", err);
     return false;
   } finally {
     reconnecting = false;
@@ -202,7 +182,7 @@ async function reconnectWhatsApp(): Promise<boolean> {
 
 async function waitBetweenSends(): Promise<void> {
   const elapsed = Date.now() - lastSendAt;
-  const wait = SEND_DELAY_MS - elapsed;
+  const wait = getWhatsAppConfig().sendDelayMs - elapsed;
   if (wait > 0) {
     await new Promise((resolve) => setTimeout(resolve, wait));
   }
@@ -215,7 +195,7 @@ async function resolveChatId(digits: string): Promise<string | null> {
   const numberId = await client.getNumberId(digits);
   if (numberId?._serialized) return numberId._serialized;
 
-  console.warn(`[whatsapp] ${digits} is not registered on WhatsApp — skipping`);
+  log.warn("Number not registered on WhatsApp — skipping", { phone: digits });
   return null;
 }
 
@@ -236,14 +216,18 @@ function connectClient(): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const { sessionDirectory, readyFallbackMs } = getWhatsAppConfig();
 
-    const finishReady = (source: string, readyTimeout: ReturnType<typeof setTimeout>) => {
+    const finishReady = (
+      source: string,
+      readyTimeout: ReturnType<typeof setTimeout>
+    ) => {
       if (settled || ready) return;
       settled = true;
       if (fallbackTimer) clearTimeout(fallbackTimer);
       clearTimeout(readyTimeout);
       ready = true;
-      console.log(`[whatsapp] Client ready (${source}) — messages can now be sent`);
+      log.info("Client ready", { source });
       resolve();
     };
 
@@ -255,42 +239,39 @@ function connectClient(): Promise<void> {
       if (await pingWhatsAppPage()) {
         finishReady(source, readyTimeout);
       } else {
-        console.warn(
-          `[whatsapp] ${source}: page ping failed — still waiting for ready event …`
-        );
+        log.warn("Ready fallback ping failed — still waiting", { source });
       }
     };
 
     client = new Client({
-      authStrategy: new LocalAuth({ dataPath: SESSION_DIR }),
+      authStrategy: new LocalAuth({ dataPath: sessionDirectory }),
       puppeteer: buildPuppeteerOptions(),
     });
 
     client.on("qr", (qr: string) => {
+      // QR must always print so first-time auth works even when LOG_LEVEL=error.
       console.log("[whatsapp] Scan the QR code below with your WhatsApp app:");
       qrcode.generate(qr, { small: true });
     });
 
     client.on("authenticated", () => {
-      console.log("[whatsapp] Authenticated — session saved");
+      log.info("Authenticated — session saved");
     });
 
     const readyTimeout = setTimeout(() => {
       if (!ready && !settled) {
-        console.warn(
-          "[whatsapp] ready event not received after 10 min — trying page ping fallback …"
-        );
+        log.warn("ready event not received after 10 min — trying page ping");
         void tryReadyFallback("10 min timeout fallback", readyTimeout);
       }
     }, READY_TIMEOUT_MS);
 
     client.on("loading_screen", (percent: number, message: string) => {
-      console.log(`[whatsapp] Loading: ${percent}% — ${message}`);
+      log.info("Loading", { percent, message });
       if (percent === 100 && !settled && !ready) {
         if (fallbackTimer) clearTimeout(fallbackTimer);
         fallbackTimer = setTimeout(() => {
           void tryReadyFallback("post-loading fallback", readyTimeout);
-        }, READY_FALLBACK_MS);
+        }, readyFallbackMs);
       }
     });
 
@@ -303,30 +284,27 @@ function connectClient(): Promise<void> {
       clearTimeout(readyTimeout);
       if (settled) return;
       settled = true;
-      console.error("[whatsapp] Authentication failed:", msg);
+      log.error("Authentication failed", { msg });
       ready = false;
       reject(new Error(`WhatsApp auth failure: ${msg}`));
     });
 
     client.on("disconnected", (reason: string) => {
-      console.warn("[whatsapp] Disconnected:", reason);
+      log.warn("Disconnected", { reason });
       ready = false;
       initPromise = null;
 
       if (reason === "LOGOUT") {
         loggedOut = true;
-        console.error(
-          "[whatsapp] Session logged out — stop the service, run `rm -rf .wwebjs_auth`, restart, and scan QR"
+        log.error(
+          "Session logged out — stop service, rm -rf .wwebjs_auth, restart, scan QR"
         );
         return;
       }
 
       if (!shuttingDown && !destroying && !reconnecting) {
         void reconnectWhatsApp().catch((err) => {
-          console.error(
-            "[whatsapp] Background reconnect failed:\n",
-            formatWhatsAppError(err)
-          );
+          log.error("Background reconnect failed", err);
         });
       }
     });
@@ -337,7 +315,7 @@ function connectClient(): Promise<void> {
       if (settled) return;
       settled = true;
       const msg = err instanceof Error ? err.message : String(err);
-      console.error("[whatsapp] Initialize failed:", msg);
+      log.error("Initialize failed", { err: msg });
       ready = false;
       reject(err instanceof Error ? err : new Error(msg));
     });
@@ -349,14 +327,14 @@ async function initWithRetries(): Promise<void> {
     if (shuttingDown) return;
 
     try {
-      console.log(`[whatsapp] Starting init (attempt ${attempt}/${MAX_INIT_ATTEMPTS}) …`);
+      log.info("Starting init", { attempt, max: MAX_INIT_ATTEMPTS });
       await connectClient();
       return;
     } catch (err) {
       if (shuttingDown) return;
 
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[whatsapp] Init attempt ${attempt}/${MAX_INIT_ATTEMPTS} failed: ${msg}`);
+      log.error("Init attempt failed", { attempt, err: msg });
       await destroyClient();
 
       if (attempt === MAX_INIT_ATTEMPTS) {
@@ -364,7 +342,7 @@ async function initWithRetries(): Promise<void> {
         throw err instanceof Error ? err : new Error(msg);
       }
 
-      console.log(`[whatsapp] Retrying in ${INIT_RETRY_DELAY_MS / 1000}s …`);
+      log.info("Retrying init", { delaySec: INIT_RETRY_DELAY_MS / 1000 });
       try {
         await sleep(INIT_RETRY_DELAY_MS);
       } catch {
@@ -378,29 +356,24 @@ async function initWithRetries(): Promise<void> {
 
 /**
  * Initialises the WhatsApp client exactly once.
- * On first run a QR code is printed to the terminal — scan it with the
- * WhatsApp mobile app to authenticate. The session is then persisted to
- * `.wwebjs_auth/` so subsequent restarts skip the QR step.
+ * First run prints a QR code; session persists under WHATSAPP_SESSION_DIR.
  */
 export function initWhatsApp(): Promise<void> {
   if (initPromise) return initPromise;
-
   initPromise = initWithRetries();
   return initPromise;
 }
 
-/** True once the client has completed authentication and can send. */
 export function isWhatsAppReady(): boolean {
   return verifyWhatsAppSession();
 }
 
 /** Pause after Playwright scrape before waking WhatsApp for sends. */
 export async function waitAfterScrapeBeforeWhatsApp(): Promise<void> {
-  if (POST_SCRAPE_READY_DELAY_MS <= 0) return;
-  console.log(
-    `[whatsapp] Waiting ${POST_SCRAPE_READY_DELAY_MS / 1000}s after scrape before notifications …`
-  );
-  await new Promise((resolve) => setTimeout(resolve, POST_SCRAPE_READY_DELAY_MS));
+  const delay = getWhatsAppConfig().postScrapeDelayMs;
+  if (delay <= 0) return;
+  log.info("Waiting after scrape before notifications", { delayMs: delay });
+  await new Promise((resolve) => setTimeout(resolve, delay));
 }
 
 /**
@@ -422,23 +395,18 @@ export async function ensureWhatsAppReady(): Promise<void> {
 
   if (await pingWhatsAppSession()) return;
 
-  console.warn("[whatsapp] Session not alive — reconnecting …");
+  log.warn("Session not alive — reconnecting");
   const ok = await reconnectWhatsApp();
-  if (!ok) {
-    throw new Error("WhatsApp not ready after reconnect");
-  }
-
+  if (!ok) throw new Error("WhatsApp not ready after reconnect");
   if (!(await pingWhatsAppSession())) {
     throw new Error("WhatsApp ping failed after reconnect");
   }
 }
 
-/** True while init is in progress (Puppeteer Chromium is open). */
 export function isWhatsAppInitializing(): boolean {
   return initPromise !== null && !ready;
 }
 
-/** Tear down Chromium so systemd stop/restart does not hang on retry timers. */
 export async function shutdownWhatsApp(): Promise<void> {
   shuttingDown = true;
   if (retryTimer) {
@@ -451,9 +419,7 @@ export async function shutdownWhatsApp(): Promise<void> {
 
 /**
  * Sends a WhatsApp message to a phone number.
- *
- * @param phone - Phone number with country code, digits only (e.g. `"919876543210"`).
- * @param text  - Message body (plain text or WhatsApp markdown).
+ * @param phone - Digits with country code (e.g. `"919876543210"`).
  */
 export async function sendWhatsAppMessage(
   phone: string,
@@ -461,35 +427,31 @@ export async function sendWhatsAppMessage(
 ): Promise<void> {
   const digits = phone.replace(/\D/g, "");
   if (!digits) {
-    console.warn("[whatsapp] sendMessage: empty phone — skipping");
+    log.warn("sendMessage: empty phone — skipping");
     return;
   }
 
   if (loggedOut) {
-    console.warn(
-      `[whatsapp] sendMessage: session logged out — skipping message to ${digits}`
-    );
+    log.warn("sendMessage: session logged out — skipping", { phone: digits });
     return;
   }
 
   const deliver = async (): Promise<void> => {
-    if (!client || !ready) {
-      throw new Error("WhatsApp client not ready");
-    }
+    if (!client || !ready) throw new Error("WhatsApp client not ready");
     await waitBetweenSends();
     const chatId = await resolveChatId(digits);
     if (!chatId) return;
     await client.sendMessage(chatId, text, { sendSeen: false });
-    console.log(`[whatsapp] Sent message to ${digits} (${chatId})`);
+    log.info("Sent message", { phone: digits, chatId });
   };
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       if (!(await pingWhatsAppSession())) {
         if (!(await reconnectWhatsApp())) {
-          console.warn(
-            `[whatsapp] sendMessage: client not ready — skipping message to ${digits}`
-          );
+          log.warn("sendMessage: client not ready — skipping", {
+            phone: digits,
+          });
           return;
         }
       }
@@ -497,14 +459,16 @@ export async function sendWhatsAppMessage(
       return;
     } catch (err) {
       if (attempt === 2 || !isSessionBrokenError(err)) {
-        console.error(
-          `[whatsapp] Failed to send to ${digits}:\n${formatWhatsAppError(err)}`
-        );
+        log.error("Failed to send message", {
+          phone: digits,
+          err: formatWhatsAppError(err),
+        });
         return;
       }
-      console.warn(
-        `[whatsapp] Send evaluate error for ${digits} — reconnecting (attempt ${attempt}/2) …`
-      );
+      log.warn("Send evaluate error — reconnecting", {
+        phone: digits,
+        attempt,
+      });
       if (!(await reconnectWhatsApp())) return;
     }
   }

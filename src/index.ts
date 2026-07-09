@@ -1,43 +1,144 @@
 import "dotenv/config";
 import express, { type Request, type Response } from "express";
 import cron from "node-cron";
-import { run as scrapeAndSync } from "./websiteScraper.js";
+import { loadConfig } from "./config/index.js";
+import { createLogger } from "./lib/logger.js";
+import { deleteExpiredResolutions } from "./repositories/resolutionRepository.js";
+import { scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
 import {
   initWhatsApp,
   isWhatsAppInitializing,
   isWhatsAppReady,
   shutdownWhatsApp,
-} from "./whatsapp.js";
+} from "./services/whatsappClient.js";
+
+const config = loadConfig();
+const log = createLogger("server");
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
-
 app.use(express.json());
 
-app.get("/", (_req: Request, res: Response) => {
-  res.json({ status: "ok", service: "gov-server" });
+let isScrapeRunning = false;
+let isCleanupRunning = false;
+
+async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
+  if (isScrapeRunning) {
+    log.warn("Scrape already in progress — skipping", { source });
+    return;
+  }
+  if (isWhatsAppInitializing()) {
+    log.warn("WhatsApp still initializing — skipping scrape to avoid OOM", {
+      source,
+    });
+    return;
+  }
+
+  isScrapeRunning = true;
+  log.info("Starting government resolution scrape", { source });
+  try {
+    await scrapeAndSyncResolutions();
+    log.info("Scrape and sync complete", { source });
+  } finally {
+    isScrapeRunning = false;
+  }
+}
+
+async function runCleanupJob(source: "cron" | "manual"): Promise<{
+  scanned: number;
+  deleted: number;
+  unparseable: number;
+} | null> {
+  if (isCleanupRunning) {
+    log.warn("Cleanup already in progress — skipping", { source });
+    return null;
+  }
+
+  isCleanupRunning = true;
+  log.info("Starting resolution retention cleanup", {
+    source,
+    retentionDays: config.resolutionRetentionDays,
+  });
+  try {
+    const result = await deleteExpiredResolutions(
+      config.resolutionRetentionDays
+    );
+    log.info("Resolution retention cleanup finished", { source, ...result });
+    return result;
+  } finally {
+    isCleanupRunning = false;
+  }
+}
+
+app.get("/", (_request: Request, response: Response) => {
+  response.json({
+    status: "ok",
+    service: "gov-server",
+    environment: config.environment,
+  });
 });
 
-app.get("/health", (_req: Request, res: Response) => {
-  res.json({
+app.get("/health", (_request: Request, response: Response) => {
+  response.json({
     status: "ok",
+    environment: config.environment,
     whatsapp: isWhatsAppReady() ? "ready" : "initialising",
+    isScrapeRunning,
+    isCleanupRunning,
+    tables: config.supabase
+      ? {
+          resolutions: config.supabase.resolutionsTable,
+          users: config.supabase.usersTable,
+        }
+      : null,
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`[server] Listening on http://localhost:${PORT}`);
+/** Manual scrape trigger. */
+app.post("/admin/scrape", async (_request: Request, response: Response) => {
+  try {
+    await runScrapeJob("manual");
+    response.json({ status: "ok" });
+  } catch (error) {
+    log.error("Manual scrape failed", error);
+    response.status(500).json({
+      status: "error",
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 });
 
-// Initialise WhatsApp on startup. First run prints a QR code; later runs reuse .wwebjs_auth/.
-initWhatsApp().catch((err) => {
-  console.error("[whatsapp] Failed to initialise:", err);
+/** Manual retention cleanup trigger. */
+app.post("/admin/cleanup", async (_request: Request, response: Response) => {
+  try {
+    const result = await runCleanupJob("manual");
+    response.json({ status: "ok", result });
+  } catch (error) {
+    log.error("Manual cleanup failed", error);
+    response.status(500).json({
+      status: "error",
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+app.listen(config.port, () => {
+  log.info("Listening", {
+    port: config.port,
+    environment: config.environment,
+    logLevel: config.logLevel,
+    resolutionsTable: config.supabase?.resolutionsTable ?? null,
+    usersTable: config.supabase?.usersTable ?? null,
+  });
+});
+
+initWhatsApp().catch((error) => {
+  log.error("Failed to initialise WhatsApp", error);
 });
 
 async function shutdown(signal: string): Promise<void> {
-  console.log(`[server] ${signal} received — shutting down`);
+  log.info("Shutting down", { signal });
   await shutdownWhatsApp();
   process.exit(0);
 }
@@ -45,21 +146,35 @@ async function shutdown(signal: string): Promise<void> {
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 
-// Scrape Maharashtra Government Resolutions and sync to Supabase every hour.
-cron.schedule("*/10 * * * *", async () => {
-  // On low-RAM VMs, Playwright + Puppeteer Chromium together trigger OOM kills.
-  if (isWhatsAppInitializing()) {
-    console.log(
-      "[cron] WhatsApp still initializing — skipping scrape this cycle to avoid OOM"
-    );
-    return;
-  }
+process.on("unhandledRejection", (reason) => {
+  log.error("Unhandled promise rejection", reason);
+});
 
-  console.log("[cron] Starting government resolution scrape …");
-  try {
-    await scrapeAndSync();
-    console.log("[cron] Scrape and sync complete.");
-  } catch (err) {
-    console.error("[cron] Scrape failed:", err);
-  }
+process.on("uncaughtException", (error) => {
+  log.error("Uncaught exception", error);
+});
+
+if (!cron.validate(config.scrapeCronExpression)) {
+  throw new Error(`Invalid SCRAPE_CRON: ${config.scrapeCronExpression}`);
+}
+if (!cron.validate(config.cleanupCronExpression)) {
+  throw new Error(`Invalid CLEANUP_CRON: ${config.cleanupCronExpression}`);
+}
+
+cron.schedule(config.scrapeCronExpression, () => {
+  void runScrapeJob("cron").catch((error) => {
+    log.error("Scrape cron failed", error);
+  });
+});
+
+cron.schedule(config.cleanupCronExpression, () => {
+  void runCleanupJob("cron").catch((error) => {
+    log.error("Cleanup cron failed", error);
+  });
+});
+
+log.info("Cron jobs scheduled", {
+  scrapeCronExpression: config.scrapeCronExpression,
+  cleanupCronExpression: config.cleanupCronExpression,
+  retentionDays: config.resolutionRetentionDays,
 });
