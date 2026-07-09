@@ -25,6 +25,8 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 const MAX_INIT_ATTEMPTS = 3;
 const INIT_RETRY_DELAY_MS = 30_000;
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
+/** After `authenticated`, if `ready` never fires, ping and proceed. */
+const AUTHENTICATED_READY_FALLBACK_MS = 10_000;
 
 let lastSendAt = 0;
 let reconnecting = false;
@@ -256,6 +258,13 @@ function connectClient(): Promise<void> {
 
     client.on("authenticated", () => {
       log.info("Authenticated — session saved");
+      // `ready` often never fires on headless VMs; don't wait forever.
+      if (!settled && !ready) {
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        fallbackTimer = setTimeout(() => {
+          void tryReadyFallback("post-auth fallback", readyTimeout);
+        }, AUTHENTICATED_READY_FALLBACK_MS);
+      }
     });
 
     const readyTimeout = setTimeout(() => {
@@ -405,6 +414,23 @@ export async function ensureWhatsAppReady(): Promise<void> {
 
 export function isWhatsAppInitializing(): boolean {
   return initPromise !== null && !ready;
+}
+
+/**
+ * Waits until WhatsApp is ready, or until `timeoutMs` elapses.
+ * Returns true if ready within the timeout.
+ */
+export async function waitForWhatsAppInit(
+  timeoutMs: number
+): Promise<boolean> {
+  if (ready) return true;
+  if (!initPromise) return false;
+
+  await Promise.race([
+    initPromise.catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+  return ready;
 }
 
 export async function shutdownWhatsApp(): Promise<void> {

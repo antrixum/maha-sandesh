@@ -160,7 +160,8 @@ export function loadConfig(): AppConfig {
       postScrapeDelayMs:
         readEnvInteger("WHATSAPP_POST_SCRAPE_DELAY_MS", 3_000) || 3_000,
       readyFallbackMs:
-        readEnvInteger("WHATSAPP_READY_FALLBACK_MS", 90_000) || 90_000,
+        // After loading hits 100%, mark ready via page ping if `ready` never fires.
+        readEnvInteger("WHATSAPP_READY_FALLBACK_MS", 8_000) || 8_000,
     },
   };
 

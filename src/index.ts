@@ -10,6 +10,7 @@ import {
   isWhatsAppInitializing,
   isWhatsAppReady,
   shutdownWhatsApp,
+  waitForWhatsAppInit,
 } from "./services/whatsappClient.js";
 
 const config = loadConfig();
@@ -26,11 +27,16 @@ async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
     log.warn(`Scrape already in progress — skipping (${source})`);
     return;
   }
+
+  // Wait briefly for WhatsApp instead of skipping forever when `ready` is slow.
   if (isWhatsAppInitializing()) {
-    log.warn(
-      `WhatsApp still initializing — skipping scrape to avoid OOM (${source})`
-    );
-    return;
+    log.info("WhatsApp still initializing — waiting up to 30s before scrape");
+    const waited = await waitForWhatsAppInit(30_000);
+    if (!waited && isWhatsAppInitializing()) {
+      log.warn(
+        `WhatsApp still initializing after wait — scraping anyway (${source})`
+      );
+    }
   }
 
   isScrapeRunning = true;
