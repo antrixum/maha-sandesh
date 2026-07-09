@@ -1,6 +1,7 @@
 /**
- * Lightweight structured logger.
+ * Simple scoped logger.
  * Production defaults to `error` only (see config.logLevel).
+ * Format: `[scope] message`
  */
 
 import { loadConfig, type LogLevel } from "../config/index.js";
@@ -13,8 +14,6 @@ const LOG_LEVEL_RANK: Record<LogLevel, number> = {
   silent: 100,
 };
 
-type LogFields = Record<string, unknown>;
-
 function shouldLog(level: LogLevel): boolean {
   const minimumLevel = loadConfig().logLevel;
   return LOG_LEVEL_RANK[level] >= LOG_LEVEL_RANK[minimumLevel];
@@ -22,7 +21,7 @@ function shouldLog(level: LogLevel): boolean {
 
 function formatError(error: unknown): string {
   if (error instanceof Error) {
-    return error.stack ?? `${error.name}: ${error.message}`;
+    return error.message;
   }
   return String(error);
 }
@@ -30,61 +29,38 @@ function formatError(error: unknown): string {
 function writeLog(
   level: Exclude<LogLevel, "silent">,
   scope: string,
-  message: string,
-  fields?: LogFields
+  message: string
 ): void {
   if (!shouldLog(level)) return;
 
-  const { environment } = loadConfig();
-  const payload = {
-    timestamp: new Date().toISOString(),
-    level,
-    environment,
-    scope,
-    message,
-    ...fields,
-  };
-
-  const line = JSON.stringify(payload);
+  const line = `[${scope}] ${message}`;
   if (level === "error") console.error(line);
   else if (level === "warn") console.warn(line);
   else console.log(line);
 }
 
 export type Logger = {
-  debug: (message: string, fields?: LogFields) => void;
-  info: (message: string, fields?: LogFields) => void;
-  warn: (message: string, fields?: LogFields) => void;
-  /** Pass an Error as the second arg, or a fields object. */
-  error: (message: string, errorOrFields?: unknown, fields?: LogFields) => void;
+  debug: (message: string) => void;
+  info: (message: string) => void;
+  warn: (message: string) => void;
+  error: (message: string, error?: unknown) => void;
 };
 
 /** Creates a scoped logger, e.g. `createLogger("scraper")`. */
 export function createLogger(scope: string): Logger {
   return {
-    debug(message, fields) {
-      writeLog("debug", scope, message, fields);
+    debug(message) {
+      writeLog("debug", scope, message);
     },
-    info(message, fields) {
-      writeLog("info", scope, message, fields);
+    info(message) {
+      writeLog("info", scope, message);
     },
-    warn(message, fields) {
-      writeLog("warn", scope, message, fields);
+    warn(message) {
+      writeLog("warn", scope, message);
     },
-    error(message, errorOrFields, fields) {
-      const extraFields: LogFields = { ...(fields ?? {}) };
-
-      if (errorOrFields instanceof Error) {
-        extraFields.error = formatError(errorOrFields);
-      } else if (typeof errorOrFields === "string") {
-        extraFields.error = errorOrFields;
-      } else if (errorOrFields && typeof errorOrFields === "object") {
-        Object.assign(extraFields, errorOrFields as LogFields);
-      } else if (errorOrFields != null) {
-        extraFields.error = formatError(errorOrFields);
-      }
-
-      writeLog("error", scope, message, extraFields);
+    error(message, error) {
+      const detail = error != null ? `: ${formatError(error)}` : "";
+      writeLog("error", scope, `${message}${detail}`);
     },
   };
 }

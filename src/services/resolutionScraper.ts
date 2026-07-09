@@ -170,11 +170,9 @@ async function scrapeResolutions(options: {
   const canUseDatabaseEarlyStop =
     options.earlyStopEnabled && isSupabaseConfigured();
 
-  log.info("Launching browser", { target: GOVERNMENT_RESOLUTIONS_LIST_URL });
+  log.info("Launching browser");
   if (canUseDatabaseEarlyStop) {
-    log.info("Early-stop enabled", {
-      earlyStopStreak: options.earlyStopStreak,
-    });
+    log.info(`Early-stop enabled (streak ${options.earlyStopStreak})`);
   } else if (options.earlyStopEnabled) {
     log.warn("Early-stop requested but Supabase is not configured");
   }
@@ -218,14 +216,14 @@ async function scrapeResolutions(options: {
             await findExistingReferenceIds(referenceIdsOnPage);
         } catch (error) {
           log.warn(
-            "Database existence check failed — continuing without early-stop",
-            { error: error instanceof Error ? error.message : String(error) }
+            `Database existence check failed — continuing without early-stop: ${
+              error instanceof Error ? error.message : String(error)
+            }`
           );
         }
       }
 
       let newOnPage = 0;
-      let knownOnPage = 0;
 
       for (const row of pageRows) {
         const referenceId = getCanonicalReferenceId(row);
@@ -236,7 +234,6 @@ async function scrapeResolutions(options: {
           canUseDatabaseEarlyStop &&
           existingReferenceIds.has(referenceId)
         ) {
-          knownOnPage += 1;
           continue;
         }
 
@@ -244,13 +241,9 @@ async function scrapeResolutions(options: {
         newOnPage += 1;
       }
 
-      log.info("Page scraped", {
-        page: pagesVisited,
-        onPage: pageRows.length,
-        newCount: newOnPage,
-        knownCount: knownOnPage,
-        totalNew: resolutions.length,
-      });
+      log.info(
+        `Page ${pagesVisited}: ${newOnPage} new (total ${resolutions.length})`
+      );
 
       if (canUseDatabaseEarlyStop && referenceIdsOnPage.length > 0) {
         const allReferencesAlreadyStored = referenceIdsOnPage.every(
@@ -259,7 +252,7 @@ async function scrapeResolutions(options: {
         if (allReferencesAlreadyStored && newOnPage === 0) {
           consecutiveKnownPages += 1;
           if (consecutiveKnownPages >= options.earlyStopStreak) {
-            log.info("Early-stop triggered", { consecutiveKnownPages });
+            log.info("Early-stop triggered");
             earlyStopped = true;
             break;
           }
@@ -269,16 +262,14 @@ async function scrapeResolutions(options: {
       }
 
       if (options.maxPages > 0 && pagesVisited >= options.maxPages) {
-        log.info("Reached max pages", { maxPages: options.maxPages });
+        log.info(`Reached max pages (${options.maxPages})`);
         break;
       }
 
       if (!(await goToNextPage(page))) {
-        log.info("No next-page link — finished", { pagesVisited });
+        log.info(`No next-page link — finished after ${pagesVisited} page(s)`);
         break;
       }
-
-      log.info("Moving to next page", { next: pagesVisited + 1 });
       await page
         .waitForLoadState("networkidle", { timeout: NETWORK_IDLE_TIMEOUT_MS })
         .catch(() => {});
@@ -292,12 +283,11 @@ async function scrapeResolutions(options: {
     log.info("Browser closed");
   }
 
-  log.info("Scrape complete", {
-    seconds: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
-    pagesVisited,
-    newRows: resolutions.length,
-    earlyStopped,
-  });
+  log.info(
+    `Scrape complete: ${resolutions.length} new row(s) in ${pagesVisited} page(s)` +
+      ` (${((Date.now() - startedAt) / 1000).toFixed(1)}s)` +
+      (earlyStopped ? " [early-stop]" : "")
+  );
 
   return {
     resolutions,
@@ -353,10 +343,7 @@ async function writeScrapeOutput(
     usedDatabaseEarlyStop: metadata.usedDatabaseEarlyStop,
     resolutions,
   };
-  log.info("Writing scrape output", {
-    count: resolutions.length,
-    file: outputFile,
-  });
+  log.info(`Writing ${resolutions.length} row(s) to ${outputFile}`);
   await mkdir(dirname(outputFile), { recursive: true });
   await writeFile(outputFile, `${JSON.stringify(payload)}\n`, "utf-8");
 }
@@ -367,9 +354,11 @@ async function prepareWhatsAppForNotifications(): Promise<void> {
     await ensureWhatsAppReady();
     log.info("WhatsApp ready — notifications will be sent");
   } catch (error) {
-    log.warn("WhatsApp not ready — matches will be logged only", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    log.warn(
+      `WhatsApp not ready — matches will be logged only: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
   }
 }
 
@@ -378,7 +367,7 @@ async function prepareWhatsAppForNotifications(): Promise<void> {
 /** Scrape (incrementally when possible), write JSON, then sync to Supabase. */
 export async function scrapeAndSyncResolutions(): Promise<void> {
   const config = loadConfig();
-  log.info("Starting full scrape run", { environment: config.environment });
+  log.info(`Starting full scrape run (${config.environment})`);
 
   const {
     resolutions,
@@ -411,9 +400,9 @@ export async function scrapeAndSyncResolutions(): Promise<void> {
 /** Skip scraping — load the existing JSON file and re-sync to Supabase. */
 export async function syncResolutionsFromFile(): Promise<void> {
   const config = loadConfig();
-  log.info("Sync-only mode", { file: config.scrapeOutputFile });
+  log.info(`Sync-only mode — loading ${config.scrapeOutputFile}`);
   const resolutions = await loadResolutionsFromJson(config.scrapeOutputFile);
-  log.info("Loaded rows from file", { count: resolutions.length });
+  log.info(`Loaded ${resolutions.length} row(s) from file`);
 
   await prepareWhatsAppForNotifications();
 

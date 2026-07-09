@@ -68,7 +68,7 @@ function resolveChromiumPath(): string | undefined {
   const fromEnv = process.env.PUPPETEER_EXECUTABLE_PATH?.trim();
   if (fromEnv) {
     if (existsSync(fromEnv)) return fromEnv;
-    log.warn("PUPPETEER_EXECUTABLE_PATH not found — ignoring", { path: fromEnv });
+    log.warn(`PUPPETEER_EXECUTABLE_PATH not found — ignoring: ${fromEnv}`);
     delete process.env.PUPPETEER_EXECUTABLE_PATH;
   }
 
@@ -104,7 +104,7 @@ function buildPuppeteerOptions(): {
     ...(executablePath ? { executablePath } : {}),
   };
   if (executablePath) {
-    log.info("Using Chromium", { path: executablePath });
+    log.info(`Using Chromium at ${executablePath}`);
   } else {
     log.warn(
       "No Chromium found — install via `npx playwright install chromium` or system package"
@@ -195,7 +195,7 @@ async function resolveChatId(digits: string): Promise<string | null> {
   const numberId = await client.getNumberId(digits);
   if (numberId?._serialized) return numberId._serialized;
 
-  log.warn("Number not registered on WhatsApp — skipping", { phone: digits });
+  log.warn(`${digits} is not registered on WhatsApp — skipping`);
   return null;
 }
 
@@ -227,7 +227,7 @@ function connectClient(): Promise<void> {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       clearTimeout(readyTimeout);
       ready = true;
-      log.info("Client ready", { source });
+      log.info(`Client ready (${source})`);
       resolve();
     };
 
@@ -239,7 +239,7 @@ function connectClient(): Promise<void> {
       if (await pingWhatsAppPage()) {
         finishReady(source, readyTimeout);
       } else {
-        log.warn("Ready fallback ping failed — still waiting", { source });
+        log.warn(`Ready fallback ping failed — still waiting (${source})`);
       }
     };
 
@@ -266,7 +266,7 @@ function connectClient(): Promise<void> {
     }, READY_TIMEOUT_MS);
 
     client.on("loading_screen", (percent: number, message: string) => {
-      log.info("Loading", { percent, message });
+      log.info(`Loading: ${percent}% — ${message}`);
       if (percent === 100 && !settled && !ready) {
         if (fallbackTimer) clearTimeout(fallbackTimer);
         fallbackTimer = setTimeout(() => {
@@ -284,13 +284,13 @@ function connectClient(): Promise<void> {
       clearTimeout(readyTimeout);
       if (settled) return;
       settled = true;
-      log.error("Authentication failed", { msg });
+      log.error(`Authentication failed: ${msg}`);
       ready = false;
       reject(new Error(`WhatsApp auth failure: ${msg}`));
     });
 
     client.on("disconnected", (reason: string) => {
-      log.warn("Disconnected", { reason });
+      log.warn(`Disconnected: ${reason}`);
       ready = false;
       initPromise = null;
 
@@ -315,7 +315,7 @@ function connectClient(): Promise<void> {
       if (settled) return;
       settled = true;
       const msg = err instanceof Error ? err.message : String(err);
-      log.error("Initialize failed", { err: msg });
+      log.error(`Initialize failed: ${msg}`);
       ready = false;
       reject(err instanceof Error ? err : new Error(msg));
     });
@@ -327,14 +327,14 @@ async function initWithRetries(): Promise<void> {
     if (shuttingDown) return;
 
     try {
-      log.info("Starting init", { attempt, max: MAX_INIT_ATTEMPTS });
+      log.info(`Starting init (attempt ${attempt}/${MAX_INIT_ATTEMPTS})`);
       await connectClient();
       return;
     } catch (err) {
       if (shuttingDown) return;
 
       const msg = err instanceof Error ? err.message : String(err);
-      log.error("Init attempt failed", { attempt, err: msg });
+      log.error(`Init attempt ${attempt} failed: ${msg}`);
       await destroyClient();
 
       if (attempt === MAX_INIT_ATTEMPTS) {
@@ -342,7 +342,7 @@ async function initWithRetries(): Promise<void> {
         throw err instanceof Error ? err : new Error(msg);
       }
 
-      log.info("Retrying init", { delaySec: INIT_RETRY_DELAY_MS / 1000 });
+      log.info(`Retrying init in ${INIT_RETRY_DELAY_MS / 1000}s`);
       try {
         await sleep(INIT_RETRY_DELAY_MS);
       } catch {
@@ -372,7 +372,7 @@ export function isWhatsAppReady(): boolean {
 export async function waitAfterScrapeBeforeWhatsApp(): Promise<void> {
   const delay = getWhatsAppConfig().postScrapeDelayMs;
   if (delay <= 0) return;
-  log.info("Waiting after scrape before notifications", { delayMs: delay });
+  log.info(`Waiting ${delay / 1000}s after scrape before notifications`);
   await new Promise((resolve) => setTimeout(resolve, delay));
 }
 
@@ -432,7 +432,7 @@ export async function sendWhatsAppMessage(
   }
 
   if (loggedOut) {
-    log.warn("sendMessage: session logged out — skipping", { phone: digits });
+    log.warn(`sendMessage: session logged out — skipping ${digits}`);
     return;
   }
 
@@ -442,16 +442,14 @@ export async function sendWhatsAppMessage(
     const chatId = await resolveChatId(digits);
     if (!chatId) return;
     await client.sendMessage(chatId, text, { sendSeen: false });
-    log.info("Sent message", { phone: digits, chatId });
+    log.info(`Sent message to ${digits}`);
   };
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       if (!(await pingWhatsAppSession())) {
         if (!(await reconnectWhatsApp())) {
-          log.warn("sendMessage: client not ready — skipping", {
-            phone: digits,
-          });
+          log.warn(`sendMessage: client not ready — skipping ${digits}`);
           return;
         }
       }
@@ -459,16 +457,10 @@ export async function sendWhatsAppMessage(
       return;
     } catch (err) {
       if (attempt === 2 || !isSessionBrokenError(err)) {
-        log.error("Failed to send message", {
-          phone: digits,
-          err: formatWhatsAppError(err),
-        });
+        log.error(`Failed to send to ${digits}: ${formatWhatsAppError(err)}`);
         return;
       }
-      log.warn("Send evaluate error — reconnecting", {
-        phone: digits,
-        attempt,
-      });
+      log.warn(`Send error for ${digits} — reconnecting (attempt ${attempt}/2)`);
       if (!(await reconnectWhatsApp())) return;
     }
   }

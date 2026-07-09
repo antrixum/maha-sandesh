@@ -23,21 +23,21 @@ let isCleanupRunning = false;
 
 async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
   if (isScrapeRunning) {
-    log.warn("Scrape already in progress — skipping", { source });
+    log.warn(`Scrape already in progress — skipping (${source})`);
     return;
   }
   if (isWhatsAppInitializing()) {
-    log.warn("WhatsApp still initializing — skipping scrape to avoid OOM", {
-      source,
-    });
+    log.warn(
+      `WhatsApp still initializing — skipping scrape to avoid OOM (${source})`
+    );
     return;
   }
 
   isScrapeRunning = true;
-  log.info("Starting government resolution scrape", { source });
+  log.info(`Starting government resolution scrape (${source})`);
   try {
     await scrapeAndSyncResolutions();
-    log.info("Scrape and sync complete", { source });
+    log.info(`Scrape and sync complete (${source})`);
   } finally {
     isScrapeRunning = false;
   }
@@ -49,20 +49,21 @@ async function runCleanupJob(source: "cron" | "manual"): Promise<{
   unparseable: number;
 } | null> {
   if (isCleanupRunning) {
-    log.warn("Cleanup already in progress — skipping", { source });
+    log.warn(`Cleanup already in progress — skipping (${source})`);
     return null;
   }
 
   isCleanupRunning = true;
-  log.info("Starting resolution retention cleanup", {
-    source,
-    retentionDays: config.resolutionRetentionDays,
-  });
+  log.info(
+    `Starting resolution retention cleanup (${source}, ${config.resolutionRetentionDays}d)`
+  );
   try {
     const result = await deleteExpiredResolutions(
       config.resolutionRetentionDays
     );
-    log.info("Resolution retention cleanup finished", { source, ...result });
+    log.info(
+      `Cleanup finished (${source}): scanned ${result.scanned}, deleted ${result.deleted}`
+    );
     return result;
   } finally {
     isCleanupRunning = false;
@@ -124,13 +125,9 @@ app.post("/admin/cleanup", async (_request: Request, response: Response) => {
 });
 
 app.listen(config.port, () => {
-  log.info("Listening", {
-    port: config.port,
-    environment: config.environment,
-    logLevel: config.logLevel,
-    resolutionsTable: config.supabase?.resolutionsTable ?? null,
-    usersTable: config.supabase?.usersTable ?? null,
-  });
+  log.info(
+    `Listening on :${config.port} (${config.environment}, log=${config.logLevel})`
+  );
 });
 
 initWhatsApp().catch((error) => {
@@ -138,7 +135,7 @@ initWhatsApp().catch((error) => {
 });
 
 async function shutdown(signal: string): Promise<void> {
-  log.info("Shutting down", { signal });
+  log.info(`Shutting down (${signal})`);
   await shutdownWhatsApp();
   process.exit(0);
 }
@@ -173,8 +170,6 @@ cron.schedule(config.cleanupCronExpression, () => {
   });
 });
 
-log.info("Cron jobs scheduled", {
-  scrapeCronExpression: config.scrapeCronExpression,
-  cleanupCronExpression: config.cleanupCronExpression,
-  retentionDays: config.resolutionRetentionDays,
-});
+log.info(
+  `Cron scheduled: scrape=${config.scrapeCronExpression}, cleanup=${config.cleanupCronExpression}`
+);

@@ -1,4 +1,3 @@
-import { loadConfig } from "../config/index.js";
 import {
   getDepartmentNameFromCode,
   parseInterestCodes,
@@ -86,15 +85,6 @@ function formatResolutionMessage(
 
 // ── Notification ──────────────────────────────────────────────────────────────
 
-/** Describes a single user ↔ resolution match. */
-export type ResolutionMatch = {
-  phone: string;
-  pdfLink: string | null;
-  referenceId: string;
-  departmentCode: number | null;
-  departmentName: string | null;
-};
-
 /**
  * For each new resolution, finds matching users and sends WhatsApp messages.
  * Falls back to logging when WhatsApp is unavailable.
@@ -113,11 +103,9 @@ export async function notifyUsersOfNewResolutions(
     log.warn("WhatsApp not ready — matches will be logged only");
   }
 
-  log.info("Processing matches for new resolutions", {
-    resolutionCount: newResolutions.length,
-    userCount: users.length,
-    environment: loadConfig().environment,
-  });
+  log.info(
+    `Processing matches: ${newResolutions.length} GR(s), ${users.length} user(s)`
+  );
 
   let messagesSent = 0;
   let matchCount = 0;
@@ -128,9 +116,7 @@ export async function notifyUsersOfNewResolutions(
     );
 
     if (matchingUsers.length === 0) {
-      log.info("No matching user for resolution", {
-        referenceId: resolution.ref_id,
-      });
+      log.info(`No match for ${resolution.ref_id}`);
       continue;
     }
 
@@ -139,19 +125,7 @@ export async function notifyUsersOfNewResolutions(
     for (const user of matchingUsers) {
       const phone = normalizePhoneNumber(user.phone);
       matchCount += 1;
-
-      const match: ResolutionMatch = {
-        phone,
-        pdfLink: resolution.pdf_link,
-        referenceId: resolution.ref_id,
-        departmentCode: resolution.department_name,
-        departmentName:
-          resolution.department_name != null
-            ? getDepartmentNameFromCode(resolution.department_name)
-            : null,
-      };
-
-      log.info("Match found", match);
+      log.info(`Match → ${phone} (${resolution.ref_id})`);
 
       if (isWhatsAppAvailable && phone) {
         await sendWhatsAppMessage(phone, message);
@@ -160,5 +134,5 @@ export async function notifyUsersOfNewResolutions(
     }
   }
 
-  log.info("Match run complete", { matchCount, messagesSent });
+  log.info(`Match run complete: ${matchCount} match(es), ${messagesSent} sent`);
 }

@@ -145,7 +145,11 @@ export function loadConfig(): AppConfig {
     scrape: {
       earlyStopEnabled: readEnvFlag("SCRAPE_EARLY_STOP", true),
       earlyStopStreak: readEnvInteger("SCRAPE_EARLY_STOP_STREAK", 2) || 2,
-      maxPages: readEnvInteger("SCRAPE_MAX_PAGES", 0),
+      // Hard cap: never scrape more than 10 pages per run.
+      maxPages: Math.min(
+        readEnvInteger("SCRAPE_MAX_PAGES", 10) || 10,
+        10
+      ),
     },
     whatsapp: {
       sessionDirectory:

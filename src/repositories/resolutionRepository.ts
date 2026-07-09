@@ -271,15 +271,13 @@ async function syncResolutionRecords(
       connection.usersTable,
       connection.fetchPageSize
     );
-    log.info("Loaded user profiles", {
-      count: users.length,
-      table: connection.usersTable,
-    });
+    log.info(`Loaded ${users.length} user(s) from ${connection.usersTable}`);
   } catch (error) {
-    log.warn("Skipped user preload", {
-      table: connection.usersTable,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    log.warn(
+      `Skipped user preload from ${connection.usersTable}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
   }
 
   let recordsToInsert = records;
@@ -291,10 +289,9 @@ async function syncResolutionRecords(
       records,
       connection.batchSize
     );
-    log.info("Filtered candidates against database", {
-      candidates: records.length,
-      newCount: recordsToInsert.length,
-    });
+    log.info(
+      `${recordsToInsert.length} new of ${records.length} candidate row(s)`
+    );
   }
 
   if (!recordsToInsert.length) {
@@ -310,11 +307,9 @@ async function syncResolutionRecords(
     connection.batchSize,
     recordsToInsert
   );
-  log.info("Inserted new resolution rows", {
-    count: recordsToInsert.length,
-    table: connection.resolutionsTable,
-    batchSize: connection.batchSize,
-  });
+  log.info(
+    `Inserted ${recordsToInsert.length} row(s) into ${connection.resolutionsTable}`
+  );
 }
 
 // ── Cleanup (retention) ───────────────────────────────────────────────────────
@@ -383,13 +378,9 @@ export async function deleteExpiredResolutions(
     deleted += batch.length;
   }
 
-  log.info("Resolution retention cleanup complete", {
-    table: connection.resolutionsTable,
-    retentionDays,
-    scanned,
-    deleted,
-    unparseable,
-  });
+  log.info(
+    `Cleanup complete: scanned ${scanned}, deleted ${deleted}, unparseable ${unparseable}`
+  );
 
   return { scanned, deleted, unparseable };
 }
@@ -412,9 +403,9 @@ export async function syncNewResolutionRecords(
     (record) => record.department_name == null
   ).length;
   if (unresolvedDepartmentCount > 0) {
-    log.info("Rows with no department code match", {
-      count: unresolvedDepartmentCount,
-    });
+    log.info(
+      `${unresolvedDepartmentCount} row(s) have no department code match`
+    );
   }
 
   await syncResolutionRecords(records, { skipExistenceCheck: true });
@@ -435,9 +426,7 @@ export async function syncScrapedResolutions(
   const records = toGovernmentResolutionRecords(resolutions);
   const droppedCount = resolutions.length - records.length;
   if (droppedCount > 0) {
-    log.info("Skipped rows without 18-digit reference id", {
-      count: droppedCount,
-    });
+    log.info(`Skipped ${droppedCount} row(s) without 18-digit reference id`);
   }
   if (!records.length) return;
 
