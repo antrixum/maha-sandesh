@@ -284,7 +284,7 @@ type SentMessage = {
 /** Waits until WhatsApp confirms the message reached a device (ack ≥ 2). */
 function waitForDeviceAck(
   sentMessage: SentMessage,
-  timeoutMs = 20_000
+  timeoutMs = 10_000
 ): Promise<number> {
   if (sentMessage.ack >= MessageAck.ACK_DEVICE) {
     return Promise.resolve(sentMessage.ack);

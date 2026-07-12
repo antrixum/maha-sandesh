@@ -40,10 +40,19 @@ async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
   }
 
   isScrapeRunning = true;
+  log.job(`scrape started (${source})`);
   log.info(`Starting government resolution scrape (${source})`);
   try {
     await scrapeAndSyncResolutions();
+    log.job(`scrape finished (${source})`);
     log.info(`Scrape and sync complete (${source})`);
+  } catch (error) {
+    log.job(
+      `scrape failed (${source}): ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    throw error;
   } finally {
     isScrapeRunning = false;
   }
@@ -102,18 +111,18 @@ app.get("/health", (_request: Request, response: Response) => {
   });
 });
 
-/** Manual scrape trigger. */
-app.post("/admin/scrape", async (_request: Request, response: Response) => {
-  try {
-    await runScrapeJob("manual");
-    response.json({ status: "ok" });
-  } catch (error) {
-    log.error("Manual scrape failed", error);
-    response.status(500).json({
-      status: "error",
-      message: error instanceof Error ? error.message : String(error),
-    });
+/** Manual scrape trigger (runs in background — returns immediately). */
+app.post("/admin/scrape", (_request: Request, response: Response) => {
+  if (isScrapeRunning) {
+    response.status(409).json({ status: "busy", message: "Scrape already running" });
+    return;
   }
+
+  response.status(202).json({ status: "started", message: "Scrape running in background" });
+
+  void runScrapeJob("manual").catch((error) => {
+    log.error("Manual scrape failed", error);
+  });
 });
 
 /** Manual retention cleanup trigger. */
