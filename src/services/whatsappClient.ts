@@ -3,27 +3,14 @@ import { createRequire } from "node:module";
 import { chromium as playwrightChromium } from "playwright";
 import { loadConfig } from "../config/index.js";
 import { createLogger } from "../lib/logger.js";
-import { validateIndianWhatsAppPhone } from "../lib/phoneUtils.js";
 
-// whatsapp-web.js is CommonJS; use createRequire for clean interop in NodeNext ESM.
 const require = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { Client, LocalAuth, MessageAck } = require("whatsapp-web.js") as typeof import("whatsapp-web.js") & {
-  MessageAck: {
-    ACK_ERROR: number;
-    ACK_PENDING: number;
-    ACK_SERVER: number;
-    ACK_DEVICE: number;
-    ACK_READ: number;
-    ACK_PLAYED: number;
-  };
-};
+const { Client, LocalAuth } = require("whatsapp-web.js") as typeof import("whatsapp-web.js");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const qrcode = require("qrcode-terminal") as typeof import("qrcode-terminal");
 
 const log = createLogger("whatsapp");
-
-// ── Singleton state ───────────────────────────────────────────────────────────
 
 let client: InstanceType<typeof Client> | null = null;
 let ready = false;
@@ -35,15 +22,12 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 const MAX_INIT_ATTEMPTS = 3;
 const INIT_RETRY_DELAY_MS = 30_000;
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
-/** After `authenticated`, if `ready` never fires, ping and proceed. */
+
 const AUTHENTICATED_READY_FALLBACK_MS = 10_000;
 
 let lastSendAt = 0;
 let reconnecting = false;
 let loggedOut = false;
-
-/** Caches phone → WhatsApp chat id after successful lookup or send. */
-const chatIdCache = new Map<string, string>();
 
 function getWhatsAppConfig() {
   return loadConfig().whatsapp;
@@ -204,144 +188,14 @@ async function waitBetweenSends(): Promise<void> {
   lastSendAt = Date.now();
 }
 
-function phoneChatId(digits: string): string {
-  return `${digits}@c.us`;
-}
+async function resolveChatId(digits: string): Promise<string | null> {
+  if (!client) return `${digits}@c.us`;
 
-/**
- * Syncs a contact with WhatsApp servers and opens a chat thread.
- * Without this, cold contacts accept sendMessage() but the phone never gets it
- * (or it lands only in Message Requests).
- */
-async function syncContactChat(digits: string): Promise<string | null> {
-  if (!client?.pupPage || client.pupPage.isClosed()) return null;
+  const numberId = await client.getNumberId(digits);
+  if (numberId?._serialized) return numberId._serialized;
 
-  try {
-    return await client.pupPage.evaluate(async (phone: string) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const win = window as any;
-      const widFactory = win.require("WAWebWidFactory");
-      const chatWid = widFactory.createWid(`${phone}@c.us`);
-
-      try {
-        const syncUtils = win.require("WAWebContactSyncUtils");
-        if (syncUtils?.constructUsyncDeltaQuery) {
-          await syncUtils.constructUsyncDeltaQuery([chatWid]);
-        }
-      } catch {
-        // Not available on every WhatsApp Web build.
-      }
-
-      try {
-        const result = await win
-          .require("WAWebFindChatAction")
-          .findOrCreateLatestChat(chatWid);
-        return result?.chat?.id?._serialized ?? null;
-      } catch {
-        return null;
-      }
-    }, digits);
-  } catch (error) {
-    log.warn(
-      `Contact sync failed for ${digits}: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-    return null;
-  }
-}
-
-/** Ordered chat-id candidates: synced thread, @c.us, then @lid lookup. */
-async function resolveDeliveryTargets(digits: string): Promise<string[]> {
-  const targets: string[] = [];
-  const add = (chatId: string | null | undefined) => {
-    if (chatId && !targets.includes(chatId)) targets.push(chatId);
-  };
-
-  const cached = chatIdCache.get(digits);
-  if (cached) add(cached);
-
-  add(await syncContactChat(digits));
-  add(phoneChatId(digits));
-
-  if (client) {
-    try {
-      const numberId = await client.getNumberId(digits);
-      add(numberId?._serialized);
-    } catch {
-      // Best-effort.
-    }
-  }
-
-  return targets;
-}
-
-type SentMessage = {
-  ack: number;
-  id: { id: string };
-};
-
-/** Waits until WhatsApp confirms the message reached a device (ack ≥ 2). */
-function waitForDeviceAck(
-  sentMessage: SentMessage,
-  timeoutMs = 10_000
-): Promise<number> {
-  if (sentMessage.ack >= MessageAck.ACK_DEVICE) {
-    return Promise.resolve(sentMessage.ack);
-  }
-  if (!client) return Promise.resolve(sentMessage.ack);
-
-  return new Promise((resolve) => {
-    const messageId = sentMessage.id.id;
-    const timer = setTimeout(() => {
-      client!.off("message_ack", onAck);
-      resolve(sentMessage.ack);
-    }, timeoutMs);
-
-    const onAck = (msg: SentMessage, ack: number) => {
-      if (msg.id.id !== messageId) return;
-      clearTimeout(timer);
-      client!.off("message_ack", onAck);
-      resolve(ack);
-    };
-
-    client!.on("message_ack", onAck);
-  });
-}
-
-async function trySendToChatId(
-  chatId: string,
-  text: string
-): Promise<{ ok: boolean; ack: number; error?: string }> {
-  if (!client) {
-    return { ok: false, ack: MessageAck.ACK_ERROR, error: "no client" };
-  }
-
-  const sent = await client.sendMessage(chatId, text, {
-    sendSeen: false,
-    waitUntilMsgSent: true,
-  });
-
-  if (!sent) {
-    return {
-      ok: false,
-      ack: MessageAck.ACK_ERROR,
-      error: "send returned null (chat not found)",
-    };
-  }
-
-  const ack = await waitForDeviceAck(sent as SentMessage);
-  return {
-    ok: ack >= MessageAck.ACK_DEVICE,
-    ack,
-    error: ack >= MessageAck.ACK_DEVICE ? undefined : `ack=${ack}`,
-  };
-}
-
-/** Drops a cached chat id (e.g. after send failure). */
-export function invalidateChatIdCache(phone: string): void {
-  const validation = validateIndianWhatsAppPhone(phone);
-  if (validation.ok) chatIdCache.delete(validation.digits);
+  log.warn(`${digits} is not registered on WhatsApp — skipping`);
+  return null;
 }
 
 async function destroyClient(): Promise<void> {
@@ -350,11 +204,10 @@ async function destroyClient(): Promise<void> {
   try {
     await client.destroy();
   } catch {
-    // Browser may already be dead after Target closed.
+
   }
   client = null;
   ready = false;
-  chatIdCache.clear();
   destroying = false;
 }
 
@@ -395,14 +248,14 @@ function connectClient(): Promise<void> {
     });
 
     client.on("qr", (qr: string) => {
-      // QR must always print so first-time auth works even when LOG_LEVEL=error.
+
       console.log("[whatsapp] Scan the QR code below with your WhatsApp app:");
       qrcode.generate(qr, { small: true });
     });
 
     client.on("authenticated", () => {
       log.info("Authenticated — session saved");
-      // `ready` often never fires on headless VMs; don't wait forever.
+
       if (!settled && !ready) {
         if (fallbackTimer) clearTimeout(fallbackTimer);
         fallbackTimer = setTimeout(() => {
@@ -505,12 +358,6 @@ async function initWithRetries(): Promise<void> {
   }
 }
 
-// ── Public API ────────────────────────────────────────────────────────────────
-
-/**
- * Initialises the WhatsApp client exactly once.
- * First run prints a QR code; session persists under WHATSAPP_SESSION_DIR.
- */
 export function initWhatsApp(): Promise<void> {
   if (initPromise) return initPromise;
   initPromise = initWithRetries();
@@ -521,7 +368,6 @@ export function isWhatsAppReady(): boolean {
   return verifyWhatsAppSession();
 }
 
-/** Pause after Playwright scrape before waking WhatsApp for sends. */
 export async function waitAfterScrapeBeforeWhatsApp(): Promise<void> {
   const delay = getWhatsAppConfig().postScrapeDelayMs;
   if (delay <= 0) return;
@@ -529,10 +375,6 @@ export async function waitAfterScrapeBeforeWhatsApp(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, delay));
 }
 
-/**
- * Ensures WhatsApp is connected before sending notifications.
- * Reconnects if the client thinks it is ready but the browser frame is dead.
- */
 export async function ensureWhatsAppReady(): Promise<void> {
   if (shuttingDown) return;
 
@@ -560,10 +402,6 @@ export function isWhatsAppInitializing(): boolean {
   return initPromise !== null && !ready;
 }
 
-/**
- * Waits until WhatsApp is ready, or until `timeoutMs` elapses.
- * Returns true if ready within the timeout.
- */
 export async function waitForWhatsAppInit(
   timeoutMs: number
 ): Promise<boolean> {
@@ -587,90 +425,47 @@ export async function shutdownWhatsApp(): Promise<void> {
   initPromise = null;
 }
 
-/**
- * Sends a WhatsApp message to a phone number.
- * @returns `true` only when WhatsApp confirms device-level delivery (ack ≥ 2).
- * @param phone - Digits with country code (e.g. `"919876543210"`).
- */
 export async function sendWhatsAppMessage(
   phone: string,
-  text: string,
-  referenceId?: string
-): Promise<boolean> {
-  const grLabel = referenceId ? ` (GR ${referenceId})` : "";
-  const validation = validateIndianWhatsAppPhone(phone);
-  if (!validation.ok) {
-    log.unsent(`${validation.reason}${grLabel}`);
-    return false;
+  text: string
+): Promise<void> {
+  const digits = phone.replace(/\D/g, "");
+  if (!digits) {
+    log.warn("sendMessage: empty phone — skipping");
+    return;
   }
-  const digits = validation.digits;
 
   if (loggedOut) {
-    log.unsent(`${digits} — session logged out${grLabel}`);
-    return false;
+    log.warn(`sendMessage: session logged out — skipping ${digits}`);
+    return;
   }
 
-  const deliver = async (): Promise<boolean> => {
+  const deliver = async (): Promise<void> => {
     if (!client || !ready) throw new Error("WhatsApp client not ready");
     await waitBetweenSends();
-
-    const targets = await resolveDeliveryTargets(digits);
-    if (!targets.length) {
-      log.unsent(`${digits} — no delivery target${grLabel}`);
-      return false;
-    }
-
-    let lastAck = MessageAck.ACK_ERROR;
-    let lastError = "no target succeeded";
-
-    for (const chatId of targets) {
-      try {
-        const result = await trySendToChatId(chatId, text);
-        lastAck = result.ack;
-        if (result.ok) {
-          chatIdCache.set(digits, chatId);
-          log.delivered(
-            `${digits} via ${chatId}${grLabel} (ack=${result.ack})`
-          );
-          return true;
-        }
-        lastError = result.error ?? `ack=${result.ack}`;
-        log.warn(
-          `${digits} via ${chatId} — not confirmed on device (${lastError})`
-        );
-      } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error);
-        log.warn(`${digits} via ${chatId} failed: ${lastError}`);
-        invalidateChatIdCache(digits);
-      }
-    }
-
-    log.unsent(
-      `${digits}${grLabel} — not delivered (${lastError}, last ack=${lastAck}). User should message the bot once, then check WhatsApp Message Requests.`
-    );
-    return false;
+    const chatId = await resolveChatId(digits);
+    if (!chatId) return;
+    await client.sendMessage(chatId, text, { sendSeen: false });
+    log.info(`Sent message to ${digits}`);
   };
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       if (!(await pingWhatsAppSession())) {
         if (!(await reconnectWhatsApp())) {
-          log.unsent(`${digits} — client not ready${grLabel}`);
-          return false;
+          log.warn(`sendMessage: client not ready — skipping ${digits}`);
+          return;
         }
       }
-      return await deliver();
+      await deliver();
+      return;
     } catch (err) {
       if (attempt === 2 || !isSessionBrokenError(err)) {
-        log.unsent(`${digits}${grLabel}: ${formatWhatsAppError(err)}`);
-        return false;
+        log.error(`Failed to send to ${digits}: ${formatWhatsAppError(err)}`);
+        return;
       }
       log.warn(`Send error for ${digits} — reconnecting (attempt ${attempt}/2)`);
-      if (!(await reconnectWhatsApp())) {
-        log.unsent(`${digits} — reconnect failed${grLabel}`);
-        return false;
-      }
+      if (!(await reconnectWhatsApp())) return;
     }
   }
-  return false;
 }

@@ -7,8 +7,6 @@ import {
 import { getDepartmentCodeFromName } from "../domain/departments.js";
 import { createLogger } from "../lib/logger.js";
 import { notifyUsersOfNewResolutions } from "../services/resolutionNotifier.js";
-import { retryPendingDeliveries } from "../services/pendingNotifications.js";
-import { ensureWhatsAppReady } from "../services/whatsappClient.js";
 import {
   getCanonicalReferenceId,
   type ScrapedResolution,
@@ -16,12 +14,6 @@ import {
 
 const log = createLogger("resolutionRepository");
 
-// ── DB row shapes ─────────────────────────────────────────────────────────────
-
-/**
- * Row shape for `gov-res` / `gov-res-staging`.
- * `department_name` is a bigint department code (e.g. 5 for Finance).
- */
 export type GovernmentResolutionRecord = {
   ref_id: string;
   title: string | null;
@@ -30,12 +22,6 @@ export type GovernmentResolutionRecord = {
   department_name: number | null;
 };
 
-/**
- * Row shape for `gov-users` / `gov-users-staging`.
- * - `phone`: bigint primary key
- * - `department_name`: bigint department code
- * - `interests`: pipe-separated codes, e.g. `"01|05|17|"`
- */
 export type GovernmentUserRecord = {
   phone: number | null;
   created_at?: string;
@@ -59,8 +45,6 @@ export type RetentionCleanupResult = {
   unparseable: number;
 };
 
-// ── Client ────────────────────────────────────────────────────────────────────
-
 function getSupabaseConnection(): SupabaseConnection | null {
   const supabaseConfig = loadConfig().supabase;
   if (!supabaseConfig) return null;
@@ -78,7 +62,6 @@ function getSupabaseConnection(): SupabaseConnection | null {
   };
 }
 
-/** Whether Supabase credentials are configured. */
 export function isSupabaseConfigured(): boolean {
   return loadConfig().supabase !== null;
 }
@@ -95,9 +78,6 @@ function logMissingSupabaseConfig(): void {
   );
 }
 
-// ── Scrape → DB conversion ────────────────────────────────────────────────────
-
-/** Converts one scraped row to a DB payload, or null if ref_id is missing. */
 export function toGovernmentResolutionRecord(
   resolution: ScrapedResolution
 ): GovernmentResolutionRecord | null {
@@ -129,12 +109,6 @@ function toGovernmentResolutionRecords(
   return records;
 }
 
-// ── DB reads ──────────────────────────────────────────────────────────────────
-
-/**
- * Returns reference ids from `referenceIds` that already exist in the DB.
- * Uses one bounded `.in()` query per batch.
- */
 export async function findExistingReferenceIds(
   referenceIds: string[]
 ): Promise<Set<string>> {
@@ -228,8 +202,6 @@ async function filterNewResolutionRecords(
   return newRecords;
 }
 
-// ── DB writes ─────────────────────────────────────────────────────────────────
-
 async function upsertResolutionBatches(
   client: SupabaseClient,
   table: string,
@@ -296,17 +268,6 @@ async function syncResolutionRecords(
     );
   }
 
-  try {
-    await ensureWhatsAppReady();
-    await retryPendingDeliveries();
-  } catch (error) {
-    log.warn(
-      `Skipped pending retries — WhatsApp not ready: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  }
-
   if (!recordsToInsert.length) {
     log.info("Nothing new to insert");
     return;
@@ -325,12 +286,6 @@ async function syncResolutionRecords(
   );
 }
 
-// ── Cleanup (retention) ───────────────────────────────────────────────────────
-
-/**
- * Deletes resolution rows whose `gr_date` is older than `retentionDays`.
- * `gr_date` is stored as DD-MM-YYYY text, so filtering happens in application code.
- */
 export async function deleteExpiredResolutions(
   retentionDays: number = loadConfig().resolutionRetentionDays
 ): Promise<RetentionCleanupResult> {
@@ -398,12 +353,6 @@ export async function deleteExpiredResolutions(
   return { scanned, deleted, unparseable };
 }
 
-// ── Public entry points ───────────────────────────────────────────────────────
-
-/**
- * Syncs rows already known to be new (e.g. from incremental scrape).
- * Skips the existence check.
- */
 export async function syncNewResolutionRecords(
   records: GovernmentResolutionRecord[]
 ): Promise<void> {
@@ -424,9 +373,6 @@ export async function syncNewResolutionRecords(
   await syncResolutionRecords(records, { skipExistenceCheck: true });
 }
 
-/**
- * Converts scraped rows, deduplicates against the database, notifies matches, upserts.
- */
 export async function syncScrapedResolutions(
   resolutions: ScrapedResolution[]
 ): Promise<void> {

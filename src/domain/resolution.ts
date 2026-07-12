@@ -1,8 +1,5 @@
-/**
- * Domain model for Maharashtra Government Resolutions (GRs).
- */
 
-/** One row scraped from the public GR list page. */
+
 export type ScrapedResolution = {
   serialNumber: string;
   departmentName: string;
@@ -13,10 +10,6 @@ export type ScrapedResolution = {
   pdfLink: string;
 };
 
-/**
- * Returns the canonical 18-digit reference id for a scraped row.
- * Falls back to the PDF filename when the table cell is truncated with "…".
- */
 export function getCanonicalReferenceId(
   resolution: ScrapedResolution
 ): string | null {
@@ -36,10 +29,6 @@ export function getCanonicalReferenceId(
   }
 }
 
-/**
- * Parses the 18-digit GR reference layout:
- * YYYYMMDD (8) + middle (8) + department code (2).
- */
 export function parseReferenceId(referenceId: string): {
   datePrefix: string;
   departmentSuffix: string;

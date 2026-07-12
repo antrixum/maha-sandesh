@@ -1,8 +1,4 @@
-/**
- * Simple scoped logger.
- * Production defaults to `error` only (see config.logLevel).
- * Format: `[scope] message`
- */
+
 
 import { loadConfig, type LogLevel } from "../config/index.js";
 
@@ -29,10 +25,9 @@ function formatError(error: unknown): string {
 function writeLog(
   level: Exclude<LogLevel, "silent">,
   scope: string,
-  message: string,
-  options?: { force?: boolean }
+  message: string
 ): void {
-  if (!options?.force && !shouldLog(level)) return;
+  if (!shouldLog(level)) return;
 
   const line = `[${scope}] ${message}`;
   if (level === "error") console.error(line);
@@ -45,15 +40,8 @@ export type Logger = {
   info: (message: string) => void;
   warn: (message: string) => void;
   error: (message: string, error?: unknown) => void;
-  /** Always printed — use when a WhatsApp message was not delivered. */
-  unsent: (message: string) => void;
-  /** Always printed — use when a WhatsApp message was accepted by the client. */
-  delivered: (message: string) => void;
-  /** Always printed — scrape/sync lifecycle (visible when LOG_LEVEL=error). */
-  job: (message: string) => void;
 };
 
-/** Creates a scoped logger, e.g. `createLogger("scraper")`. */
 export function createLogger(scope: string): Logger {
   return {
     debug(message) {
@@ -68,15 +56,6 @@ export function createLogger(scope: string): Logger {
     error(message, error) {
       const detail = error != null ? `: ${formatError(error)}` : "";
       writeLog("error", scope, `${message}${detail}`);
-    },
-    unsent(message) {
-      writeLog("error", scope, `MESSAGE NOT SENT: ${message}`, { force: true });
-    },
-    delivered(message) {
-      writeLog("info", scope, `DELIVERED: ${message}`, { force: true });
-    },
-    job(message) {
-      writeLog("info", scope, `JOB: ${message}`, { force: true });
     },
   };
 }

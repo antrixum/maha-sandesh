@@ -28,14 +28,11 @@ const GOVERNMENT_RESOLUTIONS_LIST_URL =
   "https://gr.maharashtra.gov.in/1145/Government-Resolutions";
 const DOCUMENTS_TABLE_SELECTOR = "#SitePH_dgvDocuments";
 
-// Tuned for slow VMs (e.g. GCP e2-micro). Playwright default is 30s.
 const PAGE_GOTO_TIMEOUT_MS = 240_000;
 const NETWORK_IDLE_TIMEOUT_MS = 120_000;
 const TABLE_VISIBLE_TIMEOUT_MS = 120_000;
 const LANGUAGE_SWITCH_DELAY_MS = 3_000;
 const PAGE_SETTLE_DELAY_MS = 2_000;
-
-// ── Browser helpers ───────────────────────────────────────────────────────────
 
 function getLanguageToggleButton(page: Page) {
   return page
@@ -64,10 +61,6 @@ async function switchToEnglishIfNeeded(page: Page): Promise<void> {
   log.info("Language switched to English");
 }
 
-/**
- * Single `evaluate` call to extract all grid rows — avoids per-cell locators.
- * No nested arrow functions; tsx injects `__name` transforms that break browser context.
- */
 async function extractResolutionsFromGrid(
   page: Page
 ): Promise<ScrapedResolution[]> {
@@ -143,8 +136,6 @@ async function goToNextPage(page: Page): Promise<boolean> {
   return false;
 }
 
-// ── Incremental scrape ──────────────────────────────────────────────────────────
-
 type ScrapeResult = {
   resolutions: ScrapedResolution[];
   pagesVisited: number;
@@ -152,10 +143,6 @@ type ScrapeResult = {
   usedDatabaseEarlyStop: boolean;
 };
 
-/**
- * Scrapes list pages and keeps only rows whose reference id is not in the DB.
- * Early-stop after `earlyStopStreak` consecutive pages with zero new reference ids.
- */
 async function scrapeResolutions(options: {
   earlyStopEnabled: boolean;
   earlyStopStreak: number;
@@ -313,8 +300,6 @@ function toResolutionRecords(
   return records;
 }
 
-// ── File I/O ──────────────────────────────────────────────────────────────────
-
 async function loadResolutionsFromJson(
   filePath: string
 ): Promise<ScrapedResolution[]> {
@@ -362,9 +347,6 @@ async function prepareWhatsAppForNotifications(): Promise<void> {
   }
 }
 
-// ── Public entry points ───────────────────────────────────────────────────────
-
-/** Scrape (incrementally when possible), write JSON, then sync to Supabase. */
 export async function scrapeAndSyncResolutions(): Promise<void> {
   const config = loadConfig();
   log.info(`Starting full scrape run (${config.environment})`);
@@ -397,7 +379,6 @@ export async function scrapeAndSyncResolutions(): Promise<void> {
   log.info("Run complete");
 }
 
-/** Skip scraping — load the existing JSON file and re-sync to Supabase. */
 export async function syncResolutionsFromFile(): Promise<void> {
   const config = loadConfig();
   log.info(`Sync-only mode — loading ${config.scrapeOutputFile}`);
@@ -410,8 +391,6 @@ export async function syncResolutionsFromFile(): Promise<void> {
   await syncScrapedResolutions(resolutions);
   log.info("Sync-only run complete");
 }
-
-// ── Standalone invocation ─────────────────────────────────────────────────────
 
 function isMainModule(): boolean {
   const entry = process.argv[1];

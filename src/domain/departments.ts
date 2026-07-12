@@ -1,9 +1,4 @@
-/**
- * Canonical list of Maharashtra government departments.
- * `code` matches the bigint stored in `gov-res.department_name` and
- * `gov-users.department_name`; it is also used inside the pipe-separated
- * `gov-users.interests` column ("01|05|17|").
- */
+
 
 export type Department = {
   code: number;
@@ -51,15 +46,6 @@ const DEPARTMENTS_BY_LOWERCASE_NAME = DEPARTMENTS.map((department) => ({
   lowercaseName: department.name.replace(/\s+/g, " ").toLowerCase(),
 }));
 
-/**
- * Resolves a scraped department name string to its integer code.
- *
- * Matching order:
- *   1. Exact (case-insensitive, whitespace-collapsed)
- *   2. Canonical name contains scraped name (or vice versa)
- *
- * Returns `null` when no match is found.
- */
 export function getDepartmentCodeFromName(name: string): number | null {
   const normalizedName = name.replace(/\s+/g, " ").trim().toLowerCase();
   if (!normalizedName) return null;
@@ -78,15 +64,10 @@ export function getDepartmentCodeFromName(name: string): number | null {
   return null;
 }
 
-/** Returns the canonical department name for a code, or `null` if not found. */
 export function getDepartmentNameFromCode(code: number): string | null {
   return DEPARTMENTS.find((department) => department.code === code)?.name ?? null;
 }
 
-/**
- * Formats department codes into the pipe-separated `interests` column value.
- * `[1, 5, 17]` → `"01|05|17|"`
- */
 export function formatInterestCodes(codes: number[]): string {
   return (
     codes.map((code) => String(code).padStart(2, "0")).join("|") +
@@ -94,10 +75,6 @@ export function formatInterestCodes(codes: number[]): string {
   );
 }
 
-/**
- * Parses the pipe-separated `interests` column into department codes.
- * `"01|05|17|"` → `[1, 5, 17]`
- */
 export function parseInterestCodes(raw: string | null | undefined): number[] {
   if (!raw?.trim()) return [];
   return raw

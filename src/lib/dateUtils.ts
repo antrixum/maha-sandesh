@@ -1,12 +1,8 @@
-/**
- * Date helpers for Maharashtra GR `gr_date` values.
- * Portal stores dates as `DD-MM-YYYY` (e.g. "05-06-2026").
- */
+
 
 const DAY_MONTH_YEAR_PATTERN = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/;
 const YEAR_MONTH_DAY_PATTERN = /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/;
 
-/** Parses a GR date string into a UTC Date at midnight, or null if invalid. */
 export function parseGovernmentResolutionDate(
   raw: string | null | undefined
 ): Date | null {
@@ -43,7 +39,6 @@ export function parseGovernmentResolutionDate(
   return date;
 }
 
-/** UTC midnight for the current calendar day. */
 export function getUtcToday(): Date {
   const now = new Date();
   return new Date(
@@ -51,10 +46,6 @@ export function getUtcToday(): Date {
   );
 }
 
-/**
- * True when the GR date is strictly older than `retentionDays` before today (UTC).
- * Example: retentionDays=30 → delete if gr_date < today - 30 days.
- */
 export function isOlderThanRetentionPeriod(
   grDateRaw: string | null | undefined,
   retentionDays: number,
@@ -68,7 +59,6 @@ export function isOlderThanRetentionPeriod(
   return resolutionDate.getTime() < cutoffDate.getTime();
 }
 
-/** Formats a Date as YYYY-MM-DD (UTC). */
 export function formatUtcIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
