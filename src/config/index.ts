@@ -27,6 +27,8 @@ export type AppConfig = {
   cleanupCronExpression: string;
   resolutionRetentionDays: number;
   scrapeOutputFile: string;
+  pendingNotificationsFile: string;
+  pendingNotificationsMaxAttempts: number;
   supabase: SupabaseConfig | null;
   scrape: {
     earlyStopEnabled: boolean;
@@ -120,6 +122,11 @@ export function loadConfig(): AppConfig {
       readEnvInteger("GR_RETENTION_DAYS", 30) || 30,
     scrapeOutputFile:
       process.env.OUTPUT_FILE?.trim() || "government-resolutions.json",
+    pendingNotificationsFile:
+      process.env.PENDING_WHATSAPP_FILE?.trim() ||
+      "data/pending-whatsapp.json",
+    pendingNotificationsMaxAttempts:
+      readEnvInteger("PENDING_WHATSAPP_MAX_ATTEMPTS", 5) || 5,
     supabase:
       supabaseUrl && serviceRoleKey
         ? {

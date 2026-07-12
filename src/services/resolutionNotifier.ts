@@ -3,10 +3,15 @@ import {
   parseInterestCodes,
 } from "../domain/departments.js";
 import { createLogger } from "../lib/logger.js";
+import { validateIndianWhatsAppPhone } from "../lib/phoneUtils.js";
 import type {
   GovernmentResolutionRecord,
   GovernmentUserRecord,
 } from "../repositories/resolutionRepository.js";
+import {
+  enqueueFailedDelivery,
+  removePendingDelivery,
+} from "./pendingNotifications.js";
 import {
   ensureWhatsAppReady,
   sendWhatsAppMessage,
@@ -60,7 +65,40 @@ export function userMatchesResolution(
 // ── Message formatting ────────────────────────────────────────────────────────
 
 function normalizePhoneNumber(phone: number | null): string {
-  return phone == null ? "" : String(phone);
+  if (phone == null) return "";
+  const validation = validateIndianWhatsAppPhone(String(phone));
+  return validation.ok ? validation.digits : String(phone);
+}
+
+async function deliverToUser(
+  phone: string,
+  message: string,
+  referenceId: string,
+  isWhatsAppAvailable: boolean
+): Promise<boolean> {
+  const validation = validateIndianWhatsAppPhone(phone);
+  if (!validation.ok) {
+    log.unsent(`${validation.reason} (GR ${referenceId})`);
+    return false;
+  }
+
+  if (!isWhatsAppAvailable) {
+    await enqueueFailedDelivery(validation.digits, referenceId, message);
+    return false;
+  }
+
+  const sent = await sendWhatsAppMessage(
+    validation.digits,
+    message,
+    referenceId
+  );
+  if (sent) {
+    await removePendingDelivery(validation.digits, referenceId);
+    return true;
+  }
+
+  await enqueueFailedDelivery(validation.digits, referenceId, message);
+  return false;
 }
 
 function formatResolutionMessage(
@@ -138,13 +176,12 @@ export async function notifyUsersOfNewResolutions(
         continue;
       }
 
-      if (!isWhatsAppAvailable) {
-        log.unsent(`${phone} — WhatsApp not ready (GR ${resolution.ref_id})`);
-        skipped += 1;
-        continue;
-      }
-
-      const sent = await sendWhatsAppMessage(phone, message, resolution.ref_id);
+      const sent = await deliverToUser(
+        phone,
+        message,
+        resolution.ref_id,
+        isWhatsAppAvailable
+      );
       if (sent) messagesSent += 1;
       else skipped += 1;
     }

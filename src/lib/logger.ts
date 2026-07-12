@@ -47,6 +47,8 @@ export type Logger = {
   error: (message: string, error?: unknown) => void;
   /** Always printed — use when a WhatsApp message was not delivered. */
   unsent: (message: string) => void;
+  /** Always printed — use when a WhatsApp message was accepted by the client. */
+  delivered: (message: string) => void;
 };
 
 /** Creates a scoped logger, e.g. `createLogger("scraper")`. */
@@ -67,6 +69,9 @@ export function createLogger(scope: string): Logger {
     },
     unsent(message) {
       writeLog("error", scope, `MESSAGE NOT SENT: ${message}`, { force: true });
+    },
+    delivered(message) {
+      writeLog("info", scope, `DELIVERED: ${message}`, { force: true });
     },
   };
 }

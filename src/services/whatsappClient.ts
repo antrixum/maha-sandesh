@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { chromium as playwrightChromium } from "playwright";
 import { loadConfig } from "../config/index.js";
 import { createLogger } from "../lib/logger.js";
+import { validateIndianWhatsAppPhone } from "../lib/phoneUtils.js";
 
 // whatsapp-web.js is CommonJS; use createRequire for clean interop in NodeNext ESM.
 const require = createRequire(import.meta.url);
@@ -31,6 +32,9 @@ const AUTHENTICATED_READY_FALLBACK_MS = 10_000;
 let lastSendAt = 0;
 let reconnecting = false;
 let loggedOut = false;
+
+/** Caches phone → WhatsApp chat id after successful lookup or send. */
+const chatIdCache = new Map<string, string>();
 
 function getWhatsAppConfig() {
   return loadConfig().whatsapp;
@@ -191,13 +195,59 @@ async function waitBetweenSends(): Promise<void> {
   lastSendAt = Date.now();
 }
 
-async function resolveChatId(digits: string): Promise<string | null> {
-  if (!client) return `${digits}@c.us`;
+type ResolvedChat = {
+  chatId: string;
+  source: "cache" | "lookup" | "fallback";
+};
 
-  const numberId = await client.getNumberId(digits);
-  if (numberId?._serialized) return numberId._serialized;
+function phoneChatId(digits: string): string {
+  return `${digits}@c.us`;
+}
 
-  return null;
+/** WhatsApp now returns `@lid` ids; those report send success but often never arrive. */
+function isLidChatId(chatId: string): boolean {
+  return chatId.endsWith("@lid");
+}
+
+async function resolveChatId(digits: string): Promise<ResolvedChat> {
+  const cached = chatIdCache.get(digits);
+  if (cached && !isLidChatId(cached)) {
+    return { chatId: cached, source: "cache" };
+  }
+
+  const fallback = phoneChatId(digits);
+
+  if (!client) {
+    return { chatId: fallback, source: "fallback" };
+  }
+
+  try {
+    const numberId = await client.getNumberId(digits);
+    if (numberId?._serialized) {
+      if (isLidChatId(numberId._serialized)) {
+        log.info(
+          `getNumberId returned @lid for ${digits} — using @c.us for delivery`
+        );
+        return { chatId: fallback, source: "fallback" };
+      }
+      chatIdCache.set(digits, numberId._serialized);
+      return { chatId: numberId._serialized, source: "lookup" };
+    }
+  } catch (error) {
+    log.warn(
+      `getNumberId failed for ${digits} — trying @c.us fallback: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+
+  return { chatId: fallback, source: "fallback" };
+}
+
+/** Drops a cached chat id (e.g. after send failure on fallback). */
+export function invalidateChatIdCache(phone: string): void {
+  const validation = validateIndianWhatsAppPhone(phone);
+  if (validation.ok) chatIdCache.delete(validation.digits);
 }
 
 async function destroyClient(): Promise<void> {
@@ -210,6 +260,7 @@ async function destroyClient(): Promise<void> {
   }
   client = null;
   ready = false;
+  chatIdCache.clear();
   destroying = false;
 }
 
@@ -453,11 +504,12 @@ export async function sendWhatsAppMessage(
   referenceId?: string
 ): Promise<boolean> {
   const grLabel = referenceId ? ` (GR ${referenceId})` : "";
-  const digits = phone.replace(/\D/g, "");
-  if (!digits) {
-    log.unsent(`empty phone${grLabel}`);
+  const validation = validateIndianWhatsAppPhone(phone);
+  if (!validation.ok) {
+    log.unsent(`${validation.reason}${grLabel}`);
     return false;
   }
+  const digits = validation.digits;
 
   if (loggedOut) {
     log.unsent(`${digits} — session logged out${grLabel}`);
@@ -467,14 +519,21 @@ export async function sendWhatsAppMessage(
   const deliver = async (): Promise<boolean> => {
     if (!client || !ready) throw new Error("WhatsApp client not ready");
     await waitBetweenSends();
-    const chatId = await resolveChatId(digits);
-    if (!chatId) {
-      log.unsent(`${digits} — not registered on WhatsApp${grLabel}`);
-      return false;
+
+    const { chatId, source } = await resolveChatId(digits);
+    try {
+      await client.sendMessage(chatId, text, { sendSeen: false });
+      if (!isLidChatId(chatId)) {
+        chatIdCache.set(digits, chatId);
+      }
+      log.delivered(`${digits} via ${chatId}${grLabel} (${source})`);
+      return true;
+    } catch (error) {
+      if (source === "fallback" || source === "cache") {
+        invalidateChatIdCache(digits);
+      }
+      throw error;
     }
-    await client.sendMessage(chatId, text, { sendSeen: false });
-    log.info(`Sent message to ${digits}`);
-    return true;
   };
 
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -488,9 +547,7 @@ export async function sendWhatsAppMessage(
       return await deliver();
     } catch (err) {
       if (attempt === 2 || !isSessionBrokenError(err)) {
-        log.unsent(
-          `${digits}${grLabel}: ${formatWhatsAppError(err)}`
-        );
+        log.unsent(`${digits}${grLabel}: ${formatWhatsAppError(err)}`);
         return false;
       }
       log.warn(`Send error for ${digits} — reconnecting (attempt ${attempt}/2)`);

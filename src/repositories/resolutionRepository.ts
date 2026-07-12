@@ -7,6 +7,8 @@ import {
 import { getDepartmentCodeFromName } from "../domain/departments.js";
 import { createLogger } from "../lib/logger.js";
 import { notifyUsersOfNewResolutions } from "../services/resolutionNotifier.js";
+import { retryPendingDeliveries } from "../services/pendingNotifications.js";
+import { ensureWhatsAppReady } from "../services/whatsappClient.js";
 import {
   getCanonicalReferenceId,
   type ScrapedResolution,
@@ -291,6 +293,17 @@ async function syncResolutionRecords(
     );
     log.info(
       `${recordsToInsert.length} new of ${records.length} candidate row(s)`
+    );
+  }
+
+  try {
+    await ensureWhatsAppReady();
+    await retryPendingDeliveries();
+  } catch (error) {
+    log.warn(
+      `Skipped pending retries — WhatsApp not ready: ${
+        error instanceof Error ? error.message : String(error)
+      }`
     );
   }
 
