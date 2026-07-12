@@ -5,9 +5,7 @@ import { loadConfig } from "../config/index.js";
 import { createLogger } from "../lib/logger.js";
 
 const require = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { Client, LocalAuth } = require("whatsapp-web.js") as typeof import("whatsapp-web.js");
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const qrcode = require("qrcode-terminal") as typeof import("qrcode-terminal");
 
 const log = createLogger("whatsapp");

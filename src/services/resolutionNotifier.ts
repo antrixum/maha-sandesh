@@ -88,6 +88,7 @@ export async function notifyUsersOfNewResolutions(
 
   let messagesSent = 0;
   let matchCount = 0;
+  const sent = new Set<string>();
 
   for (const resolution of newResolutions) {
     const matchingUsers = users.filter((user) =>
@@ -104,6 +105,13 @@ export async function notifyUsersOfNewResolutions(
     for (const user of matchingUsers) {
       const phone = normalizePhoneNumber(user.phone);
       matchCount += 1;
+      const deliveryKey = `${phone}|${resolution.ref_id}`;
+      if (sent.has(deliveryKey)) {
+        log.warn(`Skipping duplicate send for ${deliveryKey}`);
+        continue;
+      }
+      sent.add(deliveryKey);
+
       log.info(`Match → ${phone} (${resolution.ref_id})`);
 
       if (isWhatsAppAvailable && phone) {

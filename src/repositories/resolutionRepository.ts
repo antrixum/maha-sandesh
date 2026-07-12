@@ -227,8 +227,7 @@ async function upsertResolutionBatches(
 }
 
 async function syncResolutionRecords(
-  records: GovernmentResolutionRecord[],
-  options: { skipExistenceCheck?: boolean }
+  records: GovernmentResolutionRecord[]
 ): Promise<void> {
   if (!records.length) return;
 
@@ -254,26 +253,22 @@ async function syncResolutionRecords(
     );
   }
 
-  let recordsToInsert = records;
-  if (!options.skipExistenceCheck) {
-    recordsToInsert = await filterNewResolutionRecords(
-      connection.client,
-      connection.resolutionsTable,
-      connection.uniqueColumn,
-      records,
-      connection.batchSize
-    );
-    log.info(
-      `${recordsToInsert.length} new of ${records.length} candidate row(s)`
-    );
-  }
+  const recordsToInsert = await filterNewResolutionRecords(
+    connection.client,
+    connection.resolutionsTable,
+    connection.uniqueColumn,
+    records,
+    connection.batchSize
+  );
+  log.info(
+    `${recordsToInsert.length} new of ${records.length} candidate row(s)`
+  );
 
   if (!recordsToInsert.length) {
     log.info("Nothing new to insert");
     return;
   }
 
-  await notifyUsersOfNewResolutions(users, recordsToInsert);
   await upsertResolutionBatches(
     connection.client,
     connection.resolutionsTable,
@@ -284,6 +279,8 @@ async function syncResolutionRecords(
   log.info(
     `Inserted ${recordsToInsert.length} row(s) into ${connection.resolutionsTable}`
   );
+
+  await notifyUsersOfNewResolutions(users, recordsToInsert);
 }
 
 export async function deleteExpiredResolutions(
@@ -370,7 +367,7 @@ export async function syncNewResolutionRecords(
     );
   }
 
-  await syncResolutionRecords(records, { skipExistenceCheck: true });
+  await syncResolutionRecords(records);
 }
 
 export async function syncScrapedResolutions(
@@ -389,7 +386,5 @@ export async function syncScrapedResolutions(
   }
   if (!records.length) return;
 
-  await syncResolutionRecords(records, {
-    skipExistenceCheck: connection.skipExistingPrefetch,
-  });
+  await syncResolutionRecords(records);
 }
