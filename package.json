@@ -6,12 +6,14 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
+    "dev:all": "concurrently \"npm run dev\" \"npm run python:start\"",
     "scrape": "tsx src/services/resolutionScraper.ts",
     "sync-only": "tsx src/services/resolutionScraper.ts --sync-only",
     "typecheck": "tsc --noEmit",
-    "install:browsers": "playwright install chromium"
+    "install:browsers": "playwright install chromium",
+    "python:install": "cd python_service && python -m venv .venv && .\\.venv\\Scripts\\pip install -r requirements.txt",
+    "python:start": "cd python_service && .\\.venv\\Scripts\\uvicorn api:app --reload --port 8000"
   },
-
   "dependencies": {
     "@supabase/supabase-js": "^2.107.0",
     "dotenv": "^17.4.2",
@@ -25,6 +27,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^25.9.2",
     "@types/qrcode-terminal": "^0.12.2",
+    "concurrently": "^10.0.4",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3"
   }

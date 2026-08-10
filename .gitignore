@@ -22,3 +22,8 @@ data/
 .DS_Store
 *.swp
 .vscode/settings.json
+
+# Python microservice
+python_service/.venv/
+python_service/__pycache__/
+python_service/local_db.sqlite

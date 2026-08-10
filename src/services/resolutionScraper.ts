@@ -3,6 +3,7 @@ import { chromium, type Page } from "playwright";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
 import { loadConfig } from "../config/index.js";
 import { createLogger } from "../lib/logger.js";
 import {
@@ -349,34 +350,77 @@ async function prepareWhatsAppForNotifications(): Promise<void> {
 
 export async function scrapeAndSyncResolutions(): Promise<void> {
   const config = loadConfig();
-  log.info(`Starting full scrape run (${config.environment})`);
+  log.info(`Starting full scrape run via Python Microservice (${config.environment})`);
 
-  const {
-    resolutions,
-    pagesVisited,
-    earlyStopped,
-    usedDatabaseEarlyStop,
-  } = await scrapeResolutions({
-    earlyStopEnabled: config.scrape.earlyStopEnabled,
-    earlyStopStreak: config.scrape.earlyStopStreak,
-    maxPages: config.scrape.maxPages,
+  log.info(`Starting Python server...`);
+  const pythonDir = resolve(process.cwd(), "python_service");
+  const isWin = process.platform === "win32";
+  const uvicornPath = resolve(pythonDir, ".venv", isWin ? "Scripts" : "bin", isWin ? "uvicorn.exe" : "uvicorn");
+
+  const serverProcess = spawn(uvicornPath, ["api:app", "--port", "8000"], {
+    cwd: pythonDir,
+    env: { ...process.env, PYTHONUNBUFFERED: "1" }
   });
 
-  await writeScrapeOutput(config.scrapeOutputFile, resolutions, {
-    earlyStopped,
-    pagesVisited,
-    usedDatabaseEarlyStop,
-  });
+  let serverReady = false;
 
-  await prepareWhatsAppForNotifications();
+  try {
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      const timeout = setTimeout(() => {
+        if (!serverReady) rejectPromise(new Error("Python server took too long to start"));
+      }, 15000);
 
-  log.info("Starting Supabase sync");
-  if (usedDatabaseEarlyStop) {
+      serverProcess.stdout?.on("data", (data: Buffer) => {
+        process.stdout.write("[python-api] " + data.toString());
+        if (data.toString().includes("Application startup complete.")) {
+          serverReady = true;
+          clearTimeout(timeout);
+          resolvePromise();
+        }
+      });
+      serverProcess.stderr?.on("data", (data: Buffer) => {
+        process.stderr.write("[python-api] " + data.toString());
+        if (data.toString().includes("Application startup complete.")) {
+          serverReady = true;
+          clearTimeout(timeout);
+          resolvePromise();
+        }
+      });
+      serverProcess.on("exit", (code) => {
+        if (!serverReady) {
+          clearTimeout(timeout);
+          rejectPromise(new Error(`Python server exited early with code ${code}`));
+        }
+      });
+    });
+
+    log.info(`Fetching data from Python server...`);
+    const response = await fetch("http://127.0.0.1:8000/api/scrape/today");
+    if (!response.ok) {
+      throw new Error(`Python API failed with status ${response.status}`);
+    }
+    const resolutions = await response.json() as ScrapedResolution[];
+    
+    log.info(`Received ${resolutions.length} new resolution(s) from Python API`);
+
+    await writeScrapeOutput(config.scrapeOutputFile, resolutions, {
+      earlyStopped: false,
+      pagesVisited: 1,
+      usedDatabaseEarlyStop: true,
+    });
+
+    await prepareWhatsAppForNotifications();
+
+    log.info("Starting Supabase sync");
     await syncNewResolutionRecords(toResolutionRecords(resolutions));
-  } else {
-    await syncScrapedResolutions(resolutions);
+    log.info("Run complete");
+  } catch (error) {
+    log.error("Failed to scrape using Python API", error);
+    throw error;
+  } finally {
+    log.info(`Shutting down Python server...`);
+    serverProcess.kill();
   }
-  log.info("Run complete");
 }
 
 export async function syncResolutionsFromFile(): Promise<void> {

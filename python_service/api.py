@@ -1,0 +1,47 @@
+import datetime
+from fastapi import FastAPI
+from scraper import run_scraper
+from database import init_db
+
+app = FastAPI(title="GR Scraper API")
+
+@app.on_event("startup")
+def startup_event():
+    init_db()
+
+def format_for_node(resolutions):
+    formatted = []
+    for r in resolutions:
+        formatted.append({
+            "serialNumber": "1", # Dummy value for node scraper interface compatibility
+            "departmentName": r["department"],
+            "title": r["title"],
+            "referenceNumber": r["reference_id"], # Passing the canonical 18-digit ID
+            "grDate": r["date"],
+            "sizeKB": "0",
+            "pdfLink": r["url"]
+        })
+    return formatted
+
+@app.get("/api/scrape/today")
+def scrape_today():
+    print("=== API: Starting Sprinter (Today's GRs) ===")
+    today = datetime.date.today()
+    new_grs = run_scraper(
+        early_stop_streak=999,
+        from_date=today,
+        to_date=today
+    )
+    return format_for_node(new_grs)
+
+@app.get("/api/scrape/sweeper")
+def scrape_sweeper():
+    print("=== API: Starting Sweeper (Last 4 days) ===")
+    today = datetime.date.today()
+    four_days_ago = today - datetime.timedelta(days=4)
+    new_grs = run_scraper(
+        early_stop_streak=999,
+        from_date=four_days_ago,
+        to_date=today
+    )
+    return format_for_node(new_grs)
