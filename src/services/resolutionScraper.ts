@@ -348,7 +348,7 @@ async function prepareWhatsAppForNotifications(): Promise<void> {
   }
 }
 
-export async function scrapeAndSyncResolutions(): Promise<void> {
+export async function scrapeAndSyncResolutions(): Promise<number> {
   const config = loadConfig();
   log.info(`Starting full scrape run via Python Microservice (${config.environment})`);
 
@@ -357,9 +357,14 @@ export async function scrapeAndSyncResolutions(): Promise<void> {
   const isWin = process.platform === "win32";
   const uvicornPath = resolve(pythonDir, ".venv", isWin ? "Scripts" : "bin", isWin ? "uvicorn.exe" : "uvicorn");
 
+  const pythonEnv: Record<string, string | undefined> = { ...process.env, PYTHONUNBUFFERED: "1" };
+  pythonEnv.SUPABASE_URL = "";
+  pythonEnv.SUPABASE_SERVICE_ROLE_KEY = "";
+  pythonEnv.SUPABASE_KEY = "";
+
   const serverProcess = spawn(uvicornPath, ["api:app", "--port", "8000"], {
     cwd: pythonDir,
-    env: { ...process.env, PYTHONUNBUFFERED: "1" }
+    env: pythonEnv
   });
 
   let serverReady = false;
@@ -412,8 +417,9 @@ export async function scrapeAndSyncResolutions(): Promise<void> {
     await prepareWhatsAppForNotifications();
 
     log.info("Starting Supabase sync");
-    await syncNewResolutionRecords(toResolutionRecords(resolutions));
+    const newCount = await syncNewResolutionRecords(toResolutionRecords(resolutions));
     log.info("Run complete");
+    return newCount;
   } catch (error) {
     log.error("Failed to scrape using Python API", error);
     throw error;
@@ -423,7 +429,7 @@ export async function scrapeAndSyncResolutions(): Promise<void> {
   }
 }
 
-export async function syncResolutionsFromFile(): Promise<void> {
+export async function syncResolutionsFromFile(): Promise<number> {
   const config = loadConfig();
   log.info(`Sync-only mode — loading ${config.scrapeOutputFile}`);
   const resolutions = await loadResolutionsFromJson(config.scrapeOutputFile);
@@ -432,8 +438,9 @@ export async function syncResolutionsFromFile(): Promise<void> {
   await prepareWhatsAppForNotifications();
 
   log.info("Starting Supabase sync");
-  await syncScrapedResolutions(resolutions);
+  const newCount = await syncScrapedResolutions(resolutions);
   log.info("Sync-only run complete");
+  return newCount;
 }
 
 function isMainModule(): boolean {

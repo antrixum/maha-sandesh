@@ -58,11 +58,14 @@ function formatResolutionMessage(
       : "Unknown Department";
 
   const lines = [
-    `📋 New GR by ${departmentLabel}`,
+    `🚨 *NEW GOVERNMENT RESOLUTION* 🚨`,
     "",
-    resolution.title ? `Title: ${resolution.title}` : null,
-    resolution.gr_date ? `Date: ${resolution.gr_date}` : null,
-    resolution.pdf_link ? `PDF: ${resolution.pdf_link}` : null,
+    `🏢 *Department:* ${departmentLabel}`,
+    resolution.gr_date ? `📅 *Date:* ${resolution.gr_date}` : null,
+    "",
+    resolution.title ? `📝 *Title:*\n_${resolution.title}_` : null,
+    "",
+    resolution.pdf_link ? `🔗 *Download PDF:*\n${resolution.pdf_link}` : null,
   ].filter((line): line is string => line !== null);
 
   return lines.join("\n");

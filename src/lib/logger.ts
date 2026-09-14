@@ -2,6 +2,30 @@
 
 import { loadConfig, type LogLevel } from "../config/index.js";
 
+async function sendDiscordError(scope: string, message: string): Promise<void> {
+  const webhookUrl = process.env.DISCORD_ERROR_WEBHOOK_URL;
+  if (!webhookUrl) return;
+
+  const payload = {
+    embeds: [{
+      title: `❌ Error in [${scope}]`,
+      description: `\`\`\`\n${message.substring(0, 4000)}\n\`\`\``,
+      color: 0xFF0000,
+      timestamp: new Date().toISOString()
+    }]
+  };
+
+  try {
+    await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {
+    console.error("Failed to send error to Discord", e);
+  }
+}
+
 const LOG_LEVEL_RANK: Record<LogLevel, number> = {
   debug: 10,
   info: 20,
@@ -55,7 +79,9 @@ export function createLogger(scope: string): Logger {
     },
     error(message, error) {
       const detail = error != null ? `: ${formatError(error)}` : "";
-      writeLog("error", scope, `${message}${detail}`);
+      const fullMessage = `${message}${detail}`;
+      writeLog("error", scope, fullMessage);
+      void sendDiscordError(scope, fullMessage);
     },
   };
 }

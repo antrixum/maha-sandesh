@@ -7,6 +7,7 @@ import {
 import { getDepartmentCodeFromName } from "../domain/departments.js";
 import { createLogger } from "../lib/logger.js";
 import { notifyUsersOfNewResolutions } from "../services/resolutionNotifier.js";
+import { isWhatsAppReady } from "../services/whatsappClient.js";
 import {
   getCanonicalReferenceId,
   type ScrapedResolution,
@@ -228,13 +229,13 @@ async function upsertResolutionBatches(
 
 async function syncResolutionRecords(
   records: GovernmentResolutionRecord[]
-): Promise<void> {
-  if (!records.length) return;
+): Promise<number> {
+  if (!records.length) return 0;
 
   const connection = getSupabaseConnection();
   if (!connection) {
     log.warn("Supabase not configured — skipping sync");
-    return;
+    return 0;
   }
 
   let users: GovernmentUserRecord[] = [];
@@ -266,7 +267,14 @@ async function syncResolutionRecords(
 
   if (!recordsToInsert.length) {
     log.info("Nothing new to insert");
-    return;
+    return 0;
+  }
+
+  if (!isWhatsAppReady()) {
+    log.warn(
+      "WhatsApp is not ready — aborting database insertion so these GRs can be retried later."
+    );
+    return 0;
   }
 
   await upsertResolutionBatches(
@@ -281,6 +289,7 @@ async function syncResolutionRecords(
   );
 
   await notifyUsersOfNewResolutions(users, recordsToInsert);
+  return recordsToInsert.length;
 }
 
 export async function deleteExpiredResolutions(
@@ -352,10 +361,10 @@ export async function deleteExpiredResolutions(
 
 export async function syncNewResolutionRecords(
   records: GovernmentResolutionRecord[]
-): Promise<void> {
+): Promise<number> {
   if (!getSupabaseConnection()) {
     logMissingSupabaseConfig();
-    return;
+    return 0;
   }
 
   const unresolvedDepartmentCount = records.filter(
@@ -367,16 +376,16 @@ export async function syncNewResolutionRecords(
     );
   }
 
-  await syncResolutionRecords(records);
+  return await syncResolutionRecords(records);
 }
 
 export async function syncScrapedResolutions(
   resolutions: ScrapedResolution[]
-): Promise<void> {
+): Promise<number> {
   const connection = getSupabaseConnection();
   if (!connection) {
     logMissingSupabaseConfig();
-    return;
+    return 0;
   }
 
   const records = toGovernmentResolutionRecords(resolutions);
@@ -384,7 +393,7 @@ export async function syncScrapedResolutions(
   if (droppedCount > 0) {
     log.info(`Skipped ${droppedCount} row(s) without 18-digit reference id`);
   }
-  if (!records.length) return;
+  if (!records.length) return 0;
 
-  await syncResolutionRecords(records);
+  return await syncResolutionRecords(records);
 }
