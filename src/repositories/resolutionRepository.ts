@@ -54,7 +54,7 @@ function getSupabaseConnection(): SupabaseConnection | null {
   return {
     client: createClient(supabaseConfig.url, supabaseConfig.serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: { WebSocket: ws as any },
+      global: { WebSocket: ws } as any,
       realtime: { transport: ws as any },
     }),
     resolutionsTable: supabaseConfig.resolutionsTable,
