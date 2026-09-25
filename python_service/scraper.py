@@ -88,7 +88,7 @@ def switch_to_english_if_needed(page):
     else:
         print("Page already in English")
 
-def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date = None, to_date: datetime.date = None):
+def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date = None, to_date: datetime.date = None, sync_db: bool = False):
     print("Launching browser...")
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -161,36 +161,38 @@ def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date 
                 page.locator(DOCUMENTS_TABLE_SELECTOR).wait_for(state="visible", timeout=120000)
                 time.sleep(2)
                 
-            # Phase 2: Group by department
-            print("Grouping extracted GRs by department...")
-            grouped_grs = {}
-            for row in all_scraped_rows:
-                dept = row['department']
-                if dept not in grouped_grs:
-                    grouped_grs[dept] = []
-                grouped_grs[dept].append(row)
-                
-            # Phase 3 & 4: Check DB by department and extract completely new ones
-            final_new_grs = []
-            try:
-                for dept, rows in grouped_grs.items():
-                    known_ids = get_reference_ids_by_department(dept)
+            if not sync_db:
+                print(f"Scraped {len(all_scraped_rows)} row(s) — returning to caller")
+                all_new_resolutions = all_scraped_rows
+            else:
+                # Phase 2: Group by department
+                print("Grouping extracted GRs by department...")
+                grouped_grs = {}
+                for row in all_scraped_rows:
+                    dept = row['department']
+                    if dept not in grouped_grs:
+                        grouped_grs[dept] = []
+                    grouped_grs[dept].append(row)
                     
-                    for row in rows:
-                        if row['reference_id'] not in known_ids:
-                            final_new_grs.append(row)
-                            # We must update known_ids in memory in case of duplicates on the page
-                            known_ids.add(row['reference_id'])
-                            
-                # Phase 5: Save and Notify
-                print(f"Found {len(final_new_grs)} completely new GR(s) after DB reconciliation.")
-                if final_new_grs:
-                    inserted = save_resolutions(final_new_grs)
-            except ValueError:
-                print("Database credentials not provided. Returning all scraped rows without syncing.")
-                final_new_grs = all_scraped_rows
-                    
-            all_new_resolutions = final_new_grs
+                # Phase 3 & 4: Check DB by department and extract completely new ones
+                final_new_grs = []
+                try:
+                    for dept, rows in grouped_grs.items():
+                        known_ids = get_reference_ids_by_department(dept)
+                        
+                        for row in rows:
+                            if row['reference_id'] not in known_ids:
+                                final_new_grs.append(row)
+                                known_ids.add(row['reference_id'])
+                                
+                    # Phase 5: Save
+                    print(f"Found {len(final_new_grs)} completely new GR(s) after DB reconciliation.")
+                    if final_new_grs:
+                        save_resolutions(final_new_grs)
+                    all_new_resolutions = final_new_grs
+                except Exception as e:
+                    print(f"Database check/sync skipped ({e}). Returning all scraped rows.")
+                    all_new_resolutions = all_scraped_rows
                 
         finally:
             browser.close()
@@ -202,4 +204,4 @@ def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date 
 if __name__ == "__main__":
     from database import init_db
     init_db()
-    run_scraper()
+    run_scraper(sync_db=True)
