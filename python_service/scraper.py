@@ -55,15 +55,19 @@ def go_to_next_page(page):
     """
     Clicks the next page button if available.
     """
-    next_english = page.get_by_role("link", name=re.compile(r'\bNext\b', re.IGNORECASE)).first
-    next_marathi = page.get_by_role("link", name=re.compile(r'पुढचा')).first
-    
-    if next_english.is_visible():
-        next_english.click()
-        return True
-    if next_marathi.is_visible():
-        next_marathi.click()
-        return True
+    try:
+        next_english = page.get_by_role("link", name=re.compile(r'\bNext\b', re.IGNORECASE)).first
+        next_marathi = page.get_by_role("link", name=re.compile(r'पुढचा')).first
+        
+        if next_english.is_visible():
+            next_english.click(timeout=10000)
+            return True
+        if next_marathi.is_visible():
+            next_marathi.click(timeout=10000)
+            return True
+    except Exception as e:
+        print(f"Next page click skipped: {e}")
+        return False
         
     return False
 
@@ -150,16 +154,20 @@ def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date 
                     print(f"Reached max pages ({max_pages})")
                     break
                     
-                if not go_to_next_page(page):
-                    print(f"No next-page link — finished scraping after {pages_visited} page(s)")
-                    break
-                    
                 try:
-                    page.wait_for_load_state("networkidle", timeout=120000)
-                except Exception:
-                    pass
-                page.locator(DOCUMENTS_TABLE_SELECTOR).wait_for(state="visible", timeout=120000)
-                time.sleep(2)
+                    if not go_to_next_page(page):
+                        print(f"No next-page link — finished scraping after {pages_visited} page(s)")
+                        break
+                        
+                    try:
+                        page.wait_for_load_state("networkidle", timeout=25000)
+                    except Exception:
+                        pass
+                    page.locator(DOCUMENTS_TABLE_SELECTOR).wait_for(state="visible", timeout=25000)
+                    time.sleep(2)
+                except Exception as page_err:
+                    print(f"Pagination stopped after page {pages_visited}: {page_err}")
+                    break
                 
             if not sync_db:
                 print(f"Scraped {len(all_scraped_rows)} row(s) — returning to caller")

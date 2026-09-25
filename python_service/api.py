@@ -27,21 +27,33 @@ def format_for_node(resolutions):
 def scrape_today():
     print("=== API: Starting Sprinter (Today's GRs) ===")
     today = datetime.date.today()
-    new_grs = run_scraper(
-        early_stop_streak=999,
-        from_date=today,
-        to_date=today
-    )
-    return format_for_node(new_grs)
+    try:
+        new_grs = run_scraper(
+            early_stop_streak=999,
+            from_date=today,
+            to_date=today
+        )
+        return format_for_node(new_grs)
+    except Exception as e:
+        import traceback
+        print("ERROR in scrape_today:", e)
+        traceback.print_exc()
+        raise e
 
 @app.get("/api/scrape/sweeper")
 def scrape_sweeper():
     print("=== API: Starting Sweeper (Last 4 days) ===")
     today = datetime.date.today()
     four_days_ago = today - datetime.timedelta(days=4)
-    new_grs = run_scraper(
-        early_stop_streak=999,
-        from_date=four_days_ago,
-        to_date=today
-    )
-    return format_for_node(new_grs)
+    try:
+        new_grs = run_scraper(
+            early_stop_streak=999,
+            from_date=four_days_ago,
+            to_date=today
+        )
+        return format_for_node(new_grs)
+    except Exception as e:
+        import traceback
+        print("ERROR in scrape_sweeper:", e)
+        traceback.print_exc()
+        raise e
