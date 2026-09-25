@@ -81,8 +81,9 @@ export async function notifyUsersOfNewResolutions(
   try {
     await ensureWhatsAppReady();
     isWhatsAppAvailable = true;
-  } catch {
-    log.warn("WhatsApp not ready — matches will be logged only");
+    log.info("WhatsApp confirmed ready for notifications");
+  } catch (err) {
+    log.warn(`WhatsApp not ready — matches will be logged only: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   log.info(
@@ -124,5 +125,5 @@ export async function notifyUsersOfNewResolutions(
     }
   }
 
-  log.info(`Match run complete: ${matchCount} match(es), ${messagesSent} sent`);
+  log.info(`Match run complete: ${matchCount} match(es), ${messagesSent} sent, ${matchCount - messagesSent} skipped`);
 }

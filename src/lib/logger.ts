@@ -46,6 +46,43 @@ function formatError(error: unknown): string {
   return String(error);
 }
 
+const discordLogBuffer: string[] = [];
+let discordLogTimeout: ReturnType<typeof setTimeout> | null = null;
+
+function flushDiscordLogs() {
+  if (discordLogBuffer.length === 0) return;
+  const webhookUrl = process.env.DISCORD_PROCESS_LOG_WEBHOOK_URL;
+  if (!webhookUrl) {
+    discordLogBuffer.length = 0;
+    return;
+  }
+
+  const text = discordLogBuffer.join("\n").substring(0, 1900); // Discord webhook message max length is 2000 chars
+  discordLogBuffer.length = 0;
+
+  const payload = {
+    content: `\`\`\`log\n${text}\n\`\`\``
+  };
+
+  fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  }).catch((err) => {
+    console.error("Failed to stream logs to Discord", err);
+  });
+}
+
+function queueDiscordLog(line: string) {
+  discordLogBuffer.push(line);
+  if (!discordLogTimeout) {
+    discordLogTimeout = setTimeout(() => {
+      discordLogTimeout = null;
+      flushDiscordLogs();
+    }, 3000);
+  }
+}
+
 function writeLog(
   level: Exclude<LogLevel, "silent">,
   scope: string,
@@ -53,10 +90,18 @@ function writeLog(
 ): void {
   if (!shouldLog(level)) return;
 
-  const line = `[${scope}] ${message}`;
+  const timestamp = new Date().toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+    hour12: false,
+  });
+  const line = `[${timestamp}] [${scope}] ${message}`;
   if (level === "error") console.error(line);
   else if (level === "warn") console.warn(line);
   else console.log(line);
+
+  queueDiscordLog(line);
 }
 
 export type Logger = {

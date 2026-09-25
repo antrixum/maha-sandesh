@@ -215,6 +215,7 @@ async function upsertResolutionBatches(
 ): Promise<void> {
   for (let index = 0; index < records.length; index += batchSize) {
     const batch = records.slice(index, index + batchSize);
+    log.info(`Upserting batch ${Math.floor(index / batchSize) + 1} (${batch.length} rows)`);
     const { error } = await client.from(table).upsert(batch, {
       onConflict: uniqueColumn,
       ignoreDuplicates: true,
@@ -225,6 +226,7 @@ async function upsertResolutionBatches(
           "RLS blocked write — use SUPABASE_SERVICE_ROLE_KEY, not anon/publishable"
         );
       }
+      log.error(`Supabase upsert error: code=${error.code} message=${error.message}`);
       throw error;
     }
   }
@@ -279,6 +281,7 @@ async function syncResolutionRecords(
     );
     return 0;
   }
+  log.info("WhatsApp ready gate passed — proceeding with DB insert");
 
   await upsertResolutionBatches(
     connection.client,

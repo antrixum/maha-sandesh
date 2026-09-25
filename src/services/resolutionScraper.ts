@@ -370,22 +370,30 @@ export async function scrapeAndSyncResolutions(): Promise<number> {
   let serverReady = false;
 
   try {
+    const pythonLog = createLogger("python-api");
+
     await new Promise<void>((resolvePromise, rejectPromise) => {
       const timeout = setTimeout(() => {
         if (!serverReady) rejectPromise(new Error("Python server took too long to start"));
       }, 15000);
 
       serverProcess.stdout?.on("data", (data: Buffer) => {
-        process.stdout.write("[python-api] " + data.toString());
-        if (data.toString().includes("Application startup complete.")) {
+        const text = data.toString();
+        text.split("\n").forEach(line => {
+          if (line.trim()) pythonLog.info(line.trim());
+        });
+        if (text.includes("Application startup complete.")) {
           serverReady = true;
           clearTimeout(timeout);
           resolvePromise();
         }
       });
       serverProcess.stderr?.on("data", (data: Buffer) => {
-        process.stderr.write("[python-api] " + data.toString());
-        if (data.toString().includes("Application startup complete.")) {
+        const text = data.toString();
+        text.split("\n").forEach(line => {
+          if (line.trim()) pythonLog.info(line.trim());
+        });
+        if (text.includes("Application startup complete.")) {
           serverReady = true;
           clearTimeout(timeout);
           resolvePromise();

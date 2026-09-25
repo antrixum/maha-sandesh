@@ -101,8 +101,11 @@ async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
   log.info(`Starting government resolution scrape (${source})`);
   try {
     const newCount = await scrapeAndSyncResolutions();
-    log.info(`Scrape and sync complete (${source})`);
+    log.info(`Scrape and sync complete (${source}): ${newCount} new GR(s)`);
     void sendDiscordHeartbeat(newCount);
+  } catch (error) {
+    log.error(`Scrape failed (${source})`, error);
+    throw error;
   } finally {
     isScrapeRunning = false;
   }
@@ -200,7 +203,36 @@ app.listen(config.port, () => {
   );
 });
 
-initWhatsApp().catch((error) => {
+log.info(`Server started — WhatsApp initializing, Supabase=${isSupabaseConfigured() ? "configured" : "NOT configured"}`);
+
+async function sendStartupNotification(): Promise<void> {
+  const webhooks = [
+    process.env.DISCORD_QR_WEBHOOK_URL,
+  ].filter(Boolean) as string[];
+
+  if (!webhooks.length) return;
+
+  const payload = JSON.stringify({
+    embeds: [{
+      title: "🟢 Server Online",
+      description: `The government resolution server has started successfully and WhatsApp is connected.`,
+      color: 0x00FF00,
+      timestamp: new Date().toISOString()
+    }]
+  });
+
+  await Promise.all(webhooks.map(url =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload
+    }).catch(() => {})
+  ));
+}
+
+initWhatsApp().then(() => {
+  void sendStartupNotification();
+}).catch((error) => {
   log.error("Failed to initialise WhatsApp", error);
 });
 

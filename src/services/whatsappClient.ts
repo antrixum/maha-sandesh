@@ -272,9 +272,16 @@ function isSessionBrokenError(err: unknown): boolean {
 }
 
 function verifyWhatsAppSession(): boolean {
-  if (!client || !ready || loggedOut) return false;
+  if (!client || !ready || loggedOut) {
+    log.info(`verifySession: client=${!!client} ready=${ready} loggedOut=${loggedOut}`);
+    return false;
+  }
   const page = client.pupPage;
-  return Boolean(page && !page.isClosed());
+  const alive = Boolean(page && !page.isClosed());
+  if (!alive) {
+    log.warn(`verifySession: page missing or closed`);
+  }
+  return alive;
 }
 
 async function pingWhatsAppPage(): Promise<boolean> {
@@ -348,6 +355,7 @@ async function destroyClient(): Promise<void> {
 function connectClient(): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
+    let hasAuthenticated = false;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     const { sessionDirectory, readyFallbackMs } = getWhatsAppConfig();
 
@@ -382,7 +390,7 @@ function connectClient(): Promise<void> {
     });
 
     client.on("qr", (qr: string) => {
-      console.log("[whatsapp] Scan the QR code below with your WhatsApp app:");
+      log.info("QR code generated — waiting for scan");
       qrcodeTerminal.generate(qr, { small: true });
       
       // Send/update the QR code on Discord!
@@ -390,6 +398,7 @@ function connectClient(): Promise<void> {
     });
 
     client.on("authenticated", () => {
+      hasAuthenticated = true;
       log.info("Authenticated — session saved");
       void sendDiscordSuccess(); // Update the discord message to show success!
 
@@ -403,6 +412,10 @@ function connectClient(): Promise<void> {
 
     const readyTimeout = setTimeout(() => {
       if (!ready && !settled) {
+        if (!hasAuthenticated) {
+          log.info("Still waiting for QR code scan...");
+          return;
+        }
         log.warn("ready event not received after 10 min — trying page ping");
         void tryReadyFallback("10 min timeout fallback", readyTimeout);
       }
@@ -433,7 +446,7 @@ function connectClient(): Promise<void> {
     });
 
     client.on("disconnected", (reason: string) => {
-      log.warn(`Disconnected: ${reason}`);
+      log.warn(`Disconnected: reason=${reason} shuttingDown=${shuttingDown} destroying=${destroying} reconnecting=${reconnecting}`);
       ready = false;
       initPromise = null;
 
@@ -576,7 +589,10 @@ export async function sendWhatsAppMessage(
   }
 
   const deliver = async (): Promise<void> => {
-    if (!client || !ready) throw new Error("WhatsApp client not ready");
+    if (!client || !ready) {
+      log.warn(`deliver: client=${!!client} ready=${ready} — throwing`);
+      throw new Error("WhatsApp client not ready");
+    }
     await waitBetweenSends();
     const chatId = await resolveChatId(digits);
     if (!chatId) return;
@@ -586,9 +602,11 @@ export async function sendWhatsAppMessage(
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      if (!(await pingWhatsAppSession())) {
+      const sessionAlive = await pingWhatsAppSession();
+      if (!sessionAlive) {
+        log.warn(`sendMessage: ping failed for ${digits} — attempting reconnect (attempt ${attempt})`);
         if (!(await reconnectWhatsApp())) {
-          log.warn(`sendMessage: client not ready — skipping ${digits}`);
+          log.warn(`sendMessage: reconnect failed — skipping ${digits}`);
           return;
         }
       }
