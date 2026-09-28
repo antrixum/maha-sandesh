@@ -334,6 +334,9 @@ async function reconnectWhatsApp(): Promise<boolean> {
 }
 
 async function waitBetweenSends(): Promise<void> {
+  if (lastSendAt === 0) {
+    return;
+  }
   const baseDelay = getWhatsAppConfig().sendDelayMs;
   // Add a random jitter (500ms to 2000ms) to emulate human behavior and avoid automated spam detection
   const jitter = Math.floor(Math.random() * 1500) + 500;
@@ -345,7 +348,6 @@ async function waitBetweenSends(): Promise<void> {
     log.info(`Pacing WhatsApp send: waiting ${(wait / 1000).toFixed(1)}s`);
     await sleep(wait);
   }
-  lastSendAt = Date.now();
 }
 
 async function resolveChatId(digits: string): Promise<string | null> {
@@ -639,30 +641,34 @@ export async function sendWhatsAppMessage(
     log.info(`Sent message to ${digits}`);
   };
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      const sessionAlive = await pingWhatsAppSession();
-      if (!sessionAlive) {
-        log.warn(`sendMessage: ping failed for ${digits} — attempting reconnect (attempt ${attempt})`);
-        if (!(await reconnectWhatsApp())) {
-          log.warn(`sendMessage: reconnect failed — skipping ${digits}`);
+  try {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const sessionAlive = await pingWhatsAppSession();
+        if (!sessionAlive) {
+          log.warn(`sendMessage: ping failed for ${digits} — attempting reconnect (attempt ${attempt})`);
+          if (!(await reconnectWhatsApp())) {
+            log.warn(`sendMessage: reconnect failed — skipping ${digits}`);
+            return;
+          }
+        }
+        await deliver();
+        return;
+      } catch (err) {
+        if (attempt === 2 || !isSessionBrokenError(err)) {
+          log.error(`Failed to send to ${digits}: ${formatWhatsAppError(err)}`);
           return;
         }
-      }
-      await deliver();
-      return;
-    } catch (err) {
-      if (attempt === 2 || !isSessionBrokenError(err)) {
-        log.error(`Failed to send to ${digits}: ${formatWhatsAppError(err)}`);
-        return;
-      }
-      log.warn(`Send error for ${digits} (${err instanceof Error ? err.message : String(err)}) — attempting recovery (attempt ${attempt}/2)`);
-      if (client?.pupPage && !client.pupPage.isClosed() && typeof (client as any).inject === "function") {
-        await (client as any).inject().catch(() => {});
-        await sleep(2_000);
-      } else {
-        if (!(await reconnectWhatsApp())) return;
+        log.warn(`Send error for ${digits} (${err instanceof Error ? err.message : String(err)}) — attempting recovery (attempt ${attempt}/2)`);
+        if (client?.pupPage && !client.pupPage.isClosed() && typeof (client as any).inject === "function") {
+          await (client as any).inject().catch(() => {});
+          await sleep(2_000);
+        } else {
+          if (!(await reconnectWhatsApp())) return;
+        }
       }
     }
+  } finally {
+    lastSendAt = Date.now();
   }
 }
