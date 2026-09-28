@@ -164,7 +164,10 @@ async function handleLogout(): Promise<void> {
   // Clear loggedOut flag and restart initialization to instantly get a new QR code
   loggedOut = false;
   log.info("Rebuilding WhatsApp session after logout...");
-  initPromise = initWithRetries();
+  initPromise = initWithRetries().catch((err) => {
+    log.error("Failed to re-initialize after logout", err);
+    initPromise = null;
+  });
 }
 
 const SYSTEM_CHROMIUM_PATHS = [
@@ -364,13 +367,35 @@ async function destroyClient(): Promise<void> {
   if (!client) return;
   destroying = true;
   try {
-    await client.destroy();
-  } catch {
+    const browserProcess = (client as any).pupBrowser?.process?.();
+    const pid = browserProcess?.pid;
 
+    // Remove listeners so dying client doesn't emit disconnected or unhandled errors
+    try {
+      client.removeAllListeners();
+    } catch {
+      // Ignore
+    }
+
+    await Promise.race([
+      client.destroy().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]);
+
+    if (pid) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // Process already terminated
+      }
+    }
+  } catch (err) {
+    log.warn(`destroyClient error: ${err}`);
+  } finally {
+    client = null;
+    ready = false;
+    destroying = false;
   }
-  client = null;
-  ready = false;
-  destroying = false;
 }
 
 function connectClient(): Promise<void> {
@@ -419,6 +444,7 @@ function connectClient(): Promise<void> {
     });
 
     client.on("authenticated", () => {
+      if (hasAuthenticated) return;
       hasAuthenticated = true;
       log.info("Authenticated — session saved");
       void sendDiscordSuccess(); // Update the discord message to show success!
