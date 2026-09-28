@@ -113,6 +113,21 @@ function toGovernmentResolutionRecords(
   return records;
 }
 
+function wrapSupabaseError(error: unknown, context: string): Error {
+  if (error instanceof Error) return error;
+  if (typeof error === "object" && error !== null) {
+    const obj = error as Record<string, unknown>;
+    const code = obj.code ? `[${obj.code}] ` : "";
+    const msg = obj.message || obj.error_description || obj.error || "Unknown Supabase error";
+    const details = obj.details ? ` (Details: ${String(obj.details)})` : "";
+    const hint = obj.hint ? ` (Hint: ${String(obj.hint)})` : "";
+    const err = new Error(`${context}: ${code}${msg}${details}${hint}`);
+    Object.assign(err, obj);
+    return err;
+  }
+  return new Error(`${context}: ${String(error)}`);
+}
+
 export async function findExistingReferenceIds(
   referenceIds: string[]
 ): Promise<Set<string>> {
@@ -135,7 +150,12 @@ export async function findExistingReferenceIds(
       .from(connection.resolutionsTable)
       .select(connection.uniqueColumn)
       .in(connection.uniqueColumn, batch);
-    if (error) throw error;
+    if (error) {
+      throw wrapSupabaseError(
+        error,
+        `Failed to query existing reference IDs from ${connection.resolutionsTable}`
+      );
+    }
 
     for (const row of data ?? []) {
       const value = (row as unknown as Record<string, unknown>)[
@@ -164,7 +184,9 @@ async function fetchAllUsers(
       .select("*")
       .order("phone", { ascending: true })
       .range(offset, offset + pageSize - 1);
-    if (error) throw error;
+    if (error) {
+      throw wrapSupabaseError(error, `Failed to fetch users from ${usersTable}`);
+    }
     if (!data?.length) break;
 
     users.push(...(data as GovernmentUserRecord[]));
@@ -191,7 +213,12 @@ async function filterNewResolutionRecords(
       .from(table)
       .select(uniqueColumn)
       .in(uniqueColumn, referenceIds);
-    if (error) throw error;
+    if (error) {
+      throw wrapSupabaseError(
+        error,
+        `Failed to filter existing records in ${table}`
+      );
+    }
 
     const existingReferenceIds = new Set(
       (data ?? []).map((row) =>
@@ -227,7 +254,10 @@ async function upsertResolutionBatches(
         );
       }
       log.error(`Supabase upsert error: code=${error.code} message=${error.message}`);
-      throw error;
+      throw wrapSupabaseError(
+        error,
+        `Failed to upsert resolution batch into ${table}`
+      );
     }
   }
 }
@@ -308,6 +338,7 @@ export async function deleteExpiredResolutions(
   }
 
   const pageSize = connection.fetchPageSize;
+  const uniqueCol = connection.uniqueColumn;
   let offset = 0;
   let scanned = 0;
   let deleted = 0;
@@ -317,23 +348,32 @@ export async function deleteExpiredResolutions(
   for (;;) {
     const { data, error } = await connection.client
       .from(connection.resolutionsTable)
-      .select("ref_id, gr_date")
-      .order("ref_id", { ascending: true })
+      .select(`${uniqueCol}, gr_date` as any)
+      .order(uniqueCol, { ascending: true })
       .range(offset, offset + pageSize - 1);
-    if (error) throw error;
+    if (error) {
+      if ((error as any).code === "42P01") {
+        log.error(`Table "${connection.resolutionsTable}" does not exist in Supabase.`);
+      }
+      throw wrapSupabaseError(
+        error,
+        `Failed to scan resolutions for retention cleanup from ${connection.resolutionsTable}`
+      );
+    }
     if (!data?.length) break;
 
-    for (const row of data as {
-      ref_id: string;
-      gr_date: string | null;
-    }[]) {
+    for (const row of (data as unknown as Record<string, unknown>[])) {
       scanned += 1;
-      if (parseGovernmentResolutionDate(row.gr_date) == null) {
+      const refId = row[uniqueCol];
+      const grDate = typeof row.gr_date === "string" ? row.gr_date : null;
+      if (refId == null || String(refId).trim() === "") continue;
+
+      if (parseGovernmentResolutionDate(grDate) == null) {
         unparseable += 1;
         continue;
       }
-      if (isOlderThanRetentionPeriod(row.gr_date, retentionDays)) {
-        referenceIdsToDelete.push(row.ref_id);
+      if (isOlderThanRetentionPeriod(grDate, retentionDays)) {
+        referenceIdsToDelete.push(String(refId));
       }
     }
 
@@ -341,20 +381,36 @@ export async function deleteExpiredResolutions(
     offset += pageSize;
   }
 
+  // Use a safe batch size (max 100) for URL query-string based delete (.in(...)) to avoid HTTP 414 URI Too Long
+  const deleteBatchSize = Math.min(connection.batchSize, 100);
   for (
     let index = 0;
     index < referenceIdsToDelete.length;
-    index += connection.batchSize
+    index += deleteBatchSize
   ) {
     const batch = referenceIdsToDelete.slice(
       index,
-      index + connection.batchSize
+      index + deleteBatchSize
     );
     const { error } = await connection.client
       .from(connection.resolutionsTable)
       .delete()
-      .in("ref_id", batch);
-    if (error) throw error;
+      .in(uniqueCol, batch);
+    if (error) {
+      if ((error as any).code === "42501") {
+        log.error(
+          `RLS blocked delete on ${connection.resolutionsTable} — check DELETE policies or ensure SUPABASE_SERVICE_ROLE_KEY has delete permissions`
+        );
+      } else if ((error as any).code === "23503") {
+        log.error(
+          `Foreign key constraint prevented deleting expired resolutions from ${connection.resolutionsTable}`
+        );
+      }
+      throw wrapSupabaseError(
+        error,
+        `Failed to delete expired resolutions from ${connection.resolutionsTable}`
+      );
+    }
     deleted += batch.length;
   }
 

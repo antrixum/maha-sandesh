@@ -39,12 +39,30 @@ function shouldLog(level: LogLevel): boolean {
   return LOG_LEVEL_RANK[level] >= LOG_LEVEL_RANK[minimumLevel];
 }
 
-function formatError(error: unknown): string {
+export function formatError(error: unknown): string {
   if (error instanceof Error) {
-    return error.message;
+    return error.stack || `${error.name}: ${error.message}`;
+  }
+  if (typeof error === "object" && error !== null) {
+    const obj = error as Record<string, unknown>;
+    const code = obj.code ? `[${obj.code}] ` : "";
+    const msg = obj.message || obj.error_description || obj.error || obj.msg;
+    const details = obj.details ? `\nDetails: ${String(obj.details)}` : "";
+    const hint = obj.hint ? `\nHint: ${String(obj.hint)}` : "";
+
+    if (msg || obj.code || obj.details) {
+      return `${code}${msg ? String(msg) : "Error"}${details}${hint}`;
+    }
+
+    try {
+      return JSON.stringify(error, null, 2);
+    } catch {
+      return String(error);
+    }
   }
   return String(error);
 }
+
 
 const discordLogBuffer: string[] = [];
 let discordLogTimeout: ReturnType<typeof setTimeout> | null = null;

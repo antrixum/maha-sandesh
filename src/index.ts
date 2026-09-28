@@ -3,7 +3,7 @@ import express, { type Request, type Response } from "express";
 import { spawnSync } from "node:child_process";
 import cron from "node-cron";
 import { loadConfig } from "./config/index.js";
-import { createLogger } from "./lib/logger.js";
+import { createLogger, formatError } from "./lib/logger.js";
 import { deleteExpiredResolutions, isSupabaseConfigured } from "./repositories/resolutionRepository.js";
 import { scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
 import {
@@ -133,6 +133,9 @@ async function runCleanupJob(source: "cron" | "manual"): Promise<{
       `Cleanup finished (${source}): scanned ${result.scanned}, deleted ${result.deleted}`
     );
     return result;
+  } catch (error) {
+    log.error(`Cleanup failed (${source})`, error);
+    throw error;
   } finally {
     isCleanupRunning = false;
   }
@@ -179,7 +182,7 @@ app.post("/admin/scrape", async (_request: Request, response: Response) => {
     log.error("Manual scrape failed", error);
     response.status(500).json({
       status: "error",
-      message: error instanceof Error ? error.message : String(error),
+      message: formatError(error),
     });
   }
 });
@@ -192,7 +195,7 @@ app.post("/admin/cleanup", async (_request: Request, response: Response) => {
     log.error("Manual cleanup failed", error);
     response.status(500).json({
       status: "error",
-      message: error instanceof Error ? error.message : String(error),
+      message: formatError(error),
     });
   }
 });
