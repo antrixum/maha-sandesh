@@ -151,7 +151,7 @@ export function loadConfig(): AppConfig {
         process.env.WHATSAPP_SESSION_DIR?.trim() || ".wwebjs_auth",
       protocolTimeoutMs:
         readEnvInteger("WHATSAPP_PROTOCOL_TIMEOUT_MS", 600_000) || 600_000,
-      sendDelayMs: readEnvInteger("WHATSAPP_SEND_DELAY_MS", 1_000) || 1_000,
+      sendDelayMs: readEnvInteger("WHATSAPP_SEND_DELAY_MS", 3_000) || 3_000,
       postScrapeDelayMs:
         readEnvInteger("WHATSAPP_POST_SCRAPE_DELAY_MS", 3_000) || 3_000,
       readyFallbackMs:

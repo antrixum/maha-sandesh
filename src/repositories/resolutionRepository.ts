@@ -181,7 +181,7 @@ async function fetchAllUsers(
   for (;;) {
     const { data, error } = await client
       .from(usersTable)
-      .select("*")
+      .select("phone, department_name, interests")
       .order("phone", { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (error) {

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "node --max-old-space-size=1024 dist/index.js",
     "dev": "tsx watch src/index.ts",
     "dev:all": "concurrently \"npm run dev\" \"npm run python:start\"",
     "scrape": "tsx src/services/resolutionScraper.ts",

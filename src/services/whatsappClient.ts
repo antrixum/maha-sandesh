@@ -233,6 +233,10 @@ function buildPuppeteerOptions(): {
       "--disable-default-apps",
       "--disable-sync",
       "--mute-audio",
+      "--no-zygote",
+      "--js-flags=--max-old-space-size=512",
+      "--disable-renderer-backgrounding",
+      "--disable-background-timer-throttling",
     ],
     ...(executablePath ? { executablePath } : {}),
   };
@@ -256,7 +260,13 @@ function formatWhatsAppError(err: unknown): string {
 function isSessionBrokenError(err: unknown): boolean {
   if (!(err instanceof Error)) {
     const s = String(err);
-    return s === "t" || s.includes("Evaluation failed");
+    return (
+      s === "t" ||
+      s.includes("Evaluation failed") ||
+      s.includes("getChat") ||
+      s.includes("WWebJS") ||
+      s.includes("Cannot read properties of undefined")
+    );
   }
   const combined = `${err.name} ${err.message} ${err.stack ?? ""}`;
   return (
@@ -267,7 +277,10 @@ function isSessionBrokenError(err: unknown): boolean {
     combined.includes("Target closed") ||
     combined.includes("Session closed") ||
     combined.includes("Protocol error") ||
-    combined.includes("Execution context was destroyed")
+    combined.includes("Execution context was destroyed") ||
+    combined.includes("getChat") ||
+    combined.includes("WWebJS") ||
+    combined.includes("Cannot read properties of undefined")
   );
 }
 
@@ -321,10 +334,16 @@ async function reconnectWhatsApp(): Promise<boolean> {
 }
 
 async function waitBetweenSends(): Promise<void> {
+  const baseDelay = getWhatsAppConfig().sendDelayMs;
+  // Add a random jitter (500ms to 2000ms) to emulate human behavior and avoid automated spam detection
+  const jitter = Math.floor(Math.random() * 1500) + 500;
+  const targetDelay = baseDelay + jitter;
+
   const elapsed = Date.now() - lastSendAt;
-  const wait = getWhatsAppConfig().sendDelayMs - elapsed;
+  const wait = targetDelay - elapsed;
   if (wait > 0) {
-    await new Promise((resolve) => setTimeout(resolve, wait));
+    log.info(`Pacing WhatsApp send: waiting ${(wait / 1000).toFixed(1)}s`);
+    await sleep(wait);
   }
   lastSendAt = Date.now();
 }
@@ -594,6 +613,26 @@ export async function sendWhatsAppMessage(
       throw new Error("WhatsApp client not ready");
     }
     await waitBetweenSends();
+
+    // Verify WWebJS is injected and available in page context
+    if (client.pupPage && !client.pupPage.isClosed()) {
+      const isWWebJSReady = await client.pupPage
+        .evaluate(
+          () =>
+            typeof (window as any).WWebJS !== "undefined" &&
+            typeof (window as any).WWebJS.getChat === "function"
+        )
+        .catch(() => false);
+
+      if (!isWWebJSReady) {
+        log.warn(`WWebJS not detected in page context before sending to ${digits} — re-injecting`);
+        if (typeof (client as any).inject === "function") {
+          await (client as any).inject().catch(() => {});
+        }
+        await sleep(1_000);
+      }
+    }
+
     const chatId = await resolveChatId(digits);
     if (!chatId) return;
     await client.sendMessage(chatId, text, { sendSeen: false });
@@ -617,8 +656,13 @@ export async function sendWhatsAppMessage(
         log.error(`Failed to send to ${digits}: ${formatWhatsAppError(err)}`);
         return;
       }
-      log.warn(`Send error for ${digits} — reconnecting (attempt ${attempt}/2)`);
-      if (!(await reconnectWhatsApp())) return;
+      log.warn(`Send error for ${digits} (${err instanceof Error ? err.message : String(err)}) — attempting recovery (attempt ${attempt}/2)`);
+      if (client?.pupPage && !client.pupPage.isClosed() && typeof (client as any).inject === "function") {
+        await (client as any).inject().catch(() => {});
+        await sleep(2_000);
+      } else {
+        if (!(await reconnectWhatsApp())) return;
+      }
     }
   }
 }

@@ -93,9 +93,22 @@ def switch_to_english_if_needed(page):
         print("Page already in English")
 
 def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date = None, to_date: datetime.date = None, sync_db: bool = False):
-    print("Launching browser...")
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(
+            headless=True,
+            args=[
+                "--no-sandbox",
+                "--disable-setuid-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-gpu",
+                "--disable-software-rasterizer",
+                "--js-flags=--max-old-space-size=512",
+                "--no-zygote",
+                "--disable-background-networking",
+                "--disable-default-apps",
+                "--disable-extensions",
+            ]
+        )
         page = browser.new_page()
         page.set_default_timeout(120000)
         page.set_viewport_size({"width": 1400, "height": 900})
