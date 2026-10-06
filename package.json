@@ -10,6 +10,7 @@
     "scrape": "tsx src/services/resolutionScraper.ts",
     "sync-only": "tsx src/services/resolutionScraper.ts --sync-only",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/test_matching_rules.mjs",
     "install:browsers": "playwright install chromium",
     "python:install": "cd python_service && python -m venv .venv && .\\.venv\\Scripts\\pip install -r requirements.txt",
     "python:start": "cd python_service && .\\.venv\\Scripts\\uvicorn api:app --reload --port 8000"

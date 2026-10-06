@@ -12,7 +12,7 @@ def startup_event():
 def format_for_node(resolutions):
     formatted = []
     for r in resolutions:
-        formatted.append({
+        item = {
             "serialNumber": "1", # Dummy value for node scraper interface compatibility
             "departmentName": r["department"],
             "title": r["title"],
@@ -20,7 +20,10 @@ def format_for_node(resolutions):
             "grDate": r["date"],
             "sizeKB": "0",
             "pdfLink": r["url"]
-        })
+        }
+        if "classification" in r:
+            item["classification"] = r["classification"]
+        formatted.append(item)
     return formatted
 
 @app.get("/api/scrape/today")
@@ -28,12 +31,16 @@ def scrape_today():
     print("=== API: Starting Sprinter (Today's GRs) ===")
     today = datetime.date.today()
     try:
-        new_grs = run_scraper(
+        result = run_scraper(
             early_stop_streak=999,
             from_date=today,
-            to_date=today
+            to_date=today,
+            return_stats=True
         )
-        return format_for_node(new_grs)
+        return {
+            "resolutions": format_for_node(result["resolutions"]),
+            "stats": result["stats"]
+        }
     except Exception as e:
         import traceback
         print("ERROR in scrape_today:", e)
@@ -46,12 +53,16 @@ def scrape_sweeper():
     today = datetime.date.today()
     four_days_ago = today - datetime.timedelta(days=4)
     try:
-        new_grs = run_scraper(
+        result = run_scraper(
             early_stop_streak=999,
             from_date=four_days_ago,
-            to_date=today
+            to_date=today,
+            return_stats=True
         )
-        return format_for_node(new_grs)
+        return {
+            "resolutions": format_for_node(result["resolutions"]),
+            "stats": result["stats"]
+        }
     except Exception as e:
         import traceback
         print("ERROR in scrape_sweeper:", e)

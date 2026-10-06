@@ -348,7 +348,17 @@ async function prepareWhatsAppForNotifications(): Promise<void> {
   }
 }
 
-export async function scrapeAndSyncResolutions(): Promise<number> {
+export type ScrapeSyncResult = {
+  newCount: number;
+  totalScraped: number;
+  pagesVisited: number;
+  llmCallsCount: number;
+  regexBypassCount: number;
+  audienceCounts?: Record<string, number>;
+  modelsUsed?: Record<string, number>;
+};
+
+export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
   const config = loadConfig();
   log.info(`Starting full scrape run via Python Microservice (${config.environment})`);
 
@@ -357,10 +367,14 @@ export async function scrapeAndSyncResolutions(): Promise<number> {
   const isWin = process.platform === "win32";
   const uvicornPath = resolve(pythonDir, ".venv", isWin ? "Scripts" : "bin", isWin ? "uvicorn.exe" : "uvicorn");
 
-  const pythonEnv: Record<string, string | undefined> = { ...process.env, PYTHONUNBUFFERED: "1" };
-  pythonEnv.SUPABASE_URL = "";
-  pythonEnv.SUPABASE_SERVICE_ROLE_KEY = "";
-  pythonEnv.SUPABASE_KEY = "";
+  const pythonEnv: Record<string, string | undefined> = {
+    ...process.env,
+    PYTHONUNBUFFERED: "1",
+    APP_ENV: config.environment,
+    SUPABASE_URL: config.supabase?.url || process.env.SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: config.supabase?.serviceRoleKey || process.env.SUPABASE_SERVICE_ROLE_KEY,
+    SUPABASE_GOVT_RES_TABLE: config.supabase?.resolutionsTable || (config.isProduction ? "gov-res" : "gov-res-staging"),
+  };
 
   const serverProcess = spawn(uvicornPath, ["api:app", "--port", "8000"], {
     cwd: pythonDir,
@@ -412,13 +426,49 @@ export async function scrapeAndSyncResolutions(): Promise<number> {
     if (!response.ok) {
       throw new Error(`Python API failed with status ${response.status}`);
     }
-    const resolutions = await response.json() as ScrapedResolution[];
+    const rawData = await response.json();
+    let resolutions: ScrapedResolution[] = [];
+    let stats: {
+      total_scraped?: number;
+      new_count?: number;
+      already_known_count?: number;
+      pages_visited?: number;
+      llm_calls_count?: number;
+      regex_bypass_count?: number;
+      failed_calls_count?: number;
+      audience_counts?: Record<string, number>;
+      models_used?: Record<string, number>;
+    } | null = null;
+
+    if (Array.isArray(rawData)) {
+      resolutions = rawData as ScrapedResolution[];
+    } else if (rawData && typeof rawData === "object" && "resolutions" in rawData) {
+      resolutions = ((rawData as any).resolutions as ScrapedResolution[]) || [];
+      stats = (rawData as any).stats || null;
+    }
     
     log.info(`Received ${resolutions.length} new resolution(s) from Python API`);
 
+    let fallbackLlmCalls = 0;
+    let fallbackRegexBypasses = 0;
+    for (const r of resolutions) {
+      if (r.classification?.source === "PHASE_0_REGEX") {
+        fallbackRegexBypasses += 1;
+      } else if (r.classification?.source) {
+        fallbackLlmCalls += 1;
+      }
+    }
+
+    const llmCallsCount = stats?.llm_calls_count ?? fallbackLlmCalls;
+    const regexBypassCount = stats?.regex_bypass_count ?? fallbackRegexBypasses;
+    const totalScraped = stats?.total_scraped ?? resolutions.length;
+    const pagesVisited = stats?.pages_visited ?? 1;
+    const audienceCounts = stats?.audience_counts;
+    const modelsUsed = stats?.models_used;
+
     await writeScrapeOutput(config.scrapeOutputFile, resolutions, {
       earlyStopped: false,
-      pagesVisited: 1,
+      pagesVisited,
       usedDatabaseEarlyStop: true,
     });
 
@@ -427,7 +477,15 @@ export async function scrapeAndSyncResolutions(): Promise<number> {
     log.info("Starting Supabase sync");
     const newCount = await syncNewResolutionRecords(toResolutionRecords(resolutions));
     log.info("Run complete");
-    return newCount;
+    return {
+      newCount,
+      totalScraped,
+      pagesVisited,
+      llmCallsCount,
+      regexBypassCount,
+      audienceCounts,
+      modelsUsed
+    };
   } catch (error) {
     log.error("Failed to scrape using Python API", error);
     throw error;
@@ -437,7 +495,7 @@ export async function scrapeAndSyncResolutions(): Promise<number> {
   }
 }
 
-export async function syncResolutionsFromFile(): Promise<number> {
+export async function syncResolutionsFromFile(): Promise<ScrapeSyncResult> {
   const config = loadConfig();
   log.info(`Sync-only mode — loading ${config.scrapeOutputFile}`);
   const resolutions = await loadResolutionsFromJson(config.scrapeOutputFile);
@@ -448,7 +506,13 @@ export async function syncResolutionsFromFile(): Promise<number> {
   log.info("Starting Supabase sync");
   const newCount = await syncScrapedResolutions(resolutions);
   log.info("Sync-only run complete");
-  return newCount;
+  return {
+    newCount,
+    totalScraped: resolutions.length,
+    pagesVisited: 1,
+    llmCallsCount: 0,
+    regexBypassCount: 0
+  };
 }
 
 function isMainModule(): boolean {

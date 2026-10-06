@@ -92,7 +92,14 @@ def switch_to_english_if_needed(page):
     else:
         print("Page already in English")
 
-def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date = None, to_date: datetime.date = None, sync_db: bool = False):
+def run_scraper(
+    early_stop_streak=3,
+    max_pages=999999,
+    from_date: datetime.date = None,
+    to_date: datetime.date = None,
+    sync_db: bool = False,
+    return_stats: bool = False
+):
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
@@ -182,9 +189,36 @@ def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date 
                     print(f"Pagination stopped after page {pages_visited}: {page_err}")
                     break
                 
+            from classifier import ClassificationTelemetry
+            telemetry = ClassificationTelemetry()
+
             if not sync_db:
-                print(f"Scraped {len(all_scraped_rows)} row(s) — returning to caller")
-                all_new_resolutions = all_scraped_rows
+                print(f"Scraped {len(all_scraped_rows)} row(s) — checking for new records")
+                from database import is_supabase_configured
+                if not is_supabase_configured():
+                    print("[Classifier] Supabase credentials NOT configured — skipping classification to prevent redundant token consumption.")
+                    all_new_resolutions = all_scraped_rows
+                else:
+                    try:
+                        from database import get_existing_reference_ids
+                        ref_ids = [r['reference_id'] for r in all_scraped_rows]
+                        existing = get_existing_reference_ids(ref_ids)
+                        new_rows = [r for r in all_scraped_rows if r['reference_id'] not in existing]
+                        print(f"Found {len(new_rows)} brand new resolution(s) among {len(all_scraped_rows)} scraped.")
+                    except Exception as e:
+                        print(f"[Classifier] Database check error ({e}) — skipping classification to prevent redundancy.")
+                        new_rows = []
+                    
+                    # Phase 6: 5D Waterfall Classifier & Discord Logging (Only for genuinely new rows)
+                    if new_rows:
+                        try:
+                            from classifier import process_resolution_batch
+                            new_rows = process_resolution_batch(new_rows, telemetry=telemetry)
+                        except Exception as e:
+                            print(f"Classifier/Discord broadcast error: {e}", flush=True)
+                    else:
+                        print("[Classifier] 0 new rows to classify — zero LLM tokens used.")
+                    all_new_resolutions = new_rows
             else:
                 # Phase 2: Group by department
                 print("Grouping extracted GRs by department...")
@@ -206,8 +240,17 @@ def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date 
                                 final_new_grs.append(row)
                                 known_ids.add(row['reference_id'])
                                 
-                    # Phase 5: Save
                     print(f"Found {len(final_new_grs)} completely new GR(s) after DB reconciliation.")
+                    
+                    # Phase 6: 5D Waterfall Classifier & Discord Logging
+                    if final_new_grs:
+                        try:
+                            from classifier import process_resolution_batch
+                            final_new_grs = process_resolution_batch(final_new_grs, telemetry=telemetry)
+                        except Exception as e:
+                            print(f"Classifier/Discord broadcast error: {e}", flush=True)
+
+                    # Phase 5: Save
                     if final_new_grs:
                         save_resolutions(final_new_grs)
                     all_new_resolutions = final_new_grs
@@ -220,9 +263,30 @@ def run_scraper(early_stop_streak=3, max_pages=999999, from_date: datetime.date 
             print("Browser closed.")
             
         print(f"Scrape complete: {len(all_new_resolutions)} total new row(s) in {pages_visited} page(s)")
+
+        stats = {
+            "total_scraped": len(all_scraped_rows),
+            "new_count": len(all_new_resolutions),
+            "already_known_count": len(all_scraped_rows) - len(all_new_resolutions),
+            "pages_visited": pages_visited,
+            "llm_calls_count": telemetry.llm_calls_count,
+            "regex_bypass_count": telemetry.regex_bypass_count,
+            "failed_calls_count": telemetry.failed_calls_count,
+            "models_used": telemetry.models_used,
+            "audience_counts": telemetry.audience_counts,
+        }
+
+        if return_stats:
+            return {
+                "resolutions": all_new_resolutions,
+                "stats": stats
+            }
         return all_new_resolutions
 
 if __name__ == "__main__":
     from database import init_db
     init_db()
-    run_scraper(sync_db=True)
+    today = datetime.date.today()
+    res = run_scraper(early_stop_streak=999, from_date=today, to_date=today, return_stats=True)
+    from classifier import send_discord_heartbeat
+    send_discord_heartbeat(res["stats"])

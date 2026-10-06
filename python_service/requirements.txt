@@ -5,3 +5,5 @@ schedule
 supabase
 fastapi
 uvicorn
+google-genai
+pydantic

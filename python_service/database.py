@@ -2,8 +2,12 @@ from supabase import create_client
 from config import SUPABASE_URL, SUPABASE_KEY, SUPABASE_GOVT_RES_TABLE
 from departments import get_department_code_from_name
 
+def is_supabase_configured():
+    from config import SUPABASE_URL, SUPABASE_KEY
+    return bool(SUPABASE_URL and SUPABASE_KEY)
+
 def get_db_connection():
-    if not SUPABASE_URL or not SUPABASE_KEY:
+    if not is_supabase_configured():
         raise ValueError("Supabase credentials not configured in environment")
     return create_client(SUPABASE_URL, SUPABASE_KEY)
 

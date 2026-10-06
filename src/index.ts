@@ -4,7 +4,10 @@ import { spawnSync } from "node:child_process";
 import cron from "node-cron";
 import { loadConfig } from "./config/index.js";
 import { createLogger, formatError } from "./lib/logger.js";
-import { deleteExpiredResolutions, isSupabaseConfigured } from "./repositories/resolutionRepository.js";
+import {
+  deleteExpiredResolutions,
+  isSupabaseConfigured,
+} from "./repositories/resolutionRepository.js";
 import { scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
 import {
   initWhatsApp,
@@ -23,16 +26,109 @@ app.use(express.json());
 let isScrapeRunning = false;
 let isCleanupRunning = false;
 
-async function sendDiscordHeartbeat(newCount: number): Promise<void> {
+type HeartbeatStats = {
+  newCount: number;
+  totalScraped?: number;
+  pagesVisited?: number;
+  llmCallsCount?: number;
+  regexBypassCount?: number;
+  audienceCounts?: Record<string, number>;
+  modelsUsed?: Record<string, number>;
+};
+
+async function sendDiscordHeartbeat(stats: HeartbeatStats | number): Promise<void> {
   const webhookUrl = process.env.DISCORD_HEARTBEAT_WEBHOOK_URL;
   if (!webhookUrl) return;
 
-  const dbStatus = isSupabaseConfigured() 
-    ? `✅ Synced to Supabase and WhatsApp notifications processed! (${newCount} new GRs found)` 
-    : `⚠️ **Supabase is NOT configured!** Data was only saved locally to \`government-resolutions.json\`. No WhatsApp notifications were sent. (${newCount} new GRs found locally)`;
+  const newCount = typeof stats === "number" ? stats : stats.newCount;
+  const totalScraped = typeof stats === "number" ? newCount : (stats.totalScraped ?? newCount);
+  const pagesVisited = typeof stats === "number" ? 1 : (stats.pagesVisited ?? 1);
+  const llmCalls = typeof stats === "number" ? 0 : (stats.llmCallsCount ?? 0);
+  const regexBypasses = typeof stats === "number" ? 0 : (stats.regexBypassCount ?? 0);
+  const audienceCounts = typeof stats === "number" ? undefined : stats.audienceCounts;
+  const modelsUsed = typeof stats === "number" ? undefined : stats.modelsUsed;
+
+  const config = loadConfig();
+  const tableName = config.supabase?.resolutionsTable || (config.isProduction ? "gov-res" : "gov-res-staging");
+
+  const isDbConfigured = isSupabaseConfigured();
+  const dbStatusText = isDbConfigured
+    ? `✅ Synced to Supabase (\`${tableName}\`) • WhatsApp notifications active`
+    : `⚠️ Supabase NOT configured (saved locally to government-resolutions.json)`;
+
+  let modelsStr = "Gemini Flash";
+  if (modelsUsed && Object.keys(modelsUsed).length > 0) {
+    modelsStr = Object.entries(modelsUsed)
+      .map(([m, c]) => `${m} (${c})`)
+      .join(", ");
+  }
+
+  const audienceParts: string[] = [];
+  if (audienceCounts) {
+    if (audienceCounts.POLITICAL_LEADERSHIP) audienceParts.push(`🏛️ Cabinet & Public Policy: **${audienceCounts.POLITICAL_LEADERSHIP}**`);
+    if (audienceCounts.BUREAUCRACY_OFFICIALS) audienceParts.push(`👔 Govt Officers: **${audienceCounts.BUREAUCRACY_OFFICIALS}**`);
+    if (audienceCounts.CITIZEN_PUBLIC) audienceParts.push(`👥 Citizen: **${audienceCounts.CITIZEN_PUBLIC}**`);
+    if (audienceCounts.COMMERCIAL_VENDOR) audienceParts.push(`💼 Commercial: **${audienceCounts.COMMERCIAL_VENDOR}**`);
+  }
+
+  const fields = [
+    {
+      name: "📋 Portal Scan",
+      value: `• **${totalScraped}** total GR(s) on portal\n• **${pagesVisited}** page(s) checked`,
+      inline: true
+    },
+    {
+      name: "🆕 New Resolutions",
+      value: newCount > 0 
+        ? `• **${newCount}** new GR(s) processed` 
+        : `• **0** new (all already indexed)`,
+      inline: true
+    },
+    {
+      name: "🤖 LLM Telemetry",
+      value: llmCalls > 0
+        ? `• **${llmCalls}** call(s) made\n• Model: \`${modelsStr}\``
+        : `• **0** calls (100% saved by DB cache)`,
+      inline: true
+    },
+    {
+      name: "⚡ Phase 0 Regex",
+      value: regexBypasses > 0
+        ? `• **${regexBypasses}** GR(s) bypassed LLM (0 tokens)`
+        : `• **0** bypasses`,
+      inline: true
+    }
+  ];
+
+  if (audienceParts.length > 0) {
+    fields.push({
+      name: "🎯 5D Audience Breakdown",
+      value: audienceParts.join(" | "),
+      inline: false
+    });
+  }
+
+  fields.push({
+    name: "🗄️ Database Sync",
+    value: dbStatusText,
+    inline: false
+  });
+
+  const embedColor = newCount > 0 ? 0x2ECC71 : 0x3498DB;
+  const nowTs = Math.floor(Date.now() / 1000);
 
   const payload = {
-    content: `✅ **Scraping completed successfully!** (Time: <t:${Math.floor(Date.now() / 1000)}:R>)\n${dbStatus}`
+    content: `💓 **Scraper Heartbeat:** ${newCount} new GR(s) found | 🤖 \`${llmCalls}\` LLM call(s) made | ⚡ \`${regexBypasses}\` Phase 0 bypass(es)`,
+    embeds: [{
+      title: "💓 Maharashtra GR Scraper Heartbeat",
+      description: `Scrape cycle completed at <t:${nowTs}:f> (<t:${nowTs}:R>)`,
+      color: embedColor,
+      fields,
+      footer: {
+        text: "Maharashtra GR Intelligence • 5D Waterfall Engine"
+      },
+      timestamp: new Date().toISOString()
+    }]
   };
 
   try {
@@ -100,9 +196,9 @@ async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
   isScrapeRunning = true;
   log.info(`Starting government resolution scrape (${source})`);
   try {
-    const newCount = await scrapeAndSyncResolutions();
-    log.info(`Scrape and sync complete (${source}): ${newCount} new GR(s)`);
-    void sendDiscordHeartbeat(newCount);
+    const scrapeResult = await scrapeAndSyncResolutions();
+    log.info(`Scrape and sync complete (${source}): ${scrapeResult.newCount} new GR(s), ${scrapeResult.llmCallsCount} LLM calls`);
+    void sendDiscordHeartbeat(scrapeResult);
   } catch (error) {
     log.error(`Scrape failed (${source})`, error);
     throw error;
@@ -141,8 +237,8 @@ async function runCleanupJob(source: "cron" | "manual"): Promise<{
   }
 }
 
-app.get("/", (_request: Request, response: Response) => {
-  response.json({
+app.get("/", (_req: Request, res: Response) => {
+  res.json({
     status: "ok",
     service: "gov-server",
     environment: config.environment,

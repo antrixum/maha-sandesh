@@ -99,8 +99,8 @@ export function loadConfig(): AppConfig {
     ? "gov-res"
     : "gov-res-staging";
   const defaultUsersTable = useProductionTables
-    ? "gov-users"
-    : "gov-users-staging";
+    ? "gov-users-v2"
+    : "gov-users-v2";
 
   cachedConfig = {
     environment,

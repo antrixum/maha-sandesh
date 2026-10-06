@@ -1,5 +1,21 @@
 
 
+export type GRClassification = {
+  intent: string;
+  audience_scope: string;
+  beneficiaries: string[];
+  geography: {
+    level: string;
+    regions?: string[];
+    divisions?: string[];
+    districts: string[];
+  };
+  is_amendment: boolean;
+  confidence_score: number;
+  summary_en?: string;
+  source?: string;
+};
+
 export type ScrapedResolution = {
   serialNumber: string;
   departmentName: string;
@@ -8,6 +24,7 @@ export type ScrapedResolution = {
   grDate: string;
   sizeKB: string;
   pdfLink: string;
+  classification?: GRClassification;
 };
 
 export function getCanonicalReferenceId(
