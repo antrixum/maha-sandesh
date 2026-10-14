@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { chromium, type Page } from "playwright";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -365,7 +366,18 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
   log.info(`Starting Python server...`);
   const pythonDir = resolve(process.cwd(), "python_service");
   const isWin = process.platform === "win32";
-  const uvicornPath = resolve(pythonDir, ".venv", isWin ? "Scripts" : "bin", isWin ? "uvicorn.exe" : "uvicorn");
+  const binDir = isWin ? "Scripts" : "bin";
+  const uvicornBin = isWin ? "uvicorn.exe" : "uvicorn";
+
+  const candidateUvicornPaths = [
+    resolve(pythonDir, ".venv", binDir, uvicornBin),
+    resolve(process.cwd(), ".venv", binDir, uvicornBin),
+    ...(process.env.VIRTUAL_ENV ? [resolve(process.env.VIRTUAL_ENV, binDir, uvicornBin)] : []),
+    "uvicorn",
+  ];
+
+  const uvicornPath = candidateUvicornPaths.find(p => p === "uvicorn" || existsSync(p)) || candidateUvicornPaths[0];
+  log.info(`Using uvicorn executable at: ${uvicornPath}`);
 
   const pythonEnv: Record<string, string | undefined> = {
     ...process.env,
@@ -385,11 +397,20 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
 
   try {
     const pythonLog = createLogger("python-api");
+    const capturedStderr: string[] = [];
 
     await new Promise<void>((resolvePromise, rejectPromise) => {
       const timeout = setTimeout(() => {
-        if (!serverReady) rejectPromise(new Error("Python server took too long to start"));
+        if (!serverReady) {
+          const stderrSummary = capturedStderr.length ? `\nStderr output:\n${capturedStderr.slice(-10).join("\n")}` : "";
+          rejectPromise(new Error(`Python server took too long to start (15s). Path: ${uvicornPath}${stderrSummary}`));
+        }
       }, 15000);
+
+      serverProcess.on("error", (err) => {
+        clearTimeout(timeout);
+        rejectPromise(new Error(`Failed to launch uvicorn process (${uvicornPath}): ${err.message}`));
+      });
 
       serverProcess.stdout?.on("data", (data: Buffer) => {
         const text = data.toString();
@@ -405,7 +426,10 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
       serverProcess.stderr?.on("data", (data: Buffer) => {
         const text = data.toString();
         text.split("\n").forEach(line => {
-          if (line.trim()) pythonLog.info(line.trim());
+          if (line.trim()) {
+            capturedStderr.push(line.trim());
+            pythonLog.info(line.trim());
+          }
         });
         if (text.includes("Application startup complete.")) {
           serverReady = true;
@@ -416,7 +440,8 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
       serverProcess.on("exit", (code) => {
         if (!serverReady) {
           clearTimeout(timeout);
-          rejectPromise(new Error(`Python server exited early with code ${code}`));
+          const stderrSummary = capturedStderr.length ? `\nStderr:\n${capturedStderr.slice(-10).join("\n")}` : "";
+          rejectPromise(new Error(`Python server exited early with code ${code}.${stderrSummary}`));
         }
       });
     });

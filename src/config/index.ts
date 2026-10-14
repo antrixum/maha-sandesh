@@ -83,7 +83,7 @@ export function loadConfig(): AppConfig {
   );
   const isProduction = environment === "production";
   const isStaging = environment === "staging";
-  const defaultLogLevel: LogLevel = isProduction ? "error" : "info";
+  const defaultLogLevel: LogLevel = "info";
 
   const supabaseUrl =
     process.env.SUPABASE_URL?.trim() ||
