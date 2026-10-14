@@ -82,6 +82,51 @@ const grs = {
       is_amendment: false,
       geography: { level: 'STATEWIDE', districts: [] }
     }
+  },
+  ministryFundSanction: {
+    ref_id: '202610050100000001',
+    title: 'General Administration Fund Sanction Order',
+    department_name: 1,
+    classification: {
+      intent: 'FUND_SANCTION_AND_BUDGET',
+      audience_scope: 'CITIZEN_PUBLIC',
+      is_amendment: false,
+      geography: { level: 'STATEWIDE', districts: [] }
+    }
+  },
+  ministryTransfer: {
+    ref_id: '202610050100000101',
+    title: 'General Administration Cadre Transfer Order',
+    department_name: 1,
+    classification: {
+      intent: 'TRANSFER_AND_POSTING',
+      audience_scope: 'BUREAUCRACY_OFFICIALS',
+      is_amendment: false,
+      geography: { level: 'STATEWIDE', districts: [] }
+    }
+  },
+  miningWelfare: {
+    ref_id: '202610051300000013',
+    title: 'Mining Labour Welfare Scheme Order',
+    department_name: 13,
+    classification: {
+      intent: 'WELFARE_AND_SUBSIDY',
+      audience_scope: 'CITIZEN_PUBLIC',
+      beneficiaries: ['GENERAL_PUBLIC'],
+      is_amendment: false,
+      geography: { level: 'STATEWIDE', districts: [] }
+    }
+  },
+  miningTender: {
+    ref_id: '202610051300000113',
+    title: 'Mining Lease E-Auction Tender Notice',
+    department_name: 13,
+    classification: {
+      intent: 'TENDER_AND_PROCUREMENT',
+      audience_scope: 'COMMERCIAL_VENDOR',
+      is_amendment: false,
+      geography: { level: 'STATEWIDE', districts: [] }
+    }
   }
 };
 
@@ -184,6 +229,53 @@ const userNoAmendments = {
 };
 assert(checkUserMatch(userNoAmendments, grs.eduRecruitmentStatewide).matched === true, 'Clean user matches regular GR');
 assert(checkUserMatch(userNoAmendments, grs.eduCorrigendum).matched === false, 'Clean user rejects Corrigendum');
+
+// Test 7: Per-Department Intent Customisation (Ministry -> Fund Sanction, Mining -> Welfare)
+console.log('\n[7] Per-Department Intent Customisation:');
+const userCustomDeptIntents = {
+  phone: '919999999997',
+  role_preset: 'CUSTOM',
+  preferred_departments: [1, 13],
+  department_intents: {
+    "1": ["FUND_SANCTION_AND_BUDGET"],
+    "13": ["WELFARE_AND_SUBSIDY"]
+  },
+  preferred_intents: [],
+  preferred_audiences: [],
+  preferred_districts: [],
+  exclude_amendments: false,
+  is_active: true
+};
+
+assert(checkUserMatch(userCustomDeptIntents, grs.ministryFundSanction).matched === true, 'Ministry user matches Fund Sanction (customized for Dept #1)');
+assert(checkUserMatch(userCustomDeptIntents, grs.ministryTransfer).matched === false, 'Ministry user rejects Transfer (not in Dept #1 customized intents)');
+assert(checkUserMatch(userCustomDeptIntents, grs.miningWelfare).matched === true, 'Mining user matches Welfare Scheme (customized for Dept #13)');
+assert(checkUserMatch(userCustomDeptIntents, grs.miningTender).matched === false, 'Mining user rejects Tender (not in Dept #13 customized intents)');
+assert(checkUserMatch(userCustomDeptIntents, grs.pwdTenderPune).matched === false, 'User rejects unselected Dept #18 PWD');
+
+// Test 8: Per-Department Intent Customisation via interests JSON string
+console.log('\n[8] Per-Department Intent Customisation via interests JSON string:');
+const userCustomViaInterests = {
+  phone: '919999999998',
+  role_preset: 'CUSTOM',
+  preferred_departments: [1, 13],
+  interests: JSON.stringify({
+    department_intents: {
+      "1": ["FUND_SANCTION_AND_BUDGET"],
+      "13": ["WELFARE_AND_SUBSIDY"]
+    }
+  }),
+  preferred_intents: [],
+  preferred_audiences: [],
+  preferred_districts: [],
+  exclude_amendments: false,
+  is_active: true
+};
+
+assert(checkUserMatch(userCustomViaInterests, grs.ministryFundSanction).matched === true, 'JSON-hydrated user matches Dept #1 Fund Sanction');
+assert(checkUserMatch(userCustomViaInterests, grs.ministryTransfer).matched === false, 'JSON-hydrated user rejects Dept #1 Transfer');
+assert(checkUserMatch(userCustomViaInterests, grs.miningWelfare).matched === true, 'JSON-hydrated user matches Dept #13 Welfare');
+assert(checkUserMatch(userCustomViaInterests, grs.miningTender).matched === false, 'JSON-hydrated user rejects Dept #13 Tender');
 
 console.log('\n=======================================');
 console.log(`TOTAL RESULTS: ${passed} PASSED, ${failed} FAILED`);

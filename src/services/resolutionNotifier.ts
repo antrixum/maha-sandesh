@@ -114,19 +114,20 @@ export function checkUserMatch(
     (user.role_preset === "COMMERCIAL_VENDOR" || user.preferred_intents?.includes("TENDER_AND_PROCUREMENT")) &&
     intent === "TENDER_AND_PROCUREMENT";
 
+  // Extract Department Code
+  let deptCode = resolution.department_name;
+  // Fallback: If department_name is null, try inferring from referenceId suffix
+  if (deptCode == null && resolution.ref_id && /^\d{18}$/.test(resolution.ref_id)) {
+    const suffixCode = parseInt(resolution.ref_id.slice(16, 18), 10);
+    if (!Number.isNaN(suffixCode) && suffixCode > 0 && suffixCode <= 35) {
+      deptCode = suffixCode;
+    }
+  }
+
   // Dimension 1: Department
   if (hasDeptPref && !isBankingMatch && !isTenderMatch) {
     // If user selected 30+ departments (effectively all 34 ministries), wildcard
     if (user.preferred_departments!.length < 30) {
-      let deptCode = resolution.department_name;
-      // Fallback: If department_name is null, try inferring from referenceId suffix
-      if (deptCode == null && resolution.ref_id && /^\d{18}$/.test(resolution.ref_id)) {
-        const suffixCode = parseInt(resolution.ref_id.slice(16, 18), 10);
-        if (!Number.isNaN(suffixCode) && suffixCode > 0 && suffixCode <= 35) {
-          deptCode = suffixCode;
-        }
-      }
-
       if (deptCode != null) {
         if (!user.preferred_departments!.includes(deptCode)) {
           return {
@@ -143,9 +144,36 @@ export function checkUserMatch(
     }
   }
 
-  // Dimension 2: Intent
-  if (hasIntentPref) {
-    // If user selected 10+ intents (effectively all intents), wildcard
+  // Dimension 2: Intent (with Per-Department Intent Customisation)
+  const deptIntentsMap = user.department_intents || (
+    typeof user.interests === "string"
+      ? (() => {
+          try {
+            return JSON.parse(user.interests)?.department_intents;
+          } catch {
+            return null;
+          }
+        })()
+      : (typeof user.interests === "object" && user.interests !== null
+          ? (user.interests as any).department_intents
+          : null)
+  );
+
+  const specificDeptIntents =
+    deptCode != null && deptIntentsMap && typeof deptIntentsMap === "object"
+      ? deptIntentsMap[String(deptCode)] || deptIntentsMap[deptCode]
+      : null;
+
+  if (Array.isArray(specificDeptIntents) && specificDeptIntents.length > 0) {
+    // User specifically customized intents for THIS department!
+    if (!intent || !specificDeptIntents.includes(intent)) {
+      return {
+        matched: false,
+        reason: `department-intent mismatch for Dept #${deptCode} (GR intent: '${intent ?? "unknown"}', user customized for this dept: [${specificDeptIntents.join(",")}])`,
+      };
+    }
+  } else if (hasIntentPref) {
+    // Fall back to global intent filter if no per-department customization was set for this department
     if (user.preferred_intents!.length < 10) {
       if (!intent || !user.preferred_intents!.includes(intent)) {
         return {

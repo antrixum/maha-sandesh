@@ -45,6 +45,7 @@ export type GovernmentUserRecord = {
   exclude_amendments?: boolean | null;
   is_active?: boolean | null;
   department_name?: number | null;
+  department_intents?: Record<string, string[]> | null;
   interests?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -532,6 +533,7 @@ export function hydrateUserRecord(record: any): GovernmentUserRecord | null {
         if (!hydrated.last_name && parsed.last_name) hydrated.last_name = parsed.last_name;
         if (!hydrated.dob && parsed.dob) hydrated.dob = parsed.dob;
         if (!hydrated.password && parsed.password) hydrated.password = parsed.password;
+        if (!hydrated.department_intents && parsed.department_intents) hydrated.department_intents = parsed.department_intents;
       }
     } catch {
       // not JSON string, ignore
