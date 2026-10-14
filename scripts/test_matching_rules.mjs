@@ -179,6 +179,7 @@ const userPwdOnly = {
   is_active: true
 };
 assert(checkUserMatch(userPwdOnly, grs.pwdTenderPune).matched === true, 'PWD user matches PWD Tender');
+assert(checkUserMatch(userPwdOnly, grs.miningTender).matched === false, 'PWD user rejects Mining Tender even though intent matches');
 assert(checkUserMatch(userPwdOnly, grs.eduRecruitmentStatewide).matched === false, 'PWD user rejects Education');
 assert(checkUserMatch(userPwdOnly, grs.agriSubsidyNashik).matched === false, 'PWD user rejects Agri');
 

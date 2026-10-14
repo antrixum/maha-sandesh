@@ -124,8 +124,8 @@ export function checkUserMatch(
     }
   }
 
-  // Dimension 1: Department
-  if (hasDeptPref && !isBankingMatch && !isTenderMatch) {
+  // Dimension 1: Department (Strict Boundary - never bypassed even if intent matches)
+  if (hasDeptPref) {
     // If user selected 30+ departments (effectively all 34 ministries), wildcard
     if (user.preferred_departments!.length < 30) {
       if (deptCode != null) {
