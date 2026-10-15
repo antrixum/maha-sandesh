@@ -90,10 +90,11 @@ class ClassificationOutput(BaseModel):
     confidence_score: float = Field(default=0.95, ge=0.0, le=1.0)
     summary_en: str = Field(
         description=(
-            "Actionable English summary explaining the practical operational change, key decisions, and who is affected. "
+            "Authoritative and engaging English executive summary (1–2 punchy sentences) explaining the key decision, operational mandate, and real-world ground impact. "
+            "TONE: High-impact, authoritative, and engaging. Lead directly with decisive active power verbs (e.g., 'Sanctions ₹X Cr', 'Mandates', 'Disburses', 'Establishes', 'Restructures', 'Directs', 'Deploys'). "
             "STRICT RULES: DO NOT repeat, translate, or paraphrase the title. "
-            "NEVER start with 'Regarding the...', 'In connection with...', 'Government resolution regarding...', or 'Approval granted for...'. "
-            "Focus on the tangible impact: What changes in practice, who benefits or is impacted, and what administrative action is enacted."
+            "NEVER start with 'Regarding the...', 'In connection with...', 'Government resolution regarding...', 'Approval granted for...', 'This resolution...', or 'The government has...'. "
+            "Focus on tangible impact: Include exact figures and scheme names, who benefits or complies, and what changes immediately in practice."
         )
     )
 
@@ -160,7 +161,7 @@ def check_phase_0_regex(title: str) -> Optional[Dict[str, Any]]:
             "is_amendment": is_amendment,
             "status": "COMPLETE",
             "confidence_score": 0.99,
-            "summary_en": "Routine civil service seniority list published for cadre administration.",
+            "summary_en": "Publishes updated cadre seniority list to regulate civil service promotions and administrative postings.",
             "source": "PHASE_0_REGEX"
         }
     return None
@@ -205,12 +206,14 @@ Classify the document according to the JSON schema.
   - If an administrative division is mentioned (e.g. कोकण विभाग, पुणे विभाग, नाशिक विभाग, छत्रपती संभाजीनगर विभाग, अमरावती विभाग, नागपूर विभाग), set divisions = ['Konkan', 'Pune', etc.].
   - If specific districts are mentioned (e.g. पुणे, सातारा, अहिल्यानगर/अहमदनगर, छत्रपती संभाजीनगर/औरंगाबाद, धाराशिव/उस्मानाबाद, ठाणे, नागपूर), set districts = ['Pune', 'Ahilyanagar', etc.].
 - Summary Rules (MANDATORY & STRICT):
+  - TONE MUST BE AUTHORITATIVE & ENGAGING: Write in a commanding, high-impact executive tone that hooks the reader. Avoid passive bureaucratic paperwork speak.
+  - LEAD WITH ACTIVE POWER VERBS: Begin directly with decisive verbs (e.g. 'Sanctions ₹192.30 Cr for...', 'Mandates statewide adoption of...', 'Disburses relief to...', 'Restructures committee overseeing...', 'Directs immediate deployment of...').
+  - CITE EXACT METRICS & SCHEMES: Mention exact monetary figures (in Lakhs/Crores), hectares, capacities, quotas, and official scheme names (e.g. PoCRA, e-Office, DPDC) instead of vague generalities.
   - DO NOT repeat, rephrase, or translate the document title! The user already reads the title.
-  - NEVER start with 'Regarding the...', 'In connection with...', 'Approval granted for...', or 'Government resolution regarding...'.
-  - Provide 1–2 punchy, actionable sentences explaining what the GR ACTUALLY DOES in practice:
-    * What is the core operational action? (e.g. Digitizes paper application workflows, releases drought relief compensation funds, sanctions a dedicated court deposit banking account, updates cadre seniority list).
-    * Who is affected? (e.g. Dairy and poultry farmers, civil court litigants, PWD contractors, state pensioners).
-    * What changes for them? (e.g. Subsidies directly credited via DBT, elimination of physical office visits, immediate administrative posting).
+  - NEVER start with 'Regarding...', 'In connection with...', 'Approval granted for...', 'Government resolution regarding...', 'This resolution...', or 'The government has...'.
+  - ENGAGING GROUND IMPACT: Provide 1–2 punchy, authoritative sentences explaining the operational reality:
+    * What decisive administrative decree is enacted? (e.g. Releases ₹192.30 Cr under Phase-2 PoCRA; dissolves the Nashik Kumbh Mela 2027 preparatory committee; diverts 233.00 ha forest land for 3,000 MW hydro project).
+    * Who is affected and what changes immediately? (e.g. Subsidies directly credited to farmers via DBT; paper correspondence shifts fully to e-Office; promotion lists take effect).
 """
     candidate_models = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
     last_err = None
@@ -258,12 +261,14 @@ Classify each resolution in this batch into the structured schema.
   - If an administrative division is mentioned (e.g. कोकण विभाग, पुणे विभाग, नाशिक विभाग, छत्रपती संभाजीनगर विभाग, अमरावती विभाग, नागपूर विभाग), set divisions = ['Konkan', 'Pune', etc.].
   - If specific districts are mentioned (e.g. पुणे, सातारा, अहिल्यानगर/अहमदनगर, छत्रपती संभाजीनगर/औरंगाबाद, धाराशिव/उस्मानाबाद, ठाणे, नागपूर), set districts = ['Pune', 'Ahilyanagar', etc.].
 - Summary Rules (MANDATORY & STRICT):
+  - TONE MUST BE AUTHORITATIVE & ENGAGING: Write in a commanding, high-impact executive tone that hooks the reader. Avoid passive bureaucratic paperwork speak.
+  - LEAD WITH ACTIVE POWER VERBS: Begin directly with decisive verbs (e.g. 'Sanctions ₹192.30 Cr for...', 'Mandates statewide adoption of...', 'Disburses relief to...', 'Restructures committee overseeing...', 'Directs immediate deployment of...').
+  - CITE EXACT METRICS & SCHEMES: Mention exact monetary figures (in Lakhs/Crores), hectares, capacities, quotas, and official scheme names (e.g. PoCRA, e-Office, DPDC) instead of vague generalities.
   - DO NOT repeat, rephrase, or translate the document title! The user already reads the title.
-  - NEVER start with 'Regarding the...', 'In connection with...', 'Approval granted for...', or 'Government resolution regarding...'.
-  - Provide 1–2 punchy, actionable sentences explaining what the GR ACTUALLY DOES in practice:
-    * What is the core operational action? (e.g. Digitizes paper application workflows, releases drought relief compensation funds, sanctions a dedicated court deposit banking account, updates cadre seniority list).
-    * Who is affected? (e.g. Dairy and poultry farmers, civil court litigants, PWD contractors, state pensioners).
-    * What changes for them? (e.g. Subsidies directly credited via DBT, elimination of physical office visits, immediate administrative posting).
+  - NEVER start with 'Regarding...', 'In connection with...', 'Approval granted for...', 'Government resolution regarding...', 'This resolution...', or 'The government has...'.
+  - ENGAGING GROUND IMPACT: Provide 1–2 punchy, authoritative sentences explaining the operational reality:
+    * What decisive administrative decree is enacted? (e.g. Releases ₹192.30 Cr under Phase-2 PoCRA; dissolves the Nashik Kumbh Mela 2027 preparatory committee; diverts 233.00 ha forest land for 3,000 MW hydro project).
+    * Who is affected and what changes immediately? (e.g. Subsidies directly credited to farmers via DBT; paper correspondence shifts fully to e-Office; promotion lists take effect).
 
 Resolutions to classify in this batch:
 """
@@ -384,7 +389,7 @@ def apply_invariants(title: str, classification: Dict[str, Any]) -> Dict[str, An
     raw_summary = classification.get("summary_en", "").strip()
     if raw_summary:
         cleaned_summary = re.sub(
-            r'^(?:regarding\s+(?:the\s+)?|in\s+connection\s+with\s+(?:the\s+)?|government\s+resolution\s+(?:regarding|about)\s+(?:the\s+)?|approval\s+granted\s+for\s+(?:the\s+)?)',
+            r'^(?:regarding\s+(?:the\s+)?|in\s+connection\s+with\s+(?:the\s+)?|government\s+resolution\s+(?:regarding|about)\s+(?:the\s+)?|approval\s+granted\s+for\s+(?:the\s+)?|this\s+resolution\s+(?:states|mandates|approves|is\s+about)?\s*(?:that\s+)?|the\s+government\s+has\s+(?:decided\s+to\s+|approved\s+)?)',
             '',
             raw_summary,
             flags=re.IGNORECASE
