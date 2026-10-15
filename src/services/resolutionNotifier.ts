@@ -398,7 +398,7 @@ export function formatResolutionMessage(
   sections.push(`🏢 *Department:* ${departmentLabel}`);
 
   if (resolution.gr_date) {
-    sections.push(`📅 *Date:* ${resolution.gr_date}`);
+    sections.push(`📅 *Date:* '${resolution.gr_date}'`);
   }
 
   if (resolution.pdf_link) {
