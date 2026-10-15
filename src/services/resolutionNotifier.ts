@@ -1,5 +1,6 @@
 import {
   getDepartmentNameFromCode,
+  getRelatedDepartmentCodes,
   parseInterestCodes,
 } from "../domain/departments.js";
 import {
@@ -119,17 +120,21 @@ export function checkUserMatch(
   // Fallback: If department_name is null, try inferring from referenceId suffix
   if (deptCode == null && resolution.ref_id && /^\d{18}$/.test(resolution.ref_id)) {
     const suffixCode = parseInt(resolution.ref_id.slice(16, 18), 10);
-    if (!Number.isNaN(suffixCode) && suffixCode > 0 && suffixCode <= 35) {
+    if (!Number.isNaN(suffixCode) && suffixCode > 0 && suffixCode <= 60) {
       deptCode = suffixCode;
     }
   }
 
   // Dimension 1: Department (Strict Boundary - never bypassed even if intent matches)
   if (hasDeptPref) {
-    // If user selected 30+ departments (effectively all 34 ministries), wildcard
-    if (user.preferred_departments!.length < 30) {
+    // If user selected 45+ departments (effectively all ministries), wildcard
+    if (user.preferred_departments!.length < 45) {
       if (deptCode != null) {
-        if (!user.preferred_departments!.includes(deptCode)) {
+        const candidateCodes = [deptCode, ...getRelatedDepartmentCodes(deptCode)];
+        const hasMatch = candidateCodes.some((c) =>
+          user.preferred_departments!.includes(c)
+        );
+        if (!hasMatch) {
           return {
             matched: false,
             reason: `department mismatch (GR is Dept #${deptCode}, user prefers [${user.preferred_departments!.join(",")}])`,
@@ -159,10 +164,21 @@ export function checkUserMatch(
           : null)
   );
 
-  const specificDeptIntents =
+  let specificDeptIntents =
     deptCode != null && deptIntentsMap && typeof deptIntentsMap === "object"
       ? deptIntentsMap[String(deptCode)] || deptIntentsMap[deptCode]
       : null;
+
+  // Fallback for related split department customization (e.g. customized 21 covers 49)
+  if (!specificDeptIntents && deptCode != null && deptIntentsMap && typeof deptIntentsMap === "object") {
+    for (const relCode of getRelatedDepartmentCodes(deptCode)) {
+      const match = deptIntentsMap[String(relCode)] || deptIntentsMap[relCode];
+      if (match) {
+        specificDeptIntents = match;
+        break;
+      }
+    }
+  }
 
   if (Array.isArray(specificDeptIntents) && specificDeptIntents.length > 0) {
     // User specifically customized intents for THIS department!

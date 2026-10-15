@@ -278,6 +278,73 @@ assert(checkUserMatch(userCustomViaInterests, grs.ministryTransfer).matched === 
 assert(checkUserMatch(userCustomViaInterests, grs.miningWelfare).matched === true, 'JSON-hydrated user matches Dept #13 Welfare');
 assert(checkUserMatch(userCustomViaInterests, grs.miningTender).matched === false, 'JSON-hydrated user rejects Dept #13 Tender');
 
+// Test 9: 2026 Restructured Departments & Related Code Matching
+console.log('\n[9] Restructured 2026 Departments (e.g. #48 Revenue, #49 School Education):');
+const grSchoolEdu2026 = {
+  ref_id: '202610151248567449',
+  title: 'School Education Transfer of Management',
+  department_name: 49,
+  classification: {
+    intent: 'GENERAL_ADMINISTRATIVE',
+    audience_scope: 'BUREAUCRACY_OFFICIALS',
+    is_amendment: false,
+    geography: { level: 'STATEWIDE', districts: [] }
+  }
+};
+
+const grSchoolEduSuffixInferred = {
+  ref_id: '202610151248567449',
+  title: 'School Education Transfer of Management Inferred',
+  department_name: null,
+  classification: {
+    intent: 'GENERAL_ADMINISTRATIVE',
+    audience_scope: 'BUREAUCRACY_OFFICIALS',
+    is_amendment: false,
+    geography: { level: 'STATEWIDE', districts: [] }
+  }
+};
+
+// User who subscribed to legacy School Education & Sports (Dept #21)
+const userLegacyEdu = {
+  phone: '919999999999',
+  role_preset: 'CUSTOM',
+  preferred_departments: [21],
+  preferred_intents: [],
+  preferred_audiences: [],
+  preferred_districts: [],
+  exclude_amendments: false,
+  is_active: true
+};
+
+// User who subscribed specifically to new School Education Department (Dept #49)
+const userNewEdu = {
+  phone: '919999999990',
+  role_preset: 'CUSTOM',
+  preferred_departments: [49],
+  preferred_intents: [],
+  preferred_audiences: [],
+  preferred_districts: [],
+  exclude_amendments: false,
+  is_active: true
+};
+
+// User subscribed only to PWD (#18)
+const userPwdOther = {
+  phone: '919999999991',
+  role_preset: 'CUSTOM',
+  preferred_departments: [18],
+  preferred_intents: [],
+  preferred_audiences: [],
+  preferred_districts: [],
+  exclude_amendments: false,
+  is_active: true
+};
+
+assert(checkUserMatch(userLegacyEdu, grSchoolEdu2026).matched === true, 'Legacy Dept #21 subscriber matches new Dept #49 GR via related codes');
+assert(checkUserMatch(userNewEdu, grSchoolEdu2026).matched === true, 'New Dept #49 subscriber matches new Dept #49 GR');
+assert(checkUserMatch(userLegacyEdu, grSchoolEduSuffixInferred).matched === true, 'Infers Dept #49 from 18-digit ref_id suffix when department_name is null');
+assert(checkUserMatch(userPwdOther, grSchoolEdu2026).matched === false, 'Dept #18 PWD subscriber rejects Dept #49 GR');
+
 console.log('\n=======================================');
 console.log(`TOTAL RESULTS: ${passed} PASSED, ${failed} FAILED`);
 console.log('=======================================');
