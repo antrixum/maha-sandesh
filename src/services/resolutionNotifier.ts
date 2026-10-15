@@ -335,7 +335,7 @@ function formatBeneficiary(b: string): string | null {
   return toTitleCase(b);
 }
 
-function formatResolutionMessage(
+export function formatResolutionMessage(
   resolution: GovernmentResolutionRecord
 ): string {
   const departmentLabel =
@@ -347,42 +347,37 @@ function formatResolutionMessage(
   const c = resolution.classification;
 
   const header = c?.is_amendment
-    ? `⚠️ *GOVERNMENT RESOLUTION (CORRIGENDUM / शुद्धीपत्रक)* ⚠️`
-    : `🚨 *NEW GOVERNMENT RESOLUTION (AI TAGGED)* 🚨`;
+    ? `⚠️ *GOVERNMENT RESOLUTION (CORRIGENDUM / शुद्धीपत्रक)*`
+    : `🚨 *NEW GOVERNMENT RESOLUTION*`;
 
-  const geo = c?.geography;
-  const geoParts: string[] = [];
-  if (geo?.regions?.length) geoParts.push(`Region: ${geo.regions.join(", ")}`);
-  if (geo?.divisions?.length) geoParts.push(`Division: ${geo.divisions.join(", ")}`);
-  if (geo?.districts?.length) geoParts.push(`District: ${geo.districts.join(", ")}`);
+  const summary = c?.summary_en?.trim();
 
-  const dists = geoParts.length > 0
-    ? geoParts.join(" | ")
-    : (geo?.level === "STATEWIDE" ? "🌐 Statewide (All Maharashtra)" : geo?.level ? toTitleCase(geo.level) : null);
+  const sections: string[] = [header, ""];
 
-  const formattedBeneficiaries = c?.beneficiaries
-    ?.map(formatBeneficiary)
-    .filter((b): b is string => Boolean(b) && b !== "Not Applicable");
+  if (summary) {
+    sections.push(`📌 *Summary:*`);
+    sections.push(summary);
+    sections.push("");
+  }
 
-  const lines = [
-    header,
-    "",
-    c?.summary_en ? `📌 *Summary:*\n${c.summary_en}\n` : null,
-    c?.audience_scope ? `🎯 *Category:* ${formatAudience(c.audience_scope)}` : null,
-    c?.intent ? `⚡ *Action Type:* ${formatIntent(c.intent)}` : null,
-    formattedBeneficiaries?.length ? `👥 *Beneficiary:* ${formattedBeneficiaries.join(", ")}` : null,
-    dists ? `📍 *Location:* ${dists}` : null,
-    "",
-    `🏢 *Department:* ${departmentLabel}`,
-    resolution.gr_date ? `📅 *Date:* ${resolution.gr_date}` : null,
-    resolution.ref_id ? `🔢 *Ref ID:* \`${resolution.ref_id}\`` : null,
-    "",
-    resolution.title ? `📝 *Title / विषय:*\n_${resolution.title}_` : null,
-    "",
-    resolution.pdf_link ? `🔗 *Download PDF:*\n${resolution.pdf_link}` : null,
-  ].filter((line): line is string => line !== null);
+  if (resolution.title) {
+    sections.push(`*Title / विषय:*`);
+    sections.push(`*_${resolution.title.trim()}_*`);
+    sections.push("");
+  }
 
-  return lines.join("\n");
+  sections.push(`🏢 *Department:* ${departmentLabel}`);
+
+  if (resolution.gr_date) {
+    sections.push(`📅 *Date:* ${resolution.gr_date}`);
+  }
+
+  if (resolution.pdf_link) {
+    sections.push("");
+    sections.push(`PDF Link👉:${resolution.pdf_link.trim()}`);
+  }
+
+  return sections.join("\n");
 }
 
 export async function notifyUsersOfNewResolutions(
