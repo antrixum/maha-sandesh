@@ -310,16 +310,42 @@ async function pingWhatsAppPage(): Promise<boolean> {
   }
 }
 
+let cachedLoadUtils: (() => void) | null = null;
+function getLoadUtils(): (() => void) | null {
+  if (!cachedLoadUtils) {
+    try {
+      const utils = require("whatsapp-web.js/src/util/Injected/Utils.js");
+      cachedLoadUtils = utils.LoadUtils;
+    } catch (err) {
+      log.warn(`Could not load LoadUtils from whatsapp-web.js: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return cachedLoadUtils;
+}
+
+export async function injectWWebJS(): Promise<boolean> {
+  if (!client?.pupPage || client.pupPage.isClosed()) return false;
+  try {
+    const fn = getLoadUtils();
+    if (typeof fn === "function") {
+      await client.pupPage.evaluate(fn);
+      return true;
+    }
+  } catch (err) {
+    log.warn(`Failed to inject WWebJS: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return false;
+}
+
 export async function isWhatsAppStoreReady(): Promise<boolean> {
   if (!client?.pupPage || client.pupPage.isClosed()) return false;
   try {
     const isReady = await client.pupPage.evaluate(() => {
       const w = window as any;
-      return (
-        typeof w.WWebJS !== "undefined" &&
+      return Boolean(
+        w.WWebJS &&
         typeof w.WWebJS.getChat === "function" &&
-        typeof w.Store !== "undefined" &&
-        typeof w.Store.Chat !== "undefined"
+        typeof w.WWebJS.sendMessage === "function"
       );
     });
     return Boolean(isReady);
@@ -441,10 +467,15 @@ function connectClient(): Promise<void> {
       readyTimeout: ReturnType<typeof setTimeout>
     ) => {
       if (settled || ready) return;
-      if (await isWhatsAppStoreReady()) {
+      let readyNow = await isWhatsAppStoreReady();
+      if (!readyNow) {
+        await injectWWebJS();
+        readyNow = await isWhatsAppStoreReady();
+      }
+      if (readyNow) {
         finishReady(source, readyTimeout);
       } else {
-        log.warn(`Ready fallback ping failed — Store/WWebJS not fully initialized (${source})`);
+        log.warn(`Ready fallback ping: WWebJS not yet initialized (${source})`);
       }
     };
 
@@ -641,16 +672,16 @@ export async function shutdownWhatsApp(): Promise<void> {
 export async function sendWhatsAppMessage(
   phone: string,
   text: string
-): Promise<void> {
+): Promise<boolean> {
   const digits = phone.replace(/\D/g, "");
   if (!digits) {
     log.warn("sendMessage: empty phone — skipping");
-    return;
+    return false;
   }
 
   if (loggedOut) {
     log.warn(`sendMessage: session logged out — skipping ${digits}`);
-    return;
+    return false;
   }
 
   const deliver = async (): Promise<void> => {
@@ -660,24 +691,28 @@ export async function sendWhatsAppMessage(
     }
     await waitBetweenSends();
 
-    // Verify WWebJS and Store.Chat are fully initialized, polling up to 25s if cold-starting
+    // Verify WWebJS is injected and ready in page context
     if (client.pupPage && !client.pupPage.isClosed()) {
       let isReady = await isWhatsAppStoreReady();
-      const maxWaitMs = 25_000;
-      const startTime = Date.now();
-
-      while (!isReady && (Date.now() - startTime) < maxWaitMs) {
-        log.warn(`WhatsApp Store/WWebJS not yet initialized before sending to ${digits} — waiting for store hydration...`);
-        if (typeof (client as any).inject === "function") {
-          await (client as any).inject().catch(() => {});
-        }
-        await sleep(2_000);
+      if (!isReady) {
+        log.info(`WWebJS not yet detected before sending to ${digits} — attempting injection...`);
+        await injectWWebJS();
         isReady = await isWhatsAppStoreReady();
       }
 
       if (!isReady) {
-        log.error(`WhatsApp Store failed to initialize after ${maxWaitMs / 1000}s — cannot send to ${digits}`);
-        throw new Error("WhatsApp Store/WWebJS not ready in page context");
+        const maxWaitMs = 15_000;
+        const startTime = Date.now();
+        while (!isReady && (Date.now() - startTime) < maxWaitMs) {
+          log.info(`Waiting for WWebJS hydration before sending to ${digits}...`);
+          await injectWWebJS();
+          await sleep(1_500);
+          isReady = await isWhatsAppStoreReady();
+        }
+      }
+
+      if (!isReady) {
+        log.warn(`WWebJS still reported unready after wait — attempting direct sendMessage to ${digits} as fallback`);
       }
     }
 
@@ -695,25 +730,26 @@ export async function sendWhatsAppMessage(
           log.warn(`sendMessage: ping failed for ${digits} — attempting reconnect (attempt ${attempt})`);
           if (!(await reconnectWhatsApp())) {
             log.warn(`sendMessage: reconnect failed — skipping ${digits}`);
-            return;
+            return false;
           }
         }
         await deliver();
-        return;
+        return true;
       } catch (err) {
         if (attempt === 2 || !isSessionBrokenError(err)) {
           log.error(`Failed to send to ${digits}: ${formatWhatsAppError(err)}`);
-          return;
+          return false;
         }
         log.warn(`Send error for ${digits} (${err instanceof Error ? err.message : String(err)}) — attempting recovery (attempt ${attempt}/2)`);
-        if (client?.pupPage && !client.pupPage.isClosed() && typeof (client as any).inject === "function") {
-          await (client as any).inject().catch(() => {});
+        if (client?.pupPage && !client.pupPage.isClosed()) {
+          await injectWWebJS();
           await sleep(2_000);
         } else {
-          if (!(await reconnectWhatsApp())) return;
+          if (!(await reconnectWhatsApp())) return false;
         }
       }
     }
+    return false;
   } finally {
     lastSendAt = Date.now();
   }

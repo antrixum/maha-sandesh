@@ -438,8 +438,10 @@ export async function notifyUsersOfNewResolutions(
       log.info(`Match → ${phone} (${resolution.ref_id})`);
 
       if (isWhatsAppAvailable && phone) {
-        await sendWhatsAppMessage(phone, message);
-        messagesSent += 1;
+        const delivered = await sendWhatsAppMessage(phone, message);
+        if (delivered) {
+          messagesSent += 1;
+        }
       }
     }
   }
