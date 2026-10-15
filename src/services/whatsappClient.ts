@@ -310,6 +310,24 @@ async function pingWhatsAppPage(): Promise<boolean> {
   }
 }
 
+export async function isWhatsAppStoreReady(): Promise<boolean> {
+  if (!client?.pupPage || client.pupPage.isClosed()) return false;
+  try {
+    const isReady = await client.pupPage.evaluate(() => {
+      const w = window as any;
+      return (
+        typeof w.WWebJS !== "undefined" &&
+        typeof w.WWebJS.getChat === "function" &&
+        typeof w.Store !== "undefined" &&
+        typeof w.Store.Chat !== "undefined"
+      );
+    });
+    return Boolean(isReady);
+  } catch {
+    return false;
+  }
+}
+
 async function pingWhatsAppSession(): Promise<boolean> {
   if (!verifyWhatsAppSession()) return false;
   return pingWhatsAppPage();
@@ -423,10 +441,10 @@ function connectClient(): Promise<void> {
       readyTimeout: ReturnType<typeof setTimeout>
     ) => {
       if (settled || ready) return;
-      if (await pingWhatsAppPage()) {
+      if (await isWhatsAppStoreReady()) {
         finishReady(source, readyTimeout);
       } else {
-        log.warn(`Ready fallback ping failed — still waiting (${source})`);
+        log.warn(`Ready fallback ping failed — Store/WWebJS not fully initialized (${source})`);
       }
     };
 
@@ -470,7 +488,7 @@ function connectClient(): Promise<void> {
 
     client.on("loading_screen", (percent: number, message: string) => {
       log.info(`Loading: ${percent}% — ${message}`);
-      if (percent === 100 && !settled && !ready) {
+      if (percent === 100 && !settled && !ready && hasAuthenticated) {
         if (fallbackTimer) clearTimeout(fallbackTimer);
         fallbackTimer = setTimeout(() => {
           void tryReadyFallback("post-loading fallback", readyTimeout);
@@ -642,22 +660,24 @@ export async function sendWhatsAppMessage(
     }
     await waitBetweenSends();
 
-    // Verify WWebJS is injected and available in page context
+    // Verify WWebJS and Store.Chat are fully initialized, polling up to 25s if cold-starting
     if (client.pupPage && !client.pupPage.isClosed()) {
-      const isWWebJSReady = await client.pupPage
-        .evaluate(
-          () =>
-            typeof (window as any).WWebJS !== "undefined" &&
-            typeof (window as any).WWebJS.getChat === "function"
-        )
-        .catch(() => false);
+      let isReady = await isWhatsAppStoreReady();
+      const maxWaitMs = 25_000;
+      const startTime = Date.now();
 
-      if (!isWWebJSReady) {
-        log.warn(`WWebJS not detected in page context before sending to ${digits} — re-injecting`);
+      while (!isReady && (Date.now() - startTime) < maxWaitMs) {
+        log.warn(`WhatsApp Store/WWebJS not yet initialized before sending to ${digits} — waiting for store hydration...`);
         if (typeof (client as any).inject === "function") {
           await (client as any).inject().catch(() => {});
         }
-        await sleep(1_000);
+        await sleep(2_000);
+        isReady = await isWhatsAppStoreReady();
+      }
+
+      if (!isReady) {
+        log.error(`WhatsApp Store failed to initialize after ${maxWaitMs / 1000}s — cannot send to ${digits}`);
+        throw new Error("WhatsApp Store/WWebJS not ready in page context");
       }
     }
 
