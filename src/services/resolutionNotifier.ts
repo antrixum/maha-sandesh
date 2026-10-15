@@ -335,6 +335,19 @@ function formatBeneficiary(b: string): string | null {
   return toTitleCase(b);
 }
 
+const MAX_TITLE_LENGTH = 180;
+
+export function truncateTitle(title: string, maxLength: number = MAX_TITLE_LENGTH): string {
+  const clean = title.trim().replace(/\s+/g, " ");
+  if (clean.length <= maxLength) return clean;
+  const slice = clean.slice(0, maxLength);
+  const lastSpace = slice.lastIndexOf(" ");
+  if (lastSpace > maxLength * 0.7) {
+    return `${slice.slice(0, lastSpace).trim()}...`;
+  }
+  return `${slice.trim()}...`;
+}
+
 export function formatResolutionMessage(
   resolution: GovernmentResolutionRecord
 ): string {
@@ -362,7 +375,7 @@ export function formatResolutionMessage(
 
   if (resolution.title) {
     sections.push(`*Title / विषय:*`);
-    sections.push(`*_${resolution.title.trim()}_*`);
+    sections.push(`*_${truncateTitle(resolution.title)}_*`);
     sections.push("");
   }
 
