@@ -31,17 +31,22 @@ CREATE TABLE IF NOT EXISTS "gov-users-v2" (
     -- Backward Compatibility & Auth metadata fallback
     department_name INT,
     interests TEXT,
+    pro_sub SMALLINT DEFAULT NULL,                     -- 1 = Pro Tier Active, NULL/0 = Free Tier
     
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- If "gov-users-v2" already exists, run this single ALTER statement to add auth columns:
+-- If "gov-users-v2" already exists, run this single ALTER statement to add auth and pro columns:
 ALTER TABLE "gov-users-v2"
     ADD COLUMN IF NOT EXISTS first_name TEXT,
     ADD COLUMN IF NOT EXISTS last_name TEXT,
     ADD COLUMN IF NOT EXISTS dob TEXT,
-    ADD COLUMN IF NOT EXISTS password TEXT;
+    ADD COLUMN IF NOT EXISTS password TEXT,
+    ADD COLUMN IF NOT EXISTS pro_sub SMALLINT DEFAULT NULL;
+
+-- Reload PostgREST schema cache immediately
+NOTIFY pgrst, 'reload schema';
 
 -- 2. Fast lookup index on phone number
 CREATE UNIQUE INDEX IF NOT EXISTS idx_gov_users_v2_phone ON "gov-users-v2" (phone);
