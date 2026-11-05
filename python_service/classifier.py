@@ -604,6 +604,17 @@ def process_resolution_batch(
         ordered_results.append(results_by_ref.get(ref_id, gr))
 
     print(f"[Classifier] Completed 5D processing for {len(ordered_results)} resolution(s).\n", flush=True)
+
+    # -------------------------------------------------------------
+    # Phase 7: Autonomous Viral News Card Generator & Broadcast
+    # -------------------------------------------------------------
+    try:
+        from viral_news_service import process_gr_for_viral_news
+        for item in ordered_results:
+            process_gr_for_viral_news(item, classification=item.get("classification"))
+    except Exception as v_err:
+        print(f"[Classifier] Viral news generation notice: {v_err}", flush=True)
+
     return ordered_results
 
 

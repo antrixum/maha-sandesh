@@ -7,3 +7,5 @@ fastapi
 uvicorn
 google-genai
 pydantic
+pymupdf
+pillow

@@ -28,3 +28,7 @@ scratch/
 python_service/.venv/
 python_service/__pycache__/
 python_service/local_db.sqlite
+portal_grs.json
+*.sql
+scripts/generate_sql.mjs
+python_service/test_prompt_candidates.py
