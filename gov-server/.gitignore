@@ -1,0 +1,34 @@
+node_modules/
+dist/
+
+# Playwright browser binaries
+/playwright-report/
+/test-results/
+
+# Scraped output
+government-resolutions.json
+data/
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# WhatsApp session cache (scan QR on first run; not committed)
+.wwebjs_auth/
+.wwebjs_cache/
+
+# OS / editor
+.DS_Store
+*.swp
+.vscode/settings.json
+scratch/
+
+# Python microservice
+python_service/.venv/
+python_service/__pycache__/
+python_service/local_db.sqlite
+portal_grs.json
+*.sql
+scripts/generate_sql.mjs
+python_service/test_prompt_candidates.py

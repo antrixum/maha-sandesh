@@ -1,0 +1,381 @@
+import "dotenv/config";
+import express, { type Request, type Response } from "express";
+import { spawnSync } from "node:child_process";
+import cron from "node-cron";
+import { loadConfig } from "./config/index.js";
+import { createLogger, formatError } from "./lib/logger.js";
+import {
+  deleteExpiredResolutions,
+  isSupabaseConfigured,
+} from "./repositories/resolutionRepository.js";
+import { scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
+import {
+  initWhatsApp,
+  isWhatsAppInitializing,
+  isWhatsAppReady,
+  shutdownWhatsApp,
+  waitForWhatsAppInit,
+} from "./services/whatsappClient.js";
+
+const config = loadConfig();
+const log = createLogger("server");
+
+const app = express();
+app.use(express.json());
+
+let isScrapeRunning = false;
+let isCleanupRunning = false;
+
+type HeartbeatStats = {
+  newCount: number;
+  totalScraped?: number;
+  pagesVisited?: number;
+  llmCallsCount?: number;
+  regexBypassCount?: number;
+  audienceCounts?: Record<string, number>;
+  modelsUsed?: Record<string, number>;
+};
+
+async function sendDiscordHeartbeat(stats: HeartbeatStats | number): Promise<void> {
+  const webhookUrl = process.env.DISCORD_HEARTBEAT_WEBHOOK_URL;
+  if (!webhookUrl) return;
+
+  const newCount = typeof stats === "number" ? stats : stats.newCount;
+  const totalScraped = typeof stats === "number" ? newCount : (stats.totalScraped ?? newCount);
+  const pagesVisited = typeof stats === "number" ? 1 : (stats.pagesVisited ?? 1);
+  const llmCalls = typeof stats === "number" ? 0 : (stats.llmCallsCount ?? 0);
+  const regexBypasses = typeof stats === "number" ? 0 : (stats.regexBypassCount ?? 0);
+  const audienceCounts = typeof stats === "number" ? undefined : stats.audienceCounts;
+  const modelsUsed = typeof stats === "number" ? undefined : stats.modelsUsed;
+
+  const config = loadConfig();
+  const tableName = config.supabase?.resolutionsTable || (config.isProduction ? "gov-res" : "gov-res-staging");
+
+  const isDbConfigured = isSupabaseConfigured();
+  const dbStatusText = isDbConfigured
+    ? `✅ Synced to Supabase (\`${tableName}\`) • WhatsApp notifications active`
+    : `⚠️ Supabase NOT configured (saved locally to government-resolutions.json)`;
+
+  let modelsStr = "Gemini Flash";
+  if (modelsUsed && Object.keys(modelsUsed).length > 0) {
+    modelsStr = Object.entries(modelsUsed)
+      .map(([m, c]) => `${m} (${c})`)
+      .join(", ");
+  }
+
+  const audienceParts: string[] = [];
+  if (audienceCounts) {
+    if (audienceCounts.POLITICAL_LEADERSHIP) audienceParts.push(`🏛️ Cabinet & Public Policy: **${audienceCounts.POLITICAL_LEADERSHIP}**`);
+    if (audienceCounts.BUREAUCRACY_OFFICIALS) audienceParts.push(`👔 Govt Officers: **${audienceCounts.BUREAUCRACY_OFFICIALS}**`);
+    if (audienceCounts.CITIZEN_PUBLIC) audienceParts.push(`👥 Citizen: **${audienceCounts.CITIZEN_PUBLIC}**`);
+    if (audienceCounts.COMMERCIAL_VENDOR) audienceParts.push(`💼 Commercial: **${audienceCounts.COMMERCIAL_VENDOR}**`);
+  }
+
+  const fields = [
+    {
+      name: "📋 Portal Scan",
+      value: `• **${totalScraped}** total GR(s) on portal\n• **${pagesVisited}** page(s) checked`,
+      inline: true
+    },
+    {
+      name: "🆕 New Resolutions",
+      value: newCount > 0 
+        ? `• **${newCount}** new GR(s) processed` 
+        : `• **0** new (all already indexed)`,
+      inline: true
+    },
+    {
+      name: "🤖 LLM Telemetry",
+      value: llmCalls > 0
+        ? `• **${llmCalls}** call(s) made\n• Model: \`${modelsStr}\``
+        : `• **0** calls (100% saved by DB cache)`,
+      inline: true
+    },
+    {
+      name: "⚡ Phase 0 Regex",
+      value: regexBypasses > 0
+        ? `• **${regexBypasses}** GR(s) bypassed LLM (0 tokens)`
+        : `• **0** bypasses`,
+      inline: true
+    }
+  ];
+
+  if (audienceParts.length > 0) {
+    fields.push({
+      name: "🎯 5D Audience Breakdown",
+      value: audienceParts.join(" | "),
+      inline: false
+    });
+  }
+
+  fields.push({
+    name: "🗄️ Database Sync",
+    value: dbStatusText,
+    inline: false
+  });
+
+  const embedColor = newCount > 0 ? 0x2ECC71 : 0x3498DB;
+  const nowTs = Math.floor(Date.now() / 1000);
+
+  const payload = {
+    content: `💓 **Scraper Heartbeat:** ${newCount} new GR(s) found | 🤖 \`${llmCalls}\` LLM call(s) made | ⚡ \`${regexBypasses}\` Phase 0 bypass(es)`,
+    embeds: [{
+      title: "💓 Maharashtra GR Scraper Heartbeat",
+      description: `Scrape cycle completed at <t:${nowTs}:f> (<t:${nowTs}:R>)`,
+      color: embedColor,
+      fields,
+      footer: {
+        text: "Maharashtra GR Intelligence • 5D Waterfall Engine"
+      },
+      timestamp: new Date().toISOString()
+    }]
+  };
+
+  try {
+    await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  } catch (err) {
+    log.error("Failed to send Discord heartbeat", err);
+  }
+}
+
+function sendShutdownNotificationSync(signal: string): void {
+  const webhooks = [
+    process.env.DISCORD_QR_WEBHOOK_URL,
+    process.env.DISCORD_ERROR_WEBHOOK_URL,
+  ].filter(Boolean) as string[];
+
+  if (!webhooks.length) return;
+
+  const payload = JSON.stringify({
+    embeds: [{
+      title: "\ud83d\uded1 Server Shutting Down",
+      description: `The government resolution server is gracefully shutting down due to a \`${signal}\` signal.`,
+      color: 0xFFA500,
+      timestamp: new Date().toISOString()
+    }]
+  });
+
+  // Build a tiny Node script that sends all webhook requests and waits for them
+  const script = `
+    Promise.all(${JSON.stringify(webhooks)}.map(url =>
+      fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: ${JSON.stringify(payload)}
+      }).catch(() => {})
+    )).then(() => process.exit(0)).catch(() => process.exit(1));
+  `;
+
+  // spawnSync blocks the main thread until the child exits — Windows can't kill us mid-flight
+  spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    timeout: 5000,
+    stdio: "ignore",
+  });
+}
+
+async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
+  if (isScrapeRunning) {
+    log.warn(`Scrape already in progress — skipping (${source})`);
+    return;
+  }
+
+  if (isWhatsAppInitializing()) {
+    log.info("WhatsApp still initializing — waiting up to 30s before scrape");
+    const waited = await waitForWhatsAppInit(30_000);
+    if (!waited && isWhatsAppInitializing()) {
+      log.warn(
+        `WhatsApp still initializing after wait — scraping anyway (${source})`
+      );
+    }
+  }
+
+  isScrapeRunning = true;
+  log.info(`Starting government resolution scrape (${source})`);
+  try {
+    const scrapeResult = await scrapeAndSyncResolutions();
+    log.info(`Scrape and sync complete (${source}): ${scrapeResult.newCount} new GR(s), ${scrapeResult.llmCallsCount} LLM calls`);
+    void sendDiscordHeartbeat(scrapeResult);
+  } catch (error) {
+    log.error(`Scrape failed (${source})`, error);
+    throw error;
+  } finally {
+    isScrapeRunning = false;
+  }
+}
+
+async function runCleanupJob(source: "cron" | "manual"): Promise<{
+  scanned: number;
+  deleted: number;
+  unparseable: number;
+} | null> {
+  if (isCleanupRunning) {
+    log.warn(`Cleanup already in progress — skipping (${source})`);
+    return null;
+  }
+
+  isCleanupRunning = true;
+  log.info(
+    `Starting resolution retention cleanup (${source}, ${config.resolutionRetentionDays}d)`
+  );
+  try {
+    const result = await deleteExpiredResolutions(
+      config.resolutionRetentionDays
+    );
+    log.info(
+      `Cleanup finished (${source}): scanned ${result.scanned}, deleted ${result.deleted}`
+    );
+    return result;
+  } catch (error) {
+    log.error(`Cleanup failed (${source})`, error);
+    throw error;
+  } finally {
+    isCleanupRunning = false;
+  }
+}
+
+app.get("/", (_req: Request, res: Response) => {
+  res.json({
+    status: "ok",
+    service: "gov-server",
+    environment: config.environment,
+  });
+});
+
+app.get("/crash", () => {
+  // Simulates an asynchronous fatal crash that bypasses Express error handling
+  setTimeout(() => {
+    throw new Error("🚨 SIMULATED FATAL CRASH FOR TESTING 🚨");
+  }, 100);
+});
+
+app.get("/health", (_request: Request, response: Response) => {
+  response.json({
+    status: "ok",
+    environment: config.environment,
+    whatsapp: isWhatsAppReady() ? "ready" : "initialising",
+    isScrapeRunning,
+    isCleanupRunning,
+    tables: config.supabase
+      ? {
+          resolutions: config.supabase.resolutionsTable,
+          users: config.supabase.usersTable,
+        }
+      : null,
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.post("/admin/scrape", async (_request: Request, response: Response) => {
+  try {
+    await runScrapeJob("manual");
+    response.json({ status: "ok" });
+  } catch (error) {
+    log.error("Manual scrape failed", error);
+    response.status(500).json({
+      status: "error",
+      message: formatError(error),
+    });
+  }
+});
+
+app.post("/admin/cleanup", async (_request: Request, response: Response) => {
+  try {
+    const result = await runCleanupJob("manual");
+    response.json({ status: "ok", result });
+  } catch (error) {
+    log.error("Manual cleanup failed", error);
+    response.status(500).json({
+      status: "error",
+      message: formatError(error),
+    });
+  }
+});
+
+app.listen(config.port, () => {
+  log.info(
+    `Listening on :${config.port} (${config.environment}, log=${config.logLevel})`
+  );
+});
+
+log.info(`Server started — WhatsApp initializing, Supabase=${isSupabaseConfigured() ? "configured" : "NOT configured"}`);
+
+async function sendStartupNotification(): Promise<void> {
+  const webhooks = [
+    process.env.DISCORD_QR_WEBHOOK_URL,
+  ].filter(Boolean) as string[];
+
+  if (!webhooks.length) return;
+
+  const payload = JSON.stringify({
+    embeds: [{
+      title: "🟢 Server Online",
+      description: `The government resolution server has started successfully and WhatsApp is connected.`,
+      color: 0x00FF00,
+      timestamp: new Date().toISOString()
+    }]
+  });
+
+  await Promise.all(webhooks.map(url =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload
+    }).catch(() => {})
+  ));
+}
+
+initWhatsApp().then(() => {
+  void sendStartupNotification();
+}).catch((error) => {
+  log.error("Failed to initialise WhatsApp", error);
+});
+
+let isShuttingDown = false;
+
+function shutdown(signal: string): void {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  log.info(`Shutting down (${signal})`);
+  sendShutdownNotificationSync(signal);
+  process.exit(0);
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+process.on("unhandledRejection", (reason) => {
+  log.error("Unhandled promise rejection", reason);
+});
+
+process.on("uncaughtException", (error) => {
+  log.error("Uncaught exception", error);
+});
+
+if (!cron.validate(config.scrapeCronExpression)) {
+  throw new Error(`Invalid SCRAPE_CRON: ${config.scrapeCronExpression}`);
+}
+if (!cron.validate(config.cleanupCronExpression)) {
+  throw new Error(`Invalid CLEANUP_CRON: ${config.cleanupCronExpression}`);
+}
+
+cron.schedule(config.scrapeCronExpression, () => {
+  void runScrapeJob("cron").catch((error) => {
+    log.error("Scrape cron failed", error);
+  });
+});
+
+cron.schedule(config.cleanupCronExpression, () => {
+  void runCleanupJob("cron").catch((error) => {
+    log.error("Cleanup cron failed", error);
+  });
+});
+
+log.info(
+  `Cron scheduled: scrape=${config.scrapeCronExpression}, cleanup=${config.cleanupCronExpression}`
+);
