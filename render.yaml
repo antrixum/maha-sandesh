@@ -47,6 +47,37 @@ services:
       - key: TRANSLATOR_API_KEY
         generateValue: true
 
+  # Worker (worker/): GR scraper + classifier + WhatsApp notifier.
+  # Normally runs on a VM (see worker/docs/DEPLOYMENT.md) because the WhatsApp session
+  # in .wwebjs_auth/ must survive restarts and only one instance may run.
+  # - type: web
+  #   name: maharashtra-gr-intelligence
+  #   runtime: node
+  #   plan: starter
+  #   region: singapore
+  #   rootDir: worker
+  #   buildCommand: npm install && npm run build && cd python_service && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/playwright install chromium
+  #   startCommand: npm start
+  #   envVars:
+  #     - key: NODE_ENV
+  #       value: production
+  #     - key: APP_ENV
+  #       value: production
+  #     - key: SUPABASE_URL
+  #       sync: false
+  #     - key: SUPABASE_SERVICE_ROLE_KEY
+  #       sync: false
+  #     - key: GEMINI_API_KEY
+  #       sync: false
+  #     - key: DISCORD_HEARTBEAT_WEBHOOK_URL
+  #       sync: false
+  #     - key: DISCORD_PROCESSED_GR_WEBHOOK_URL
+  #       sync: false
+  #     - key: SUPABASE_GOV_USERS_TABLE
+  #       value: "gov-users-v2"
+  #     - key: SCRAPE_CRON
+  #       value: "*/10 * * * *"
+
   # Optional: host the frontends as standalone static sites instead of via the API.
   # Set API_BASE to the gr-portal URL, then set SERVE_FRONTENDS=false on gr-portal if desired.
   # - type: web

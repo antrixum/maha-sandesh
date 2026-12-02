@@ -1,5 +1,7 @@
 # Deploying gov-server on Google Cloud (e2-micro)
 
+> **Monorepo note:** gov-server now lives in the `worker/` folder of the maha-sandesh repo. To deploy from there, clone `https://github.com/antrixum/maha-sandesh.git` and run every command below from `maha-sandesh/worker`, wherever this guide says `gov-server/`. The PM2 app and systemd service keep the name `gov-server`.
+
 Guide for running this app on a small GCP VM. Covers VM setup, Git auth, build, browser dependencies, running in the background, logs, and common errors encountered during deployment.
 
 ## What this app does
@@ -149,8 +151,8 @@ ssh -T git@github.com
 
 mkdir -p ~/workspace/gov
 cd ~/workspace/gov
-git clone git@github.com:GitArya27/gov-server.git
-cd gov-server
+git clone git@github.com:antrixum/maha-sandesh.git
+cd maha-sandesh/worker   # formerly the standalone GitArya27/gov-server repo
 ```
 
 
@@ -158,7 +160,7 @@ cd gov-server
 ### Alternative: HTTPS + Personal Access Token
 
 ```bash
-git clone https://github.com/GitArya27/gov-server.git
+git clone https://github.com/antrixum/maha-sandesh.git
 # Username: GitHub username
 # Password: paste PAT (not your GitHub password)
 ```

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsing/subscribing to GRs (with WhatsApp alert preferences), an admin console, and a Marathi→English GR translation engine powered by Gemini. Five separately deployable components:
+Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsing/subscribing to GRs (with WhatsApp alert preferences), an admin console, and a Marathi→English GR translation engine powered by Gemini. Five separately deployable components, plus `db/` (the Supabase users-table schema shared by `api/` and `worker/`):
 
 | Folder | Component | Runtime |
 |---|---|---|
@@ -12,7 +12,7 @@ Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsi
 | `translator/` | Python HTTP service (`server.py`) wrapping `gr_translator.py`; owns translation output files | Python 3 |
 | `web/` | Public portal (vanilla JS, no framework/bundler) + `algorithm.html` | static |
 | `admin/` | Admin console (vanilla JS) | static |
-| `gov-server/` | GR scraper + classifier + WhatsApp notifier (TypeScript, with a Python `python_service/`). Merged in from the separate `gov-server` repo with its history | Node + Python 3 |
+| `worker/` | GR scraper + classifier + WhatsApp notifier (TypeScript, with a Python `python_service/`). Formerly the standalone `gov-server` repo, merged in with its history; runtime names (npm package, PM2 app, systemd unit, `/health` service) are still `gov-server` | Node + Python 3 |
 
 ## Commands
 
@@ -35,7 +35,7 @@ python translator/build_glossary_vectors.py
 API_BASE=https://api.example.com node scripts/build-static.mjs web|admin
 ```
 
-For `gov-server/`, see its own section below. Apart from gov-server's matching test, there is no test suite and no lint script. `.oxlintrc.json` exists but oxlint is not a dependency (and its React rules don't apply — there is no React).
+For `worker/`, see its own section below. Apart from the worker's matching test, there is no test suite and no lint script.
 
 ## Architecture
 
@@ -60,9 +60,9 @@ For `gov-server/`, see its own section below. Apart from gov-server's matching t
 
 `server.py` serializes work per GR code and only serves plain file names from `OUTPUT_DIR`. `gr_translator.py` self-installs missing pip packages at import (`_ensure_dependency`).
 
-## gov-server/
+## worker/
 
-Its own npm project (ESM, strict TS, `src/` → `dist/`). Run commands from `gov-server/`:
+Its own npm project (ESM, strict TS, `src/` → `dist/`). Run commands from `worker/`:
 
 ```bash
 npm install && npm run install:browsers   # Playwright Chromium
@@ -79,12 +79,12 @@ npm run sync-only                          # sync the existing OUTPUT_FILE JSON 
 **Flow:** `src/index.ts` runs Express (`/health`, `POST /admin/scrape`, `POST /admin/cleanup`) and two `node-cron` jobs: scrape every `SCRAPE_CRON` (default 10 min), and retention cleanup at `CLEANUP_CRON`, which deletes GRs older than `GR_RETENTION_DAYS`. `gr_date` is `DD-MM-YYYY` text and is parsed in app code. Each scrape (`services/resolutionScraper.ts`) **spawns uvicorn** (`python_service/api.py`) on port 8000, waits for "Application startup complete.", then calls `GET /api/scrape/today`. The Python side does the Playwright scraping (`scraper.py`), dedupes against a local SQLite DB plus Supabase, and classifies only new GRs with Gemini (`classifier.py`: regex phase 0, then a model fallback chain). It can also generate viral-news cards (`viral_news_service.py`). Node then inserts the new rows (`repositories/resolutionRepository.ts`) and sends WhatsApp messages to matching users (`services/resolutionNotifier.ts` → `services/whatsappClient.ts`). Layering: `index` → `services` → `repositories` → `domain`/`lib`/`config`.
 
 **Constraints that aren't obvious:**
-- Read `gov-server/docs/SCRAPER_STRATEGY.md` before touching `scraper.py`. Date fields must be set with `page.evaluate` DOM injection, not `page.fill` (that's the CAPTCHA bypass). Filter by *Created* date (`rblDateFilter_1`). Early-stop stays disabled (`early_stop_streak=999`), because results are grouped by department rather than sorted by time.
+- Read `worker/docs/SCRAPER_STRATEGY.md` before touching `scraper.py`. Date fields must be set with `page.evaluate` DOM injection, not `page.fill` (that's the CAPTCHA bypass). Filter by *Created* date (`rblDateFilter_1`). Early-stop stays disabled (`early_stop_streak=999`), because results are grouped by department rather than sorted by time.
 - whatsapp-web.js needs a single process (`ecosystem.config.cjs`: PM2, 1 instance, fork). The session lives in `.wwebjs_auth/`, which is gitignored. Its paths are too long for git on Windows, so never add it. First login uses a QR code printed to the logs or sent to `DISCORD_QR_WEBHOOK_URL`.
 - Matching (`checkUserMatch`): inactive users and amendments are filtered first. `role_preset === "ALL_RESOLUTIONS"` gets everything. Otherwise the 5D preferences apply (`preferred_departments/intents/audiences/beneficiaries`, plus districts/divisions/regions). Department is a strict boundary: an intent match never overrides it. Legacy v1 users (a pipe-string `interests` or `department_name`, no `role_preset`) fall back to the old interest matching.
-- **Shared users table with `api/`:** the portal writes preferences (`role_preset`, `preferred_*`) to the same Supabase users table that gov-server reads (`gov-users-v2` in every environment, see `src/config/index.ts`; `docs/STAGING.md`'s `gov-users`/`gov-users-staging` is out of date). Schema: `docs/SUPABASE_USERS_SCHEMA.sql`. Change preference fields on both sides together. The GR table depends on `APP_ENV`: `gov-res` only in production, `gov-res-staging` otherwise. The Python side picks the same table.
-- Env: `gov-server/.env.example`. Python's `config.py` also loads `gov-server/.env`.
+- **Shared users table with `api/`:** the portal writes preferences (`role_preset`, `preferred_*`) to the same Supabase users table that the worker reads (`gov-users-v2` in every environment, see `src/config/index.ts`; `docs/STAGING.md`'s `gov-users`/`gov-users-staging` is out of date). Schema: `db/users_schema.sql`. Change preference fields on both sides together. The GR table depends on `APP_ENV`: `gov-res` only in production, `gov-res-staging` otherwise. The Python side picks the same table.
+- Env: `worker/.env.example`. Python's `config.py` also loads `worker/.env`. Deployment is on a VM (`worker/docs/DEPLOYMENT.md`).
 
 ## Environment & deploy
 
-Per-service env templates: `api/.env.example` and `translator/.env.example`. Both services also load a repo-root `.env` for local dev. `render.yaml` defines `gr-portal` (Node) and `gr-translator` (Python) web services, with optional static-site entries commented out. gov-server is not in the root `render.yaml`. Its own `gov-server/render.yaml` assumes it's the repo root, so it would need a `rootDir: gov-server` to deploy from this monorepo. Generated translation files (`translated_*`, `original_*_page_*.png`, numeric `*.pdf`) are gitignored. The committed files in `translator/translations/` are the fixed sample.
+Per-service env templates: `api/.env.example` and `translator/.env.example`. Both services also load a repo-root `.env` for local dev. `render.yaml` defines `gr-portal` (Node) and `gr-translator` (Python) web services, with optional static-site entries commented out. A commented-out `worker` entry with `rootDir: worker` is included for reference. Generated translation files (`translated_*`, `original_*_page_*.png`, numeric `*.pdf`) are gitignored. The committed files in `translator/translations/` are the fixed sample.

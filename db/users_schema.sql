@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS "gov-users-v2" (
     role_preset TEXT DEFAULT 'CUSTOM',  -- 'POLITICAL_LEADERSHIP', 'CITIZEN_PUBLIC', 'COMMERCIAL_VENDOR', 'BUREAUCRACY_OFFICIALS', 'CUSTOM'
     
     -- 5D Progressive Personalization (Empty array or NULL = ANY / WILDCARD)
-    preferred_departments INT[] DEFAULT '{}',           -- e.g. [1, 5, 27] (Dept codes from maharashtra-gr-departments.json)
+    preferred_departments INT[] DEFAULT '{}',           -- e.g. [1, 5, 27] (Dept codes from worker/src/domain/departments.ts)
     preferred_intents TEXT[] DEFAULT '{}',              -- e.g. ['FUND_SANCTION_AND_BUDGET', 'BANKING_AND_FINANCE']
     preferred_audiences TEXT[] DEFAULT '{}',            -- e.g. ['POLITICAL_LEADERSHIP']
     preferred_regions TEXT[] DEFAULT '{}',              -- e.g. ['MARATHWADA', 'VIDARBHA']
