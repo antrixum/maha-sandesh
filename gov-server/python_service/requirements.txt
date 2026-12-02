@@ -1,0 +1,11 @@
+playwright
+requests
+python-dotenv
+schedule
+supabase
+fastapi
+uvicorn
+google-genai
+pydantic
+pymupdf
+pillow
