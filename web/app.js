@@ -6,6 +6,22 @@
 (function () {
   "use strict";
 
+  // API base URL: "" = same origin (served by the API). Set in config.js when hosted separately.
+  const API_BASE = String(window.__API_BASE__ || "").trim().replace(/\/+$/, "");
+  const apiUrl = (p) => (API_BASE && typeof p === "string" && p.startsWith("/") ? API_BASE + p : p);
+
+  // Point static links that live on the API (/translations/*) or other sites (/admin) at the right host.
+  function rewriteCrossServiceLinks() {
+    if (API_BASE) {
+      document.querySelectorAll('[href^="/translations/"]').forEach((a) => a.setAttribute("href", apiUrl(a.getAttribute("href"))));
+      document.querySelectorAll('[src^="/translations/"]').forEach((i) => i.setAttribute("src", apiUrl(i.getAttribute("src"))));
+    }
+    const adminUrl = String(window.__ADMIN_URL__ || "").trim();
+    if (adminUrl) {
+      document.querySelectorAll('a[href="/admin"]').forEach((a) => a.setAttribute("href", adminUrl));
+    }
+  }
+
   // Supabase Client Initialization
   function cleanEnvStr(val) {
     if (!val) return "";
@@ -499,6 +515,7 @@
 
   // Application Boot
   async function init() {
+    rewriteCrossServiceLinks();
     cacheDom();
 
     try {
@@ -545,7 +562,7 @@
     if (!rawPhone) return;
     try {
       const phoneDigits = String(rawPhone).replace(/\D/g, "").slice(-10);
-      const res = await fetch(`/api/profile/${phoneDigits}`);
+      const res = await fetch(apiUrl(`/api/profile/${phoneDigits}`));
       if (!res.ok) return;
       const data = await res.json();
       if (data && data.user) {
@@ -943,7 +960,7 @@
     try {
       const birthYearMatch = dob.match(/\b(19\d\d|20\d\d)\b/) || dob.match(/^(\d{4})/);
       const cleanBirthYear = birthYearMatch ? birthYearMatch[1] : dob;
-      const response = await fetch("/api/auth/register", {
+      const response = await fetch(apiUrl("/api/auth/register"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1017,7 +1034,7 @@
     showGlobalBanner("", "");
 
     try {
-      const response = await fetch("/api/auth/login", {
+      const response = await fetch(apiUrl("/api/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1215,7 +1232,7 @@
 
       let savedUser = null;
       try {
-        const response = await fetch("/api/preferences", {
+        const response = await fetch(apiUrl("/api/preferences"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(dbPayload),
@@ -1362,7 +1379,7 @@
     }
 
     try {
-      await fetch("/api/profile", {
+      await fetch(apiUrl("/api/profile"), {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone }),
@@ -2416,7 +2433,7 @@
           }
         }
 
-        const resp = await fetch("/api/translation/process", {
+        const resp = await fetch(apiUrl("/api/translation/process"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -2435,27 +2452,27 @@
 
         // Update preview images with cache busting
         if (imgOriginalGr && data.original_preview_url) {
-          imgOriginalGr.src = `${data.original_preview_url}?t=${ts}`;
+          imgOriginalGr.src = `${apiUrl(data.original_preview_url)}?t=${ts}`;
         }
         if (imgTranslatedGr && data.translated_preview_url) {
-          imgTranslatedGr.src = `${data.translated_preview_url}?t=${ts}`;
+          imgTranslatedGr.src = `${apiUrl(data.translated_preview_url)}?t=${ts}`;
         }
 
         // Update links to open PDFs in new tab
         if (linkOriginalPdf && data.original_pdf_url) {
-          linkOriginalPdf.href = data.original_pdf_url;
+          linkOriginalPdf.href = apiUrl(data.original_pdf_url);
         }
         if (linkTranslatedPdf && data.translated_pdf_url) {
-          linkTranslatedPdf.href = data.translated_pdf_url;
+          linkTranslatedPdf.href = apiUrl(data.translated_pdf_url);
         }
 
         // Update download buttons
         if (btnDlOriginal && data.original_pdf_url) {
-          btnDlOriginal.href = data.original_pdf_url;
+          btnDlOriginal.href = apiUrl(data.original_pdf_url);
           btnDlOriginal.setAttribute("download", `Maharashtra_GR_${data.gr_code}_Original.pdf`);
         }
         if (btnDlTranslated && data.translated_pdf_url) {
-          btnDlTranslated.href = data.translated_pdf_url;
+          btnDlTranslated.href = apiUrl(data.translated_pdf_url);
           btnDlTranslated.setAttribute("download", data.filename || `Maharashtra_GR_${data.gr_code}_Official_English_Translation.pdf`);
         }
 

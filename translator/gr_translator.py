@@ -97,6 +97,9 @@ try:
     portal_env = Path(__file__).parent / "gr-portal" / ".env"
     if portal_env.exists():
         load_dotenv(dotenv_path=portal_env)
+    repo_root_env = Path(__file__).resolve().parent.parent / ".env"
+    if repo_root_env.exists():
+        load_dotenv(dotenv_path=repo_root_env)
     local_env = Path(__file__).parent / ".env"
     if local_env.exists():
         load_dotenv(dotenv_path=local_env)
@@ -370,7 +373,7 @@ def send_discord_translation_log(
 
         payload = {
             "username": "MahaGR Translation Dispatcher",
-            "avatar_url": "https://raw.githubusercontent.com/Apex37/GR-Portal/main/mitra-emblem-clean.png",
+            "avatar_url": "https://raw.githubusercontent.com/Apex37/GR-Portal/main/web/mitra-emblem-clean.png",
             "embeds": [embed]
         }
 

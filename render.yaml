@@ -1,11 +1,12 @@
 services:
+  # API (api/) — also serves web/ and admin/ same-origin unless SERVE_FRONTENDS=false
   - type: web
     name: gr-portal
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm install
-    startCommand: npm start
+    buildCommand: npm install --prefix api
+    startCommand: node api/server.js
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -16,3 +17,59 @@ services:
         sync: false
       - key: SUPABASE_GOV_USERS_TABLE
         value: gov-users-v2
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASS
+        sync: false
+      # Public URL of the gr-translator service, e.g. https://gr-translator.onrender.com
+      - key: TRANSLATOR_URL
+        sync: false
+      - key: TRANSLATOR_API_KEY
+        fromService:
+          type: web
+          name: gr-translator
+          envVarKey: TRANSLATOR_API_KEY
+
+  # Translator (translator/) — Gemini translation engine over HTTP
+  - type: web
+    name: gr-translator
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r translator/requirements.txt
+    startCommand: python translator/server.py
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GR_TRANSLATION_LOG_WEBHOOK
+        sync: false
+      - key: TRANSLATOR_API_KEY
+        generateValue: true
+
+  # Optional: host the frontends as standalone static sites instead of via the API.
+  # Set API_BASE to the gr-portal URL, then set SERVE_FRONTENDS=false on gr-portal if desired.
+  # - type: web
+  #   name: gr-portal-web
+  #   runtime: static
+  #   buildCommand: node scripts/build-static.mjs web
+  #   staticPublishPath: dist/web
+  #   routes:
+  #     - type: rewrite
+  #       source: /*
+  #       destination: /index.html
+  #   envVars:
+  #     - key: API_BASE
+  #       sync: false
+  #     - key: ADMIN_URL
+  #       sync: false
+  # - type: web
+  #   name: gr-portal-admin
+  #   runtime: static
+  #   buildCommand: node scripts/build-static.mjs admin
+  #   staticPublishPath: dist/admin
+  #   envVars:
+  #     - key: API_BASE
+  #       sync: false
+  #     - key: PORTAL_URL
+  #       sync: false

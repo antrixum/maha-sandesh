@@ -3,14 +3,19 @@ import cors from "cors";
 import compression from "compression";
 import path from "node:path";
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 
-dotenv.config();
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Load api/.env, then a repo-root .env for local development (existing vars win).
+dotenv.config({ path: path.join(__dirname, ".env") });
+dotenv.config({ path: path.join(__dirname, "..", ".env") });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -899,46 +904,103 @@ app.patch("/api/admin/users/:phone/pro", verifyAdminSession, async (req, res) =>
 });
 
 // =========================================================================
-// MAHARASHTRA GR TRANSLATION API (Bilingual Marathi -> English via Gemini)
+// MAHARASHTRA GR TRANSLATION API (proxied to the separate translator service)
 // =========================================================================
 
-// 1. Get Translation Sample Metadata & Previews
-app.get("/api/translation/sample", (req, res) => {
-  try {
-    const dataPath = path.join(__dirname, "public", "translations", "translated_gr_data.json");
-    let grData = {};
-    if (fs.existsSync(dataPath)) {
-      grData = JSON.parse(fs.readFileSync(dataPath, "utf-8"));
-    }
+let TRANSLATOR_URL = (process.env.TRANSLATOR_URL || "http://localhost:8001")
+  .replace(/^['"]+|['"]+$/g, "").trim().replace(/\/+$/, "");
+if (!/^https?:\/\//i.test(TRANSLATOR_URL)) TRANSLATOR_URL = "http://" + TRANSLATOR_URL;
+const TRANSLATOR_API_KEY = (process.env.TRANSLATOR_API_KEY || "").trim();
+// Translations can take minutes; node:http has no default headers timeout (unlike global fetch).
+const TRANSLATOR_TIMEOUT_MS = Number(process.env.TRANSLATOR_TIMEOUT_MS) || 10 * 60 * 1000;
+const SAMPLE_GR_CODE = "202608071854394103";
+const SAMPLE_TRANSLATED_PDF = "authentic_translated_gr.pdf";
 
-    res.json({
-      success: true,
-      gr_code: "202608071854394103",
-      title: "CPTP-12 Skill Development Guidance Officers Field Postings",
-      marathi_title: "एकत्रित परिवीक्षाधीन प्रशिक्षण कार्यक्रम-१२ जिल्हा वाटप",
-      department: grData.department || "Skill Development, Employment, Entrepreneurship and Innovation Department",
-      order_number: grData.gr_number || "Kauviud-2026/Q.No. 99/Prisha-2 (E-1784865)",
-      date: grData.gr_date || "07 August, 2026",
-      pdf_url: "/translations/authentic_translated_gr.pdf",
-      original_pdf_url: "/translations/202608071854394103.pdf",
-      pages_count: 3,
-      previews: {
-        original: [
-          "/translations/original_page_1.png",
-          "/translations/original_page_2.png",
-          "/translations/original_page_3.png"
-        ],
-        translated: [
-          "/translations/authentic_page_1.png",
-          "/translations/authentic_page_2.png",
-          "/translations/authentic_page_3.png"
-        ]
-      },
-      data: grData
-    });
+// Low-level request to the translator. Resolves with the raw IncomingMessage.
+function translatorRequest(method, pathname, payload) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(TRANSLATOR_URL + pathname);
+    const client = url.protocol === "https:" ? https : http;
+    const body = payload === undefined ? null : Buffer.from(JSON.stringify(payload));
+    const headers = {};
+    if (body) {
+      headers["Content-Type"] = "application/json";
+      headers["Content-Length"] = body.length;
+    }
+    if (TRANSLATOR_API_KEY) headers["X-Translator-Key"] = TRANSLATOR_API_KEY;
+
+    const req = client.request(url, { method, headers, timeout: TRANSLATOR_TIMEOUT_MS }, resolve);
+    req.on("timeout", () => req.destroy(new Error("Translator service timed out.")));
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function translatorJson(method, pathname, payload) {
+  const upstream = await translatorRequest(method, pathname, payload);
+  const chunks = [];
+  for await (const chunk of upstream) chunks.push(chunk);
+  const text = Buffer.concat(chunks).toString("utf8");
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text }; }
+  return { status: upstream.statusCode || 502, data };
+}
+
+// Stream a translator output file to the client.
+async function pipeTranslatorFile(name, res, contentDisposition) {
+  try {
+    const upstream = await translatorRequest("GET", `/files/${encodeURIComponent(name)}`);
+    res.status(upstream.statusCode || 502);
+    for (const h of ["content-type", "content-length", "cache-control"]) {
+      if (upstream.headers[h]) res.setHeader(h, upstream.headers[h]);
+    }
+    if (contentDisposition && upstream.statusCode === 200) res.setHeader("Content-Disposition", contentDisposition);
+    upstream.pipe(res);
   } catch (err) {
-    res.status(500).json({ error: err.message || "Failed to load translation sample." });
+    console.error("Translator file proxy error:", err.message || err.code || err);
+    if (!res.headersSent) res.status(502).json({ error: "Translator service unavailable." });
   }
+}
+
+// Translation outputs (sample + generated) live on the translator; expose them same-origin.
+app.get("/translations/:file", (req, res) => pipeTranslatorFile(req.params.file, res));
+
+// 1. Get Translation Sample Metadata & Previews
+app.get("/api/translation/sample", async (req, res) => {
+  let grData = {};
+  try {
+    const { status, data } = await translatorJson("GET", "/files/translated_gr_data.json");
+    if (status === 200 && data && typeof data === "object") grData = data;
+  } catch (err) {
+    console.warn("Could not load sample translation data:", err.message || err.code || err);
+  }
+
+  res.json({
+    success: true,
+    gr_code: SAMPLE_GR_CODE,
+    title: "CPTP-12 Skill Development Guidance Officers Field Postings",
+    marathi_title: "एकत्रित परिवीक्षाधीन प्रशिक्षण कार्यक्रम-१२ जिल्हा वाटप",
+    department: grData.department || "Skill Development, Employment, Entrepreneurship and Innovation Department",
+    order_number: grData.gr_number || "Kauviud-2026/Q.No. 99/Prisha-2 (E-1784865)",
+    date: grData.gr_date || "07 August, 2026",
+    pdf_url: `/translations/${SAMPLE_TRANSLATED_PDF}`,
+    original_pdf_url: `/translations/${SAMPLE_GR_CODE}.pdf`,
+    pages_count: 3,
+    previews: {
+      original: [
+        "/translations/original_page_1.png",
+        "/translations/original_page_2.png",
+        "/translations/original_page_3.png"
+      ],
+      translated: [
+        "/translations/authentic_page_1.png",
+        "/translations/authentic_page_2.png",
+        "/translations/authentic_page_3.png"
+      ]
+    },
+    data: grData
+  });
 });
 
 // 2. Download / View Authentic Translated PDF
@@ -947,27 +1009,16 @@ app.get([
   "/api/translation/download/:code",
   "/api/translation/file/:filename"
 ], (req, res) => {
-  const filePath = path.join(__dirname, "public", "translations", "authentic_translated_gr.pdf");
-  if (!fs.existsSync(filePath)) {
-    return res.status(404).json({ error: "Translated PDF not found." });
-  }
-  const filename = "Maharashtra_GR_202608071854394103_Official_English_Translation.pdf";
+  const filename = `Maharashtra_GR_${SAMPLE_GR_CODE}_Official_English_Translation.pdf`;
   const isAttachment = req.query.download === "1" || req.query.attachment === "1";
-
-  res.setHeader("Content-Type", "application/pdf");
-  if (isAttachment) {
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-    return res.download(filePath, filename);
-  } else {
-    res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
-    return res.sendFile(filePath);
-  }
+  const disposition = `${isAttachment ? "attachment" : "inline"}; filename="${filename}"`;
+  return pipeTranslatorFile(SAMPLE_TRANSLATED_PDF, res, disposition);
 });
 
 // 3. Dynamic GR Processing & Translation via Gemini
 app.post("/api/translation/process", async (req, res) => {
   try {
-    const rawCode = (req.body && req.body.gr_code) || "202608071854394103";
+    const rawCode = (req.body && req.body.gr_code) || SAMPLE_GR_CODE;
     const cleanMatch = String(rawCode).match(/\d{10,20}/);
     if (!cleanMatch) {
       return res.status(400).json({ error: "Invalid GR code. Please enter a valid numerical GR code." });
@@ -991,53 +1042,36 @@ app.post("/api/translation/process", async (req, res) => {
       }
     }
     if (!userId || !uuidRegex.test(userId)) {
-      const { randomUUID } = await import("node:crypto");
       userId = randomUUID();
     }
 
-    const translationsDir = path.join(__dirname, "public", "translations");
-    if (!fs.existsSync(translationsDir)) {
-      fs.mkdirSync(translationsDir, { recursive: true });
+    console.log(`[API] Processing GR Code: ${grCode} for User ID: ${userId}...`);
+    const { status, data: result } = await translatorJson("POST", "/translate", { gr_code: grCode, user_id: userId });
+    if (status !== 200 || !result.success) {
+      console.error("Translation processing error:", result.error || status);
+      return res.status(status >= 400 && status < 500 ? status : 500)
+        .json({ error: result.error || "Failed to process GR." });
     }
 
+    const flowUsed = result.flow_used || "grtext is extractable -> vector DB get glossary -> inject in prompt -> translation";
+    const file = (key, fallback) => `/translations/${result[key] || fallback}`;
 
-    // Execute python gr_translator.py --code <grCode> --user-id <userId>
-    const pythonScript = fs.existsSync(path.join(__dirname, "gr_translator.py"))
-      ? path.join(__dirname, "gr_translator.py")
-      : path.join(__dirname, "..", "gr_translator.py");
-    const pythonCmd = process.platform === "win32" ? "python" : "python3";
-    const { exec } = await import("node:child_process");
-
-    console.log(`[API] Processing GR Code: ${grCode} for User ID: ${userId}...`);
-    exec(`${pythonCmd} "${pythonScript}" --code ${grCode} --user-id "${userId}" "${translationsDir}"`, (error, stdout, stderr) => {
-      if (error) {
-        console.error("Translation processing error:", stderr || error.message);
-        return res.status(500).json({ error: "Failed to process GR: " + (stderr || error.message) });
-      }
-
-      let parsedResult = {};
-      try {
-        const jsonMatch = stdout.match(/\{[\s\S]*\}/);
-        if (jsonMatch) parsedResult = JSON.parse(jsonMatch[0]);
-      } catch {}
-
-      const flowUsed = parsedResult.flow_used || "grtext is extractable -> vector DB get glossary -> inject in prompt -> translation";
-
-      console.log(`[API] GR ${grCode} processed successfully. Flow: ${flowUsed}`);
-      res.json({
-        success: true,
-        gr_code: grCode,
-        user_id: userId,
-        flow_used: flowUsed,
-        original_pdf_url: `/translations/${grCode}.pdf`,
-        original_preview_url: `/translations/original_${grCode}_page_1.png`,
-        translated_pdf_url: `/translations/translated_${grCode}.pdf`,
-        translated_preview_url: `/translations/translated_${grCode}_page_1.png`,
-        filename: `Maharashtra_GR_${grCode}_Official_English_Translation.pdf`
-      });
+    console.log(`[API] GR ${grCode} processed successfully. Flow: ${flowUsed}`);
+    res.json({
+      success: true,
+      gr_code: grCode,
+      user_id: userId,
+      flow_used: flowUsed,
+      original_pdf_url: file("original_pdf", `${grCode}.pdf`),
+      original_preview_url: file("original_preview", `original_${grCode}_page_1.png`),
+      translated_pdf_url: file("translated_pdf", `translated_${grCode}.pdf`),
+      translated_preview_url: file("translated_preview", `translated_${grCode}_page_1.png`),
+      filename: result.filename || `Maharashtra_GR_${grCode}_Official_English_Translation.pdf`
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || "Server error while processing GR." });
+    const reason = err.message || err.code || "unknown error";
+    console.error("Translation processing error:", reason);
+    res.status(502).json({ error: "Translator service unavailable: " + reason });
   }
 });
 
@@ -1047,30 +1081,21 @@ app.post("/api/translation/run", async (req, res) => {
     const { run_live } = req.body || {};
 
     if (run_live) {
-      const pythonScript = fs.existsSync(path.join(__dirname, "gr_translator.py"))
-        ? path.join(__dirname, "gr_translator.py")
-        : path.join(__dirname, "..", "gr_translator.py");
-      const pythonCmd = process.platform === "win32" ? "python" : "python3";
-      const samplePdf = path.join(__dirname, "public", "translations", "202608071854394103.pdf");
-      const outPdf = path.join(__dirname, "public", "translations", "authentic_translated_gr.pdf");
-
-      const { exec } = await import("node:child_process");
-      exec(`${pythonCmd} "${pythonScript}" "${samplePdf}" "${outPdf}"`, (error, stdout, stderr) => {
-        if (error) {
-          console.error("Python translation error:", stderr || error.message);
-          return res.status(500).json({ error: "Translation execution failed: " + (stderr || error.message) });
-        }
-        res.json({
-          success: true,
-          message: "Translation executed successfully via Gemini!",
-          output: stdout
-        });
+      const { status, data } = await translatorJson("POST", "/translate-sample");
+      if (status !== 200 || !data.success) {
+        console.error("Python translation error:", data.error || status);
+        return res.status(500).json({ error: "Translation execution failed: " + (data.error || status) });
+      }
+      res.json({
+        success: true,
+        message: "Translation executed successfully via Gemini!",
+        output: JSON.stringify(data.result || {})
       });
     } else {
       res.json({
         success: true,
         message: "Translation loaded successfully from verified Gemini model output.",
-        pdf_url: "/translations/authentic_translated_gr.pdf"
+        pdf_url: `/translations/${SAMPLE_TRANSLATED_PDF}`
       });
     }
   } catch (err) {
@@ -1078,22 +1103,18 @@ app.post("/api/translation/run", async (req, res) => {
   }
 });
 
-// Serve Dedicated Admin Portal Route
-app.get(["/admin", "/admin.html"], (req, res) => {
-  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-  res.sendFile(path.join(__dirname, "admin.html"));
-});
+// =========================================================================
+// FRONTENDS (optional) — the portal and admin console are standalone static
+// sites, but the API serves them same-origin by default so one deploy works.
+// =========================================================================
 
-// Serve Algorithm Architecture Diagram
-app.get(["/algorithm", "/algorithm.html"], (req, res) => {
-  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-  res.sendFile(path.join(__dirname, "algorithm.html"));
-});
-
-// Serve Static Assets with production cache headers
+const SERVE_FRONTENDS = process.env.SERVE_FRONTENDS !== "false";
+const WEB_DIR = path.resolve(process.env.WEB_DIR || path.join(__dirname, "..", "web"));
+const ADMIN_DIR = path.resolve(process.env.ADMIN_DIR || path.join(__dirname, "..", "admin"));
 const ONE_WEEK = 7 * 24 * 60 * 60 * 1000;
 
-app.use(express.static(path.join(__dirname, "public"), {
+const staticOptions = (extra = {}) => ({
+  ...extra,
   setHeaders(res, filePath) {
     if (/\.(png|jpg|jpeg|svg|gif|ico|webp|woff|woff2|ttf|eot)$/i.test(filePath)) {
       res.setHeader("Cache-Control", `public, max-age=${ONE_WEEK / 1000}, immutable`);
@@ -1101,29 +1122,45 @@ app.use(express.static(path.join(__dirname, "public"), {
       res.setHeader("Cache-Control", "no-cache, must-revalidate");
     }
   },
-}));
+});
 
-app.use(express.static(__dirname, {
-  setHeaders(res, filePath) {
-    if (/\.(png|jpg|jpeg|svg|gif|ico|webp|woff|woff2|ttf|eot)$/i.test(filePath)) {
-      res.setHeader("Cache-Control", `public, max-age=${ONE_WEEK / 1000}, immutable`);
-    } else {
-      res.setHeader("Cache-Control", "no-cache, must-revalidate");
-    }
-  },
-}));
+if (SERVE_FRONTENDS && fs.existsSync(ADMIN_DIR)) {
+  app.get(["/admin", "/admin.html"], (req, res) => {
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.sendFile(path.join(ADMIN_DIR, "index.html"));
+  });
+}
 
-// Fallback to index.html for Single-Page Navigation
+if (SERVE_FRONTENDS && fs.existsSync(WEB_DIR)) {
+  app.get(["/algorithm", "/algorithm.html"], (req, res) => {
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.sendFile(path.join(WEB_DIR, "algorithm.html"));
+  });
+  app.use(express.static(WEB_DIR, staticOptions()));
+}
+
+if (SERVE_FRONTENDS && fs.existsSync(ADMIN_DIR)) {
+  // Admin assets (admin.js, admin.css, admin-config.js) at the root; its index.html only via /admin.
+  app.use(express.static(ADMIN_DIR, staticOptions({ index: false })));
+}
+
+// Fallback to the portal's index.html for Single-Page Navigation (or 404 in API-only mode)
 app.use((req, res) => {
-  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-  res.sendFile(path.join(__dirname, "index.html"));
+  const indexFile = path.join(WEB_DIR, "index.html");
+  if (SERVE_FRONTENDS && !req.path.startsWith("/api/") && fs.existsSync(indexFile)) {
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    return res.sendFile(indexFile);
+  }
+  res.status(404).json({ error: "Not found" });
 });
 
 // Start Server — bind 0.0.0.0 for Render container networking
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`====================================================`);
-  console.log(`  Maharashtra GR Portal Web Service`);
+  console.log(`  Maharashtra GR Portal API Service`);
   console.log(`  Running on: http://0.0.0.0:${PORT}`);
   console.log(`  Supabase Target: ${USERS_TABLE}`);
+  console.log(`  Translator: ${TRANSLATOR_URL}`);
+  console.log(`  Frontends: ${SERVE_FRONTENDS ? `${WEB_DIR}, ${ADMIN_DIR}` : "disabled (API only)"}`);
   console.log(`====================================================`);
 });

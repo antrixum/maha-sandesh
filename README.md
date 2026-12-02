@@ -15,30 +15,39 @@
 
 ---
 
+## 🧩 Components
+
+Each folder deploys on its own:
+
+| Folder | What it is | Runtime |
+|---|---|---|
+| `api/` | Express API (auth, preferences, admin, translation proxy). By default it also serves `web/` and `admin/` | Node ≥ 18 |
+| `translator/` | Gemini Marathi→English GR translation service (HTTP) and its output files | Python 3 |
+| `web/` | Public portal (static) | any static host |
+| `admin/` | Admin console (static) | any static host |
+
+`scripts/build-static.mjs` builds `web/` or `admin/` into `dist/<name>/` for standalone static hosting.
+
+---
+
 ## 🛠️ Local Development
 
 ```bash
-# 1. Install dependencies
-npm install
+# Translator service (http://localhost:8001); needs GEMINI_API_KEY in translator/.env
+pip install -r translator/requirements.txt
+python translator/server.py
 
-# 2. Start Web Service
-npm start
-# Server starts on http://localhost:3000
+# API + frontends (http://localhost:3000); see api/.env.example
+cd api && npm install && npm start
 ```
 
 ---
 
-## 🌐 Deploying to Render (Node.js Web Service)
+## 🌐 Deploying to Render
 
-1. Go to [Render Dashboard](https://dashboard.render.com).
-2. Click **New +** $\to$ **Web Service**.
-3. Select your GitHub repository `Apex37/GR-Portal`.
-4. Configure settings:
-   * **Environment:** `Node`
-   * **Build Command:** `npm install`
-   * **Start Command:** `npm start`
-5. Under **Environment Variables**, add:
-   * `SUPABASE_URL`: `https://uhlncqrevycxtxtdydav.supabase.co`
-   * `SUPABASE_SERVICE_ROLE_KEY`: `your_supabase_service_role_secret_key_here`
-   * `SUPABASE_GOV_USERS_TABLE`: `gov-users-v2`
-6. Click **Deploy Web Service**.
+`render.yaml` defines two web services:
+
+* **gr-portal** (Node): build `npm install --prefix api`, start `node api/server.js`. Env: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_GOV_USERS_TABLE`, `ADMIN_USER`, `ADMIN_PASS`, and `TRANSLATOR_URL` (the public URL of gr-translator).
+* **gr-translator** (Python): build `pip install -r translator/requirements.txt`, start `python translator/server.py`. Env: `GEMINI_API_KEY`, `GR_TRANSLATION_LOG_WEBHOOK`. `TRANSLATOR_API_KEY` is generated and shared with gr-portal.
+
+Optional: deploy `web/` and `admin/` as static sites (examples are commented out in `render.yaml`). Set `API_BASE` to the gr-portal URL, and optionally `SERVE_FRONTENDS=false` on gr-portal.

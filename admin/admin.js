@@ -6,6 +6,14 @@
 (function () {
   "use strict";
 
+  // API base URL: "" = same origin (served by the API). Set in admin-config.js when hosted separately.
+  const API_BASE = String(window.__API_BASE__ || "").trim().replace(/\/+$/, "");
+  const apiUrl = (p) => (API_BASE && typeof p === "string" && p.startsWith("/") ? API_BASE + p : p);
+  const PORTAL_URL = String(window.__PORTAL_URL__ || "").trim();
+  if (PORTAL_URL) {
+    document.querySelectorAll('a[href="/"]').forEach((a) => a.setAttribute("href", PORTAL_URL));
+  }
+
   // Institutional Metadata Definitions
   const DEPARTMENTS_MAP = {
     1: { name: "General Administration Department (GAD)", marathi: "सामान्य प्रशासन विभाग" },
@@ -946,7 +954,7 @@
     if (el.loginError) el.loginError.classList.add("hidden");
 
     try {
-      const res = await fetch("/api/admin/login", {
+      const res = await fetch(apiUrl("/api/admin/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
@@ -1008,7 +1016,7 @@
     el.tableWrapper.classList.add("hidden");
 
     try {
-      const res = await fetch("/api/admin/users", {
+      const res = await fetch(apiUrl("/api/admin/users"), {
         headers: {
           Authorization: `Bearer ${state.session.token}`,
         },
@@ -1322,7 +1330,7 @@
     if (!state.session?.token) return;
 
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(phone)}/status`, {
+      const res = await fetch(apiUrl(`/api/admin/users/${encodeURIComponent(phone)}/status`), {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -1351,7 +1359,7 @@
 
   async function toggleUserPro(phone, makePro) {
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(phone)}/pro`, {
+      const res = await fetch(apiUrl(`/api/admin/users/${encodeURIComponent(phone)}/pro`), {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -1384,7 +1392,7 @@
     }
 
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(phone)}`, {
+      const res = await fetch(apiUrl(`/api/admin/users/${encodeURIComponent(phone)}`), {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${state.session.token}`,

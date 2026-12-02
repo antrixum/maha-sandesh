@@ -1,0 +1,156 @@
+"""
+MahaGR Translation Service — HTTP wrapper around gr_translator.py.
+
+Endpoints:
+  GET  /health                 liveness check
+  POST /translate              {"gr_code": "...", "user_id": "..."} -> download + translate a GR
+  POST /translate-sample       re-run translation of the bundled sample GR
+  GET  /files/<name>           serve a generated/sample file from OUTPUT_DIR
+
+Env:
+  PORT                 listen port (default 8001)
+  OUTPUT_DIR           where PDFs/PNGs are written and served from (default ./translations)
+  TRANSLATOR_API_KEY   if set, POST endpoints require header X-Translator-Key with this value
+"""
+
+import json
+import os
+import re
+import sys
+import threading
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import gr_translator  # noqa: E402  (loads .env, self-installs deps)
+
+PORT = int(os.getenv("PORT", "8001"))
+OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", str(HERE / "translations"))).resolve()
+API_KEY = os.getenv("TRANSLATOR_API_KEY", "").strip()
+SAMPLE_CODE = "202608071854394103"
+
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+FILE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+CONTENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".json": "application/json; charset=utf-8",
+}
+IMMUTABLE_EXT = {".png", ".jpg", ".jpeg"}
+
+# Serialize work per GR code so concurrent requests don't write the same files.
+_locks: dict = {}
+_locks_guard = threading.Lock()
+
+
+def _lock_for(code: str) -> threading.Lock:
+    with _locks_guard:
+        return _locks.setdefault(code, threading.Lock())
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MahaGRTranslator/1.0"
+
+    # ---- helpers -------------------------------------------------------
+    def _json(self, status: int, payload: dict):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if not length:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return {}
+
+    def _authorized(self) -> bool:
+        return not API_KEY or self.headers.get("X-Translator-Key", "") == API_KEY
+
+    # ---- routes --------------------------------------------------------
+    def do_GET(self):
+        path = self.path.split("?", 1)[0]
+        if path in ("/", "/health"):
+            return self._json(200, {"status": "ok", "service": "gr-translator"})
+        if path.startswith("/files/"):
+            return self._serve_file(path[len("/files/"):])
+        return self._json(404, {"error": "Not found"})
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        if not self._authorized():
+            return self._json(401, {"error": "Invalid translator API key."})
+        if path == "/translate":
+            return self._translate()
+        if path == "/translate-sample":
+            return self._translate_sample()
+        return self._json(404, {"error": "Not found"})
+
+    def _translate(self):
+        body = self._read_json()
+        match = re.search(r"\d{10,20}", str(body.get("gr_code", "")))
+        if not match:
+            return self._json(400, {"error": "Invalid GR code. Please enter a valid numerical GR code."})
+        code = match.group(0)
+        user_id = str(body.get("user_id") or "").strip() or None
+        try:
+            with _lock_for(code):
+                result = gr_translator.fetch_and_process_gr(code, str(OUTPUT_DIR), user_id=user_id)
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            return self._json(500, {"error": f"Failed to process GR: {e}"})
+        # Expose file names, not server-local paths.
+        for key in ("original_pdf", "translated_pdf", "original_preview", "translated_preview"):
+            if result.get(key):
+                result[key] = Path(result[key]).name
+        return self._json(200, result)
+
+    def _translate_sample(self):
+        sample_pdf = OUTPUT_DIR / f"{SAMPLE_CODE}.pdf"
+        out_pdf = OUTPUT_DIR / "authentic_translated_gr.pdf"
+        try:
+            with _lock_for(SAMPLE_CODE):
+                result = gr_translator.GRTranslator().translate_gr_file(str(sample_pdf), str(out_pdf))
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            return self._json(500, {"error": f"Translation execution failed: {e}"})
+        return self._json(200, {"success": True, "result": result})
+
+    def _serve_file(self, name: str):
+        if not FILE_NAME_RE.match(name):
+            return self._json(400, {"error": "Invalid file name."})
+        file_path = (OUTPUT_DIR / name).resolve()
+        if file_path.parent != OUTPUT_DIR or not file_path.is_file():
+            return self._json(404, {"error": "File not found."})
+        ext = file_path.suffix.lower()
+        data = file_path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", CONTENT_TYPES.get(ext, "application/octet-stream"))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header(
+            "Cache-Control",
+            "public, max-age=604800" if ext in IMMUTABLE_EXT else "no-cache, must-revalidate",
+        )
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def main():
+    httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    print(f"[gr-translator] listening on 0.0.0.0:{PORT}, output dir {OUTPUT_DIR}", flush=True)
+    httpd.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
