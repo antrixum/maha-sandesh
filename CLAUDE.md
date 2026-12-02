@@ -35,7 +35,7 @@ python translator/build_glossary_vectors.py
 API_BASE=https://api.example.com node scripts/build-static.mjs web|admin
 ```
 
-For `worker/`, see its own section below. Apart from the worker's matching test, there is no test suite and no lint script.
+For `worker/`, see its own section below. Apart from the worker's matching test, there is no test suite and no lint script. `.oxlintrc.json` exists but oxlint is not a dependency (and its React rules don't apply — there is no React).
 
 ## Architecture
 
@@ -87,4 +87,4 @@ npm run sync-only                          # sync the existing OUTPUT_FILE JSON 
 
 ## Environment & deploy
 
-Per-service env templates: `api/.env.example` and `translator/.env.example`. Both services also load a repo-root `.env` for local dev. `render.yaml` defines `gr-portal` (Node) and `gr-translator` (Python) web services, with optional static-site entries commented out. A commented-out `worker` entry with `rootDir: worker` is included for reference. Generated translation files (`translated_*`, `original_*_page_*.png`, numeric `*.pdf`) are gitignored. The committed files in `translator/translations/` are the fixed sample.
+Per-service env templates: `api/.env.example` and `translator/.env.example`. Both services also load a repo-root `.env` for local dev. `render.yaml` defines `gr-portal` (Node) and `gr-translator` (Python) web services, with optional static-site entries commented out. A commented-out `worker` entry with `rootDir: worker` is included for reference. `worker/render.yaml` is the original standalone config and only works with `worker/` as the repo root. Generated translation files (`translated_*`, `original_*_page_*.png`, numeric `*.pdf`) are gitignored. The committed files in `translator/translations/` are the fixed sample.
