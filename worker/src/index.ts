@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express, { type Request, type Response } from "express";
 import { spawnSync } from "node:child_process";
+import { createHash, timingSafeEqual } from "node:crypto";
 import cron from "node-cron";
 import { loadConfig } from "./config/index.js";
 import { createLogger, formatError } from "./lib/logger.js";
@@ -13,6 +14,7 @@ import {
   initWhatsApp,
   isWhatsAppInitializing,
   getWhatsAppState,
+  getWhatsAppStatus,
   shutdownWhatsApp,
   waitForWhatsAppInit,
 } from "./services/whatsappClient.js";
@@ -270,6 +272,36 @@ app.get("/health", (_request: Request, response: Response) => {
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
   });
+});
+
+// Internal API used by the portal API (admin console). Never published through
+// nginx; it also needs WORKER_API_KEY, because the QR it returns links a
+// device to the sending WhatsApp account.
+const WORKER_API_KEY = (process.env.WORKER_API_KEY || "").trim();
+
+function hasWorkerKey(request: Request): boolean {
+  const given = String(request.header("x-worker-key") || "");
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(WORKER_API_KEY).digest();
+  return timingSafeEqual(a, b);
+}
+
+app.get("/internal/whatsapp", async (request: Request, response: Response) => {
+  response.setHeader("Cache-Control", "no-store");
+  if (!WORKER_API_KEY) {
+    response.status(503).json({ error: "WORKER_API_KEY is not configured" });
+    return;
+  }
+  if (!hasWorkerKey(request)) {
+    response.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  try {
+    response.json(await getWhatsAppStatus());
+  } catch (error) {
+    log.error("WhatsApp status failed", error);
+    response.status(500).json({ error: formatError(error) });
+  }
 });
 
 app.post("/admin/scrape", async (_request: Request, response: Response) => {

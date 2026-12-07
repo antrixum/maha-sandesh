@@ -3,6 +3,7 @@ import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { chromium as playwrightChromium } from "playwright";
+import QRCode from "qrcode";
 import { loadConfig } from "../config/index.js";
 import { createLogger } from "../lib/logger.js";
 
@@ -30,6 +31,8 @@ let reconnecting = false;
 let loggedOut = false;
 // Set when every init attempt failed; cleared once the client is ready again.
 let initFailed = false;
+// Latest login QR (for the admin console); cleared once the phone links.
+let currentQr: { value: string; issuedAt: number } | null = null;
 
 function printQrToConsole(qr: string): void {
   // Written straight to stdout (not through the logger) so the QR shows up in
@@ -322,6 +325,7 @@ async function resolveChatId(digits: string): Promise<string | null> {
 }
 
 async function destroyClient(): Promise<void> {
+  currentQr = null;
   if (!client) return;
   destroying = true;
   try {
@@ -428,12 +432,14 @@ function connectClient(): Promise<void> {
     });
 
     client.on("qr", (qr: string) => {
+      currentQr = { value: qr, issuedAt: Date.now() };
       printQrToConsole(qr);
     });
 
     client.on("authenticated", () => {
       if (hasAuthenticated) return;
       hasAuthenticated = true;
+      currentQr = null;
       log.info("Authenticated — session saved");
       console.log("WhatsApp authenticated: session saved");
 
@@ -555,6 +561,33 @@ export function isWhatsAppReady(): boolean {
 }
 
 /** "failed" means every init attempt failed and nothing is retrying. */
+// whatsapp-web.js replaces the QR about every 20 s; anything older is stale.
+const QR_MAX_AGE_MS = 60_000;
+
+export type WhatsAppStatus = {
+  state: "ready" | "awaiting_scan" | "initialising" | "failed" | "logged_out";
+  linkedNumber: string | null;
+  qrSvg: string | null;
+  qrIssuedAt: string | null;
+};
+
+// For the admin console (via the API): link state, and the login QR as SVG
+// while a scan is needed.
+export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
+  const base = { linkedNumber: null, qrSvg: null, qrIssuedAt: null };
+  if (isWhatsAppReady()) {
+    const wid = (client?.info as { wid?: { user?: string } } | undefined)?.wid;
+    return { ...base, state: "ready", linkedNumber: wid?.user ?? null };
+  }
+  if (loggedOut) return { ...base, state: "logged_out" };
+  const qr = currentQr;
+  if (qr && Date.now() - qr.issuedAt < QR_MAX_AGE_MS) {
+    const qrSvg = await QRCode.toString(qr.value, { type: "svg", margin: 2, errorCorrectionLevel: "M" });
+    return { ...base, state: "awaiting_scan", qrSvg, qrIssuedAt: new Date(qr.issuedAt).toISOString() };
+  }
+  return { ...base, state: getWhatsAppState() };
+}
+
 export function getWhatsAppState(): "ready" | "initialising" | "failed" {
   if (isWhatsAppReady()) return "ready";
   return initFailed && !initPromise ? "failed" : "initialising";

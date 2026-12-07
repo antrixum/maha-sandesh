@@ -933,6 +933,7 @@
       }
     }
     loadSubscribers();
+    loadWhatsAppStatus();
     setTimeout(() => {
       renderDepartmentFrequencyChart(currentChartType);
     }, 150);
@@ -975,6 +976,7 @@
   }
 
   function handleLogout() {
+    stopWhatsAppPoll();
     state.session = null;
     localStorage.removeItem("mahagrinfo_admin_session");
     localStorage.removeItem("mahasanket_admin_session");
@@ -1001,6 +1003,108 @@
   // ---------------------------------------------------------------------------
   // Data Loading & Processing
   // ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // WhatsApp alert sender (status + login QR from the worker, via the API)
+  // ---------------------------------------------------------------------------
+  const WA_FAST_POLL_MS = 5000;   // while a QR is shown / WhatsApp is starting
+  const WA_SLOW_POLL_MS = 60000;  // while linked
+  let waTimer = null;
+  let waInFlight = false;
+
+  const WA_VIEW = {
+    ready: { pill: "Connected", tone: "ok" },
+    awaiting_scan: { pill: "Scan required", tone: "warn",
+      text: "Not linked. Scan this code to link the alert-sending WhatsApp number. Alerts are not sent until it is linked." },
+    initialising: { pill: "Starting", tone: "neutral",
+      text: "WhatsApp is starting. If a login is needed, the code appears here within a minute." },
+    logged_out: { pill: "Logged out", tone: "bad",
+      text: "The phone unlinked this device. A new login code is being prepared." },
+    failed: { pill: "Failed", tone: "bad",
+      text: "WhatsApp could not start after several attempts. Check the worker logs: docker logs mahasandesh-worker" },
+  };
+
+  function renderWhatsApp(status, errorMessage) {
+    const pill = document.getElementById("wa-status-pill");
+    const text = document.getElementById("wa-status-text");
+    const qrWrap = document.getElementById("wa-qr-wrap");
+    const qrImg = document.getElementById("wa-qr-image");
+    const steps = document.getElementById("wa-steps");
+    const meta = document.getElementById("wa-meta");
+    if (!pill) return;
+
+    const view = errorMessage
+      ? { pill: "Unavailable", tone: "bad", text: errorMessage }
+      : WA_VIEW[status.state] || WA_VIEW.initialising;
+    pill.textContent = view.pill;
+    pill.className = `wa-pill wa-pill-${view.tone}`;
+
+    if (!errorMessage && status.state === "ready") {
+      text.textContent = status.linkedNumber
+        ? `Connected. Alerts are sent from ${formatPhoneDisplay(status.linkedNumber)}.`
+        : "Connected. Alerts are being sent.";
+    } else {
+      text.textContent = view.text;
+    }
+
+    const showQr = !errorMessage && status.state === "awaiting_scan" && status.qrSvg;
+    if (showQr) {
+      // As an <img> data URL, so the SVG can't run anything in this page.
+      qrImg.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(status.qrSvg);
+      meta.textContent = "The code changes about every 20 seconds; this page picks up each new one automatically.";
+    } else {
+      qrImg.removeAttribute("src");
+      meta.textContent = errorMessage ? "" : `Checked ${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+    }
+    qrWrap.classList.toggle("hidden", !showQr);
+    steps.classList.toggle("hidden", !showQr);
+  }
+
+  async function loadWhatsAppStatus() {
+    if (!state.session?.token || waInFlight) return;
+    waInFlight = true;
+    let nextDelay = WA_FAST_POLL_MS;
+    try {
+      const res = await fetch(apiUrl("/api/admin/whatsapp"), {
+        headers: { Authorization: `Bearer ${state.session.token}` },
+        cache: "no-store",
+      });
+      if (res.status === 401 || res.status === 403) {
+        handleLogout();
+        showLoginError("Admin session expired. Please sign in again.");
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        renderWhatsApp(null, data.error || "Could not get the WhatsApp status.");
+        nextDelay = WA_SLOW_POLL_MS / 2;
+      } else {
+        renderWhatsApp(data);
+        if (data.state === "ready") nextDelay = WA_SLOW_POLL_MS;
+      }
+    } catch (err) {
+      renderWhatsApp(null, "Could not reach the server for the WhatsApp status.");
+      nextDelay = WA_SLOW_POLL_MS / 2;
+    } finally {
+      waInFlight = false;
+    }
+    scheduleWhatsAppPoll(nextDelay);
+  }
+
+  function scheduleWhatsAppPoll(delay) {
+    clearTimeout(waTimer);
+    waTimer = null;
+    if (!state.session?.token || document.hidden) return;
+    waTimer = setTimeout(loadWhatsAppStatus, delay);
+  }
+
+  function stopWhatsAppPoll() {
+    clearTimeout(waTimer);
+    waTimer = null;
+    const qrImg = document.getElementById("wa-qr-image");
+    if (qrImg) qrImg.removeAttribute("src");
+    document.getElementById("wa-qr-wrap")?.classList.add("hidden");
+  }
+
   async function loadSubscribers() {
     if (!state.session?.token) {
       showLoginView();
@@ -1679,6 +1783,17 @@
 
     // Logout
     el.adminLogoutBtn?.addEventListener("click", handleLogout);
+
+    // WhatsApp sender card: manual refresh; pause polling in background tabs
+    document.getElementById("wa-refresh-btn")?.addEventListener("click", loadWhatsAppStatus);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearTimeout(waTimer);
+        waTimer = null;
+      } else if (state.session?.token && !el.dashboardView.classList.contains("hidden")) {
+        loadWhatsAppStatus();
+      }
+    });
 
     // Search
     el.searchInput?.addEventListener("input", (e) => {

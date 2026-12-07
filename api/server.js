@@ -709,6 +709,33 @@ app.post("/api/admin/login", (req, res) => {
   }
 });
 
+// WhatsApp sender status + login QR, from the worker on the internal network.
+// The QR links a device to the sending account, so it is admin-only and never cached.
+const WORKER_URL = (process.env.WORKER_URL || "").trim().replace(/\/+$/, "");
+const WORKER_API_KEY = (process.env.WORKER_API_KEY || "").trim();
+
+app.get("/api/admin/whatsapp", verifyAdminSession, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!WORKER_URL || !WORKER_API_KEY) {
+    return res.status(503).json({ error: "Worker connection is not configured (WORKER_URL / WORKER_API_KEY)." });
+  }
+  try {
+    const upstream = await fetch(`${WORKER_URL}/internal/whatsapp`, {
+      headers: { "X-Worker-Key": WORKER_API_KEY },
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      console.error("Worker WhatsApp status error:", upstream.status, data.error);
+      return res.status(502).json({ error: "The worker did not return its WhatsApp status." });
+    }
+    res.json({ success: true, ...data });
+  } catch (err) {
+    console.error("Worker WhatsApp status unreachable:", err.message);
+    res.status(502).json({ error: "The worker is not reachable." });
+  }
+});
+
 // Admin Get All Users & Subscriptions
 app.get("/api/admin/users", verifyAdminSession, async (req, res) => {
   try {

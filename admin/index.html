@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin.css?v=20261012_v1">
+  <link rel="stylesheet" href="/admin.css?v=20261207_wa1">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -151,6 +151,32 @@
           </div>
           <div class="kpi-number" id="metric-districts-covered">-</div>
           <div class="kpi-subtext">Across 6 administrative divisions</div>
+        </div>
+      </section>
+
+
+      <!-- WhatsApp alert sender: link status + login QR -->
+      <section class="wa-card" id="wa-card" aria-labelledby="wa-card-title">
+        <div class="wa-card-header">
+          <div class="table-header-left">
+            <h2 class="table-title" id="wa-card-title">WhatsApp Alert Sender</h2>
+            <span class="wa-pill wa-pill-neutral" id="wa-status-pill">Checking…</span>
+          </div>
+          <button type="button" class="wa-refresh-btn" id="wa-refresh-btn">Refresh</button>
+        </div>
+        <div class="wa-card-body">
+          <div class="wa-qr-wrap hidden" id="wa-qr-wrap">
+            <img id="wa-qr-image" alt="WhatsApp login QR code" width="232" height="232">
+          </div>
+          <div class="wa-text">
+            <p class="wa-status-text" id="wa-status-text">Checking the WhatsApp connection…</p>
+            <ol class="wa-steps hidden" id="wa-steps">
+              <li>Open WhatsApp on the phone that sends the GR alerts.</li>
+              <li>Go to <strong>Settings › Linked devices › Link a device</strong>.</li>
+              <li>Point the phone at this code.</li>
+            </ol>
+            <p class="wa-meta" id="wa-meta" aria-live="polite"></p>
+          </div>
         </div>
       </section>
 
@@ -420,6 +446,6 @@
   </div>
 
   <script src="/admin-config.js"></script>
-  <script src="/admin.js?v=20261012_v1"></script>
+  <script src="/admin.js?v=20261207_wa1"></script>
 </body>
 </html>

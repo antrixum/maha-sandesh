@@ -1606,6 +1606,98 @@ html, body {
 }
 
 
+/* WhatsApp Alert Sender card */
+.wa-card {
+  background: #ffffff;
+  border: 1px solid var(--slate-200);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+}
+
+.wa-card-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--slate-200);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background-color: var(--slate-50);
+}
+
+.wa-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.wa-pill-ok { background: var(--green-100); color: var(--green-800); border-color: #bbf7d0; }
+.wa-pill-warn { background: var(--amber-100); color: var(--amber-800); border-color: #fde68a; }
+.wa-pill-bad { background: var(--red-100); color: var(--red-700); border-color: #fecaca; }
+.wa-pill-neutral { background: var(--slate-100); color: var(--slate-600); border-color: var(--slate-200); }
+
+.wa-refresh-btn {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--admin-navy-700);
+  background: #ffffff;
+  border: 1px solid var(--slate-300);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.wa-refresh-btn:hover { background: var(--admin-navy-50); }
+.wa-refresh-btn:focus-visible { outline: 2px solid var(--admin-navy-600); outline-offset: 2px; }
+
+.wa-card-body {
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.wa-qr-wrap {
+  flex: 0 0 auto;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid var(--slate-200);
+  border-radius: 8px;
+  line-height: 0;
+}
+.wa-qr-wrap img { display: block; width: 232px; height: 232px; }
+.wa-qr-wrap.hidden { display: none; }
+
+.wa-text { min-width: 0; }
+
+.wa-status-text {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--slate-800);
+}
+
+.wa-steps {
+  margin: 10px 0 0 18px;
+  font-size: 0.85rem;
+  color: var(--slate-700);
+  display: grid;
+  gap: 4px;
+}
+.wa-steps.hidden { display: none; }
+
+.wa-meta {
+  margin-top: 10px;
+  font-size: 0.75rem;
+  color: var(--slate-500);
+}
+
+@media (max-width: 768px) {
+  .wa-card-body { flex-direction: column; align-items: flex-start; }
+}
+
+
 /* Responsive Styles */
 @media (max-width: 1200px) {
   .kpi-metrics-grid {
