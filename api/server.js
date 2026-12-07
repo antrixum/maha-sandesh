@@ -5,7 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
@@ -626,13 +626,29 @@ app.delete("/api/profile", async (req, res) => {
 // Admin API Endpoints
 // -----------------------------------------------------------------------------
 
-const ADMIN_USER = (process.env.ADMIN_USER || "admin").trim();
-const ADMIN_PASS = (process.env.ADMIN_PASS || "admin123").trim();
-const ADMIN_ACTIVE_SESSIONS = new Set();
+// Credentials come only from ADMIN_USER / ADMIN_PASS. There are no built-in
+// defaults: if either is unset, admin login is disabled.
+const ADMIN_USER = (process.env.ADMIN_USER || "").trim();
+const ADMIN_PASS = (process.env.ADMIN_PASS || "").trim();
+const ADMIN_LOGIN_ENABLED = Boolean(ADMIN_USER && ADMIN_PASS);
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+// token -> expiry (ms). In memory: sessions end when the API restarts.
+const ADMIN_ACTIVE_SESSIONS = new Map();
+
+if (!ADMIN_LOGIN_ENABLED) {
+  console.warn("ADMIN_USER / ADMIN_PASS not set: admin login is disabled.");
+}
+
+// Constant-time string comparison (hash first so lengths always match)
+function safeEqual(a, b) {
+  const ha = createHash("sha256").update(String(a)).digest();
+  const hb = createHash("sha256").update(String(b)).digest();
+  return timingSafeEqual(ha, hb);
+}
 
 function generateAdminToken() {
-  const token = `adm_${Date.now()}_${Math.random().toString(36).substring(2, 12)}`;
-  ADMIN_ACTIVE_SESSIONS.add(token);
+  const token = `adm_${randomBytes(32).toString("hex")}`;
+  ADMIN_ACTIVE_SESSIONS.set(token, Date.now() + ADMIN_SESSION_TTL_MS);
   return token;
 }
 
@@ -642,7 +658,9 @@ function verifyAdminSession(req, res, next) {
     return res.status(401).json({ error: "Administrator session required." });
   }
   const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-  if (!ADMIN_ACTIVE_SESSIONS.has(token) && token !== ADMIN_PASS && token !== "admin123") {
+  const expiresAt = ADMIN_ACTIVE_SESSIONS.get(token);
+  if (!expiresAt || expiresAt < Date.now()) {
+    ADMIN_ACTIVE_SESSIONS.delete(token);
     return res.status(403).json({ error: "Invalid or expired admin session token." });
   }
   next();
@@ -651,54 +669,29 @@ function verifyAdminSession(req, res, next) {
 // Admin Login
 app.post("/api/admin/login", (req, res) => {
   try {
+    if (!ADMIN_LOGIN_ENABLED) {
+      return res.status(503).json({ error: "Admin login is not configured on this server." });
+    }
+
     const { username, password } = req.body || {};
     const inputUser = String(username || "").trim().toLowerCase();
     const inputPass = String(password || "").trim();
 
-    const normalizedUser = inputUser.replace(/\s+/g, " ");
-    const isPraveenPardeshi =
-      normalizedUser === "praveen pardeshi" ||
-      normalizedUser === "praveen.pardeshi" ||
-      normalizedUser === "praveen_pardeshi" ||
-      normalizedUser === "praveen" ||
-      normalizedUser === "praveen.pardeshi@mahagrinfo.gov.in" ||
-      normalizedUser === "praveen.pardeshi@mahasanket.gov.in" ||
-      normalizedUser === "praveen.pardeshi@mitra.gov.in";
-
-    const isValidUser =
-      inputUser === ADMIN_USER.toLowerCase() ||
-      inputUser === "admin" ||
-      inputUser === "admin@mahagrinfo.gov.in" ||
-      inputUser === "admin@mahasanket.gov.in" ||
-      isPraveenPardeshi;
-
-    const isValidPass =
-      inputPass === ADMIN_PASS ||
-      inputPass === "admin123" ||
-      inputPass === "admin";
+    const isValidUser = safeEqual(inputUser, ADMIN_USER.toLowerCase());
+    const isValidPass = safeEqual(inputPass, ADMIN_PASS);
 
     if (!isValidUser || !isValidPass) {
-      return res.status(401).json({
-        error: "Invalid administrator credentials. Default logins: admin or Praveen Pardeshi.",
-      });
+      return res.status(401).json({ error: "Invalid administrator credentials." });
     }
 
     const token = generateAdminToken();
-    const adminProfile = isPraveenPardeshi
-      ? {
-          username: "Praveen Pardeshi",
-          role: "",
-          department: "Planning Department",
-          name: "Praveen Pardeshi",
-          displayName: "Praveen Pardeshi",
-        }
-      : {
-          username: ADMIN_USER,
-          role: "SuperAdmin",
-          department: "Planning Department",
-          name: "Operations Administrator",
-          displayName: "Admin",
-        };
+    const adminProfile = {
+      username: ADMIN_USER,
+      role: "SuperAdmin",
+      department: "Planning Department",
+      name: "Operations Administrator",
+      displayName: "Admin",
+    };
 
     res.json({
       success: true,

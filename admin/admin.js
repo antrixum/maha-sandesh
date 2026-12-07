@@ -102,8 +102,6 @@
     loginError: document.getElementById("login-error-alert"),
     loginBtnSpinner: document.getElementById("login-btn-spinner"),
     loginBtnText: document.getElementById("login-btn-text"),
-    btnAutofill: document.getElementById("btn-autofill-creds"),
-    btnAutofillPraveen: document.getElementById("btn-autofill-praveen"),
     adminLogoutBtn: document.getElementById("admin-logout-btn"),
     adminDisplayName: document.getElementById("admin-display-name"),
     adminDisplayRole: document.getElementById("admin-display-role"),
@@ -1678,20 +1676,6 @@
   function bindEvents() {
     // Login form
     el.loginForm.addEventListener("submit", handleLogin);
-
-    // Autofill default credentials
-    el.btnAutofill?.addEventListener("click", () => {
-      el.userInput.value = "admin";
-      el.passInput.value = "admin123";
-      showToast("Default credentials filled (admin / admin123)", "🔑");
-    });
-
-    // Autofill Praveen Pardeshi credentials
-    el.btnAutofillPraveen?.addEventListener("click", () => {
-      el.userInput.value = "Praveen Pardeshi";
-      el.passInput.value = "admin123";
-      showToast("Credentials filled for Praveen Pardeshi", "🛡️");
-    });
 
     // Logout
     el.adminLogoutBtn?.addEventListener("click", handleLogout);
