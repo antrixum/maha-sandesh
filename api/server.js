@@ -47,7 +47,7 @@ app.get("/health", (req, res) => {
 const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||
-  "https://uhlncqrevycxtxtdydav.supabase.co"
+  "https://ahujarmjeujiyilspmjt.supabase.co"
 ).replace(/^['"]+|['"]+$/g, "").trim().replace(/\/+$/, "");
 
 const SUPABASE_KEY = (

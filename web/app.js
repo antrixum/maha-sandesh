@@ -28,7 +28,7 @@
     return String(val).trim().replace(/^['"]+|['"]+$/g, "").trim();
   }
 
-  let rawSupabaseUrl = cleanEnvStr(window.__SUPABASE_URL__ || "https://uhlncqrevycxtxtdydav.supabase.co");
+  let rawSupabaseUrl = cleanEnvStr(window.__SUPABASE_URL__ || "https://ahujarmjeujiyilspmjt.supabase.co");
   if (rawSupabaseUrl && !rawSupabaseUrl.startsWith("http://") && !rawSupabaseUrl.startsWith("https://")) {
     rawSupabaseUrl = "https://" + rawSupabaseUrl;
   }
