@@ -169,7 +169,8 @@ def evaluate_gr_newsworthiness(marathi_text: str, gr_title: str = "") -> Dict[st
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    from genai_client import make_genai_client
+    client = make_genai_client(GEMINI_API_KEY)
 
     prompt = f"""You are the Chief News Editor for a top Maharashtra Regional News Network (like ABP Majha, Lokmat, Maharashtra Times).
 Analyze this official Maharashtra Government Resolution (GR) and generate a natural, professional breaking news post.

@@ -175,11 +175,8 @@ _genai_client = None
 def get_genai_client():
     global _genai_client
     if _genai_client is None:
-        from google import genai
-        key = GEMINI_API_KEY or os.getenv("GEMINI_API_KEY")
-        if not key:
-            raise ValueError("GEMINI_API_KEY is not configured in environment")
-        _genai_client = genai.Client(api_key=key)
+        from genai_client import make_genai_client
+        _genai_client = make_genai_client(GEMINI_API_KEY or os.getenv("GEMINI_API_KEY"))
     return _genai_client
 
 def classify_with_gemini(

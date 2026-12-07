@@ -21,9 +21,11 @@ from dotenv import load_dotenv
 load_dotenv()
 load_dotenv(Path(__file__).parent / ".env")
 
-API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-if not API_KEY:
-    print("Error: GEMINI_API_KEY not found in environment.", file=sys.stderr)
+sys.path.insert(0, str(Path(__file__).parent))
+from genai_client import gemini_configured, make_genai_client
+
+if not gemini_configured():
+    print("Error: set GEMINI_API_KEY, or GEMINI_USE_VERTEX=true with GOOGLE_CLOUD_PROJECT.", file=sys.stderr)
     sys.exit(1)
 
 # =========================================================================
@@ -181,7 +183,7 @@ def normalize_vector(vec):
 
 def main():
     print(f"[*] Initializing Gemini Client to build embeddings for {len(MAHARASHTRA_ADMINISTRATIVE_TERMS)} terms...")
-    client = genai.Client(api_key=API_KEY)
+    client = make_genai_client(for_embeddings=True)
 
     indexed_items = []
     batch_size = 15

@@ -480,10 +480,10 @@ class AuthenticGRCanvas(canvas.Canvas):
 
 class GRTranslator:
     def __init__(self, api_key: Optional[str] = None):
+        from genai_client import make_genai_client
         self.api_key = api_key or GEMINI_API_KEY or os.getenv("GEMINI_API_KEY", "").strip()
-        if not self.api_key:
-            raise ValueError("GEMINI_API_KEY is not set. Please configure GEMINI_API_KEY in your environment variables.")
-        self.client = genai.Client(api_key=self.api_key)
+        self.client = make_genai_client(self.api_key)
+        self.embedding_client = make_genai_client(self.api_key, for_embeddings=True)
         self.candidate_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
 
     def extract_content_from_pdf(self, pdf_path: str) -> Dict[str, Any]:
@@ -589,7 +589,7 @@ class GRTranslator:
         marathi_text = extraction.get("text", "")
 
         # Step 2: Query Local Glossary / Vector DB (Semantic Vector Search + Lexical Verification)
-        glossary_matches = query_glossary_matches(marathi_text, client=self.client)
+        glossary_matches = query_glossary_matches(marathi_text, client=self.embedding_client)
         glossary_instructions = ""
         if glossary_matches:
             glossary_lines = [f'- "{k}" -> "{v}"' for k, v in glossary_matches.items()]
