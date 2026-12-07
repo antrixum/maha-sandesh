@@ -12,7 +12,7 @@ import { scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
 import {
   initWhatsApp,
   isWhatsAppInitializing,
-  isWhatsAppReady,
+  getWhatsAppState,
   shutdownWhatsApp,
   waitForWhatsAppInit,
 } from "./services/whatsappClient.js";
@@ -252,10 +252,13 @@ app.get("/crash", () => {
 });
 
 app.get("/health", (_request: Request, response: Response) => {
-  response.json({
-    status: "ok",
+  // 503 when WhatsApp gave up, so the container health check reports it
+  // (waiting for a QR scan is "initialising", not a failure).
+  const whatsapp = getWhatsAppState();
+  response.status(whatsapp === "failed" ? 503 : 200).json({
+    status: whatsapp === "failed" ? "degraded" : "ok",
     environment: config.environment,
-    whatsapp: isWhatsAppReady() ? "ready" : "initialising",
+    whatsapp,
     isScrapeRunning,
     isCleanupRunning,
     tables: config.supabase

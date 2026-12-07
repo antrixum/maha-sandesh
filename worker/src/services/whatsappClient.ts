@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { chromium as playwrightChromium } from "playwright";
 import { loadConfig } from "../config/index.js";
@@ -27,6 +28,8 @@ const AUTHENTICATED_READY_FALLBACK_MS = 10_000;
 let lastSendAt = 0;
 let reconnecting = false;
 let loggedOut = false;
+// Set when every init attempt failed; cleared once the client is ready again.
+let initFailed = false;
 
 function printQrToConsole(qr: string): void {
   // Written straight to stdout (not through the logger) so the QR shows up in
@@ -350,6 +353,35 @@ async function destroyClient(): Promise<void> {
   }
 }
 
+/**
+ * Chromium leaves Singleton{Lock,Socket,Cookie} in the profile while running. When
+ * the process dies without cleaning up (container recreated, OOM kill), the next
+ * launch sees a lock held by "another computer" (the old container's hostname)
+ * and refuses to start. Only one worker ever uses this profile, so locks present
+ * before we launch are always stale.
+ */
+async function clearStaleChromiumLocks(sessionDirectory: string): Promise<void> {
+  let entries: string[];
+  try {
+    entries = await readdir(sessionDirectory);
+  } catch {
+    return; // no session yet
+  }
+  // LocalAuth keeps the Chromium profile in <dataPath>/session[-<clientId>]
+  const profiles = entries.filter((e) => e === "session" || e.startsWith("session-"));
+  for (const profile of profiles) {
+    for (const lock of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) {
+      const lockPath = join(sessionDirectory, profile, lock);
+      try {
+        // rm with force: also removes dangling symlinks (these are symlinks)
+        await rm(lockPath, { force: true });
+      } catch (err) {
+        log.warn(`Could not remove stale Chromium lock ${lockPath}: ${String(err)}`);
+      }
+    }
+  }
+}
+
 function connectClient(): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -482,7 +514,9 @@ async function initWithRetries(): Promise<void> {
 
     try {
       log.info(`Starting init (attempt ${attempt}/${MAX_INIT_ATTEMPTS})`);
+      await clearStaleChromiumLocks(getWhatsAppConfig().sessionDirectory);
       await connectClient();
+      initFailed = false;
       return;
     } catch (err) {
       if (shuttingDown) return;
@@ -493,6 +527,7 @@ async function initWithRetries(): Promise<void> {
 
       if (attempt === MAX_INIT_ATTEMPTS) {
         initPromise = null;
+        initFailed = true;
         throw err instanceof Error ? err : new Error(msg);
       }
 
@@ -514,6 +549,12 @@ export function initWhatsApp(): Promise<void> {
 
 export function isWhatsAppReady(): boolean {
   return verifyWhatsAppSession();
+}
+
+/** "failed" means every init attempt failed and nothing is retrying. */
+export function getWhatsAppState(): "ready" | "initialising" | "failed" {
+  if (isWhatsAppReady()) return "ready";
+  return initFailed && !initPromise ? "failed" : "initialising";
 }
 
 export async function waitAfterScrapeBeforeWhatsApp(): Promise<void> {
