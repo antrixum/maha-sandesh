@@ -8,7 +8,6 @@ import { createLogger } from "../lib/logger.js";
 const require = createRequire(import.meta.url);
 const { Client, LocalAuth } = require("whatsapp-web.js") as typeof import("whatsapp-web.js");
 const qrcodeTerminal = require("qrcode-terminal") as typeof import("qrcode-terminal");
-import { toBuffer } from "qrcode";
 
 const log = createLogger("whatsapp");
 
@@ -28,92 +27,16 @@ const AUTHENTICATED_READY_FALLBACK_MS = 10_000;
 let lastSendAt = 0;
 let reconnecting = false;
 let loggedOut = false;
-let discordQrMessageId: string | null = null;
 
-async function sendDiscordQR(qr: string) {
-  const webhookUrl = process.env.DISCORD_QR_WEBHOOK_URL;
-  if (!webhookUrl) return;
-
-  const payload = {
-    embeds: [
-      {
-        title: "📲 WhatsApp Login Required",
-        description: "The Government Resolution scraper has lost its WhatsApp authentication.\n\nPlease scan this QR code using the WhatsApp app on your phone to log the bot back in.\n\n*(This QR code will automatically update itself every 20 seconds as it regenerates)*",
-        color: 0x25D366,
-        image: { url: "attachment://qrcode.png" },
-        footer: { text: "Generated locally (No external API)" },
-        timestamp: new Date().toISOString()
-      }
-    ],
-    attachments: [
-      { id: 0, filename: "qrcode.png" }
-    ]
-  };
-
-  try {
-    const qrBuffer = await toBuffer(qr, { type: "png", width: 400 });
-    const formData = new FormData();
-    formData.append("files[0]", new Blob([qrBuffer as any], { type: "image/png" }), "qrcode.png");
-    formData.append("payload_json", JSON.stringify(payload));
-
-    if (discordQrMessageId) {
-      // Edit the existing message so we don't spam the channel
-      await fetch(`${webhookUrl}/messages/${discordQrMessageId}`, {
-        method: "PATCH",
-        body: formData
-      });
-      log.info("Updated existing Discord QR code message");
-    } else {
-      // Send a new message and capture its ID (requires ?wait=true)
-      const targetUrl = new URL(webhookUrl);
-      targetUrl.searchParams.set("wait", "true");
-      const response = await fetch(targetUrl.toString(), {
-        method: "POST",
-        body: formData
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        discordQrMessageId = data.id;
-        log.info("Sent new Discord QR code message");
-      }
-    }
-  } catch (err) {
-    log.error("Failed to send QR code to Discord webhook", err);
-  }
-}
-
-async function sendDiscordSuccess() {
-  const webhookUrl = process.env.DISCORD_QR_WEBHOOK_URL;
-  
-  // If we didn't just generate a QR code, or we already sent the success message, skip!
-  if (!webhookUrl || !discordQrMessageId) return;
-  
-  // Instantly reset the ID so if WhatsApp fires 'authenticated' 3 times in a row,
-  // the 2nd and 3rd times will instantly return and not spam Discord.
-  discordQrMessageId = null; 
-
-  const payload = {
-    embeds: [
-      {
-        title: "✅ WhatsApp Authenticated",
-        description: "The bot has successfully logged in and is ready to send messages!",
-        color: 0x25D366,
-        timestamp: new Date().toISOString()
-      }
-    ]
-  };
-
-  try {
-    await fetch(webhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    log.info("Sent Discord success message");
-  } catch (err) {
-    log.error("Failed to send Discord webhook on success", err);
-  }
+function printQrToConsole(qr: string): void {
+  // Written straight to stdout (not through the logger) so the QR shows up in
+  // `docker logs` whatever LOG_LEVEL is; production defaults to error-only.
+  console.log("");
+  console.log("=".repeat(64));
+  console.log(" WhatsApp login required: scan this QR with WhatsApp > Linked devices");
+  console.log(" (it is replaced by a new code about every 20 seconds)");
+  console.log("=".repeat(64));
+  qrcodeTerminal.generate(qr, { small: true });
 }
 
 function getWhatsAppConfig() {
@@ -123,22 +46,7 @@ function getWhatsAppConfig() {
 async function handleLogout(): Promise<void> {
   loggedOut = true;
   
-  // Notify Discord that logout happened
-  const qrWebhookUrl = process.env.DISCORD_QR_WEBHOOK_URL;
-  if (qrWebhookUrl) {
-    fetch(qrWebhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        embeds: [{
-          title: "⚠️ WhatsApp Logged Out",
-          description: "Your phone has been unlinked! The server is automatically wiping the session and generating a new QR code...",
-          color: 0xFFA500, // Orange
-          timestamp: new Date().toISOString()
-        }]
-      })
-    }).catch(() => {});
-  }
+  console.log("WhatsApp logged out: wiping the session; a new QR code will be printed here shortly.");
 
   // Destroy the client so Chromium releases file handles (prevents Windows EBUSY)
   await destroyClient();
@@ -485,18 +393,14 @@ function connectClient(): Promise<void> {
     });
 
     client.on("qr", (qr: string) => {
-      log.info("QR code generated — waiting for scan");
-      qrcodeTerminal.generate(qr, { small: true });
-      
-      // Send/update the QR code on Discord!
-      void sendDiscordQR(qr);
+      printQrToConsole(qr);
     });
 
     client.on("authenticated", () => {
       if (hasAuthenticated) return;
       hasAuthenticated = true;
       log.info("Authenticated — session saved");
-      void sendDiscordSuccess(); // Update the discord message to show success!
+      console.log("WhatsApp authenticated: session saved");
 
       if (!settled && !ready) {
         if (fallbackTimer) clearTimeout(fallbackTimer);

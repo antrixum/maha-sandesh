@@ -1,0 +1,22 @@
+# Build context is the repo root for all three images (api/, translator/,
+# worker/ Dockerfiles). Keep local state and secrets out of it.
+**/node_modules
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+!**/.env.example
+**/.wwebjs_auth
+**/.wwebjs_cache
+**/dist
+**/*.log
+.git
+.github
+.vscode
+.idea
+deploy
+scratch
+worker/data
+worker/government-resolutions.json

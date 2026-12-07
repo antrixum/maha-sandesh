@@ -1,3 +1,5 @@
+# LEGACY: not used in production. maha-sandesh runs as Docker containers on AG1
+# (https://mahasandesh.antrixum.com); see README.md and .github/workflows/build-deploy.yml.
 services:
   # API (api/) — also serves web/ and admin/ same-origin unless SERVE_FRONTENDS=false
   - type: web

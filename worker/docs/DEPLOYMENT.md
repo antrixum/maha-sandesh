@@ -1,3 +1,12 @@
+> **Production has moved to Docker on AG1.** The worker now runs as the `mahasandesh-worker` container (image `ghcr.io/antrixum/mahasandesh-worker`, built from `worker/Dockerfile` and deployed by `.github/workflows/build-deploy.yml`; see the repo README). This VM guide is kept for reference only.
+>
+> **Moving the WhatsApp session from a VM to AG1** (optional; otherwise just scan a new QR):
+> 1. On the VM, stop the worker so only one copy ever runs: `pm2 stop gov-server` or `sudo systemctl stop gov-server`, then `tar czf wwebjs.tgz -C ~/workspace/gov/gov-server .wwebjs_auth` (adjust the path).
+> 2. Copy `wwebjs.tgz` to AG1, then load it into the volume before the worker first starts:
+>    `docker run --rm -v mahasandesh-wwebjs:/dst -v "$PWD":/src alpine sh -c 'tar xzf /src/wwebjs.tgz -C /tmp && cp -a /tmp/.wwebjs_auth/. /dst/ && chown -R 1001:1001 /dst'`
+>    (`1001` is `pwuser` in the Playwright image; check with `docker run --rm --entrypoint id ghcr.io/antrixum/mahasandesh-worker:main`.)
+> 3. Start or redeploy, then check `docker logs -f mahasandesh-worker`. If a QR code is printed there, scan it with WhatsApp > Linked devices.
+
 # Deploying gov-server on Google Cloud (e2-micro)
 
 > **Monorepo note:** gov-server now lives in the `worker/` folder of the maha-sandesh repo. To deploy from there, clone `https://github.com/antrixum/maha-sandesh.git` and run every command below from `maha-sandesh/worker`, wherever this guide says `gov-server/`. The PM2 app and systemd service keep the name `gov-server`.
@@ -232,7 +241,7 @@ cd ~/workspace/gov/gov-server
 node dist/index.js
 ```
 
-On first run, a QR code prints in the terminal. Scan it with WhatsApp mobile app. Session is saved to `.wwebjs_auth/` — subsequent restarts skip the QR step.
+On first run, a QR code prints in the terminal (it is only printed to the console, never sent to Discord). Scan it with WhatsApp mobile app. Session is saved to `.wwebjs_auth/` — subsequent restarts skip the QR step.
 
 Stop with `Ctrl+C` after confirming it works, then set up systemd below.
 

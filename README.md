@@ -10,7 +10,7 @@
 * **34 Ministry Explorer:** Instant search across all 34 ministries with Marathi & English subject categorization.
 * **5D AI Intelligence:** Real-time extraction of Intent (Tenders, Subsidies, Fund Sanctions, Service Rules), Audience Scope, Target Beneficiary, and Geography.
 * **Secure Web Service Backend:** Node.js Express server (`server.js`) that safely interfaces with Supabase (`gov-users-v2`) using your `SUPABASE_SERVICE_ROLE_KEY`.
-* **Zero CORS / AdBlocker Free:** Browser talks to same-origin relative endpoints (`/api/auth/*`, `/api/preferences`), eliminating all `Failed to fetch` errors caused by adblockers/Brave shields.
+* **Same-origin API / AdBlocker Free:** The browser talks to same-origin relative endpoints (`/api/auth/*`, `/api/preferences`), avoiding `Failed to fetch` errors caused by adblockers/Brave shields. (The API itself still enables permissive CORS for standalone static hosting.)
 * **WhatsApp Notification Stream:** Real-time smartphone simulator demonstrating exact message formatting before subscribing.
 
 ---
@@ -25,7 +25,7 @@ Each folder deploys on its own:
 | `translator/` | Gemini Marathi→English GR translation service (HTTP) and its output files | Python 3 |
 | `web/` | Public portal (static) | any static host |
 | `admin/` | Admin console (static) | any static host |
-| `worker/` | Background worker: scrapes new GRs, classifies them with Gemini, stores them in Supabase and sends WhatsApp alerts. Deployed on a VM (see `worker/docs/DEPLOYMENT.md`) | Node + Python 3 |
+| `worker/` | Background worker: scrapes new GRs, classifies them with Gemini, stores them in Supabase and sends WhatsApp alerts. Runs as a single container on AG1 | Node + Python 3 |
 | `db/` | Supabase users-table schema shared by `api/` and `worker/` | SQL |
 
 `scripts/build-static.mjs` builds `web/` or `admin/` into `dist/<name>/` for standalone static hosting.
@@ -48,13 +48,45 @@ cd worker && npm install && npm run install:browsers && npm run python:install &
 
 ---
 
-## 🌐 Deploying to Render
+## 🌐 Production: Docker on AG1 (https://mahasandesh.antrixum.com)
 
-`render.yaml` defines two web services:
+Production runs as three containers on **app-group-1 (AG1)**. The stack definition (compose service, nginx vhost, TLS) lives in [`antrixum/central-deployment-hub`](https://github.com/antrixum/central-deployment-hub) under `app-group-1/`.
 
-* **gr-portal** (Node): build `npm install --prefix api`, start `node api/server.js`. Env: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_GOV_USERS_TABLE`, `ADMIN_USER`, `ADMIN_PASS`, and `TRANSLATOR_URL` (the public URL of gr-translator).
-* **gr-translator** (Python): build `pip install -r translator/requirements.txt`, start `python translator/server.py`. Env: `GEMINI_API_KEY`, `GR_TRANSLATION_LOG_WEBHOOK`. `TRANSLATOR_API_KEY` is generated and shared with gr-portal.
+| Container | Image | Built from | Notes |
+|---|---|---|---|
+| `mahasandesh-api` | `ghcr.io/antrixum/mahasandesh-api` | `api/Dockerfile` (+ `web/`, `admin/`) | :3000. nginx sends `mahasandesh.antrixum.com` here |
+| `mahasandesh-translator` | `ghcr.io/antrixum/mahasandesh-translator` | `translator/Dockerfile` | :8001, internal only. Output in the `mahasandesh-translations` volume |
+| `mahasandesh-worker` | `ghcr.io/antrixum/mahasandesh-worker` | `worker/Dockerfile` | internal only. **Exactly one instance.** WhatsApp session in the `mahasandesh-wwebjs` volume, data in `mahasandesh-worker-data` |
 
-The worker is normally run on a VM, but a commented-out Render entry with `rootDir: worker` is included.
+All Dockerfiles build from the repo root, e.g. `docker build -f worker/Dockerfile -t mahasandesh-worker .`
 
-Optional: deploy `web/` and `admin/` as static sites (examples are commented out in `render.yaml`). Set `API_BASE` to the gr-portal URL, and optionally `SERVE_FRONTENDS=false` on gr-portal.
+### CI/CD (`.github/workflows/build-deploy.yml`)
+
+Every push to `main`:
+
+1. detects which services changed (`api/`, `web/`, `admin/` → api; `translator/`; `worker/`)
+2. runs the checks (API syntax, translator compile, worker typecheck + build + matching tests)
+3. builds and pushes only the changed images as `:main` and `:sha-<commit>`
+4. SSHes to AG1 and runs `docker compose pull` + `up -d --no-deps` for the three mahasandesh containers. Only containers whose image changed are recreated; nginx and the other AG1 apps aren't touched. It then waits for the health checks and calls `https://mahasandesh.antrixum.com/health` and `/api/health` through nginx.
+
+"Run workflow" by hand rebuilds everything; tick **deploy_only** to just redeploy the current `:main` images.
+
+Repo secrets: `AG1_SERVER_IP`, `AG1_SERVER_USER`, `AG1_SERVER_PASSWORD` (same as central-deployment-hub), optional `CR_PAT`.
+
+### Configuration on the server
+
+Secrets are never in git. Each container reads `/root/mahasandesh-<service>.env` on AG1 (`chmod 600`), which the hub's "Deploy App Group 1" workflow copies next to the compose file. Templates: [`deploy/env/`](deploy/env/). `TRANSLATOR_API_KEY` must be the same in the api and translator files.
+
+### WhatsApp login
+
+The worker prints the WhatsApp QR code to its console (it is not sent anywhere else). On first start, or after the phone unlinks:
+
+```bash
+docker logs -f mahasandesh-worker   # scan with WhatsApp > Linked devices
+```
+
+The session is kept in the `mahasandesh-wwebjs` volume, so redeploys don't ask again.
+
+### Legacy: Render
+
+`render.yaml` (gr-portal + gr-translator) is kept for reference only and is not used in production.

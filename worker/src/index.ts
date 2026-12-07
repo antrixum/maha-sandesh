@@ -144,7 +144,6 @@ async function sendDiscordHeartbeat(stats: HeartbeatStats | number): Promise<voi
 
 function sendShutdownNotificationSync(signal: string): void {
   const webhooks = [
-    process.env.DISCORD_QR_WEBHOOK_URL,
     process.env.DISCORD_ERROR_WEBHOOK_URL,
   ].filter(Boolean) as string[];
 
@@ -304,34 +303,7 @@ app.listen(config.port, () => {
 
 log.info(`Server started — WhatsApp initializing, Supabase=${isSupabaseConfigured() ? "configured" : "NOT configured"}`);
 
-async function sendStartupNotification(): Promise<void> {
-  const webhooks = [
-    process.env.DISCORD_QR_WEBHOOK_URL,
-  ].filter(Boolean) as string[];
-
-  if (!webhooks.length) return;
-
-  const payload = JSON.stringify({
-    embeds: [{
-      title: "🟢 Server Online",
-      description: `The government resolution server has started successfully and WhatsApp is connected.`,
-      color: 0x00FF00,
-      timestamp: new Date().toISOString()
-    }]
-  });
-
-  await Promise.all(webhooks.map(url =>
-    fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: payload
-    }).catch(() => {})
-  ));
-}
-
-initWhatsApp().then(() => {
-  void sendStartupNotification();
-}).catch((error) => {
+initWhatsApp().catch((error) => {
   log.error("Failed to initialise WhatsApp", error);
 });
 

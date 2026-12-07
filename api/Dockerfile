@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+# maha-sandesh API: Express on :3000, also serving web/ and admin/ same-origin.
+# Build from the repo root:  docker build -f api/Dockerfile -t mahasandesh-api .
+FROM node:22-alpine
+
+ENV NODE_ENV=production \
+    PORT=3000
+
+WORKDIR /app/api
+COPY api/package.json api/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+COPY api/server.js ./
+COPY web/ /app/web/
+COPY admin/ /app/admin/
+
+USER node
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1
+
+CMD ["node", "server.js"]
