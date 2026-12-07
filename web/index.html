@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=20261014_v6">
+  <link rel="stylesheet" href="/style.css?v=20261207_v7">
 </head>
 <body>
 
@@ -348,6 +348,14 @@
                     <span class="key-rule-text">Your 4-digit Birth Year will be your password.</span>
                   </div>
                 </div>
+              </div>
+
+              <!-- Messaging consent (required to create an alert profile) -->
+              <div class="form-group consent-group" style="margin-top: 1.15rem;">
+                <label class="consent-label" for="reg-consent">
+                  <input type="checkbox" id="reg-consent" required>
+                  <span>I agree to receive Government Resolution alerts, account notifications and verification codes from MahaSandesh (Antrixum Systems Pvt Ltd) by SMS and WhatsApp at the number above. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span>
+                </label>
               </div>
 
               <!-- Register CTA -->
@@ -961,6 +969,11 @@
       <p class="footer-legal">
         Official government resolutions are publicly published by the Government of Maharashtra at <a href="https://gr.maharashtra.gov.in" target="_blank" rel="noopener">gr.maharashtra.gov.in</a>. This service provides structured notifications and does not represent official political endorsement.
       </p>
+      <nav class="footer-legal-links" aria-label="Legal">
+        <a href="/terms">Terms of Service</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/sms-consent">SMS Consent</a>
+      </nav>
       <div class="footer-admin-bar">
         <a href="/admin" class="footer-admin-link">🔒 Administrator Portal (अधिकारी लॉगिन)</a>
       </div>
@@ -978,6 +991,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/config.js"></script>
-  <script src="/app.js?v=20261014_v6"></script>
+  <script src="/app.js?v=20261207_v7"></script>
 </body>
 </html>

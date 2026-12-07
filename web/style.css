@@ -4213,3 +4213,31 @@ html, body {
 }
 
 
+
+/* Sign-up messaging consent + footer legal links */
+.consent-label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.consent-label input[type="checkbox"] {
+  margin-top: 0.2rem;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  accent-color: var(--wa-green);
+}
+.consent-label a { color: var(--accent-blue); }
+.footer-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin: 0.75rem 0;
+  font-size: 0.85rem;
+}
+.footer-legal-links a { color: inherit; opacity: 0.85; }
+.footer-legal-links a:hover { opacity: 1; }

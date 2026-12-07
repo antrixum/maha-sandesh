@@ -251,7 +251,7 @@ app.get("/api/health", (req, res) => {
 // Register User
 app.post("/api/auth/register", async (req, res) => {
   try {
-    const { phone, first_name, last_name, dob } = req.body;
+    const { phone, first_name, last_name, dob, messaging_consent } = req.body;
     const rawDigits = extractPhoneDigits(phone);
     const last10 = rawDigits.slice(-10);
 
@@ -330,6 +330,11 @@ app.post("/api/auth/register", async (req, res) => {
       interests: JSON.stringify(authMeta),
       updated_at: new Date().toISOString(),
     };
+    // Messaging opt-in from the sign-up checkbox. upsertUserRecord drops these if the columns don't exist yet.
+    if (messaging_consent === true) {
+      newUserPayload.messaging_consent = true;
+      newUserPayload.messaging_consent_at = new Date().toISOString();
+    }
 
     const savedUser = await upsertUserRecord(newUserPayload);
 
@@ -1129,6 +1134,13 @@ if (SERVE_FRONTENDS && fs.existsSync(WEB_DIR)) {
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
     res.sendFile(path.join(WEB_DIR, "algorithm.html"));
   });
+  // Legal pages (privacy, terms, SMS consent) at clean URLs, e.g. /privacy -> web/privacy.html
+  for (const page of ["privacy", "terms", "sms-consent"]) {
+    app.get([`/${page}`, `/${page}.html`], (req, res) => {
+      res.setHeader("Cache-Control", "no-cache, must-revalidate");
+      res.sendFile(path.join(WEB_DIR, `${page}.html`));
+    });
+  }
   app.use(express.static(WEB_DIR, staticOptions()));
 }
 

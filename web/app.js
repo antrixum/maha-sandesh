@@ -954,6 +954,13 @@
       return;
     }
 
+    const consentBox = document.getElementById("reg-consent");
+    if (consentBox && !consentBox.checked) {
+      showGlobalBanner("Please tick the consent box to receive GR alerts before creating your profile.", "error");
+      consentBox.focus();
+      return;
+    }
+
     setBtnLoading(el.registerSubmitBtn, true);
     showGlobalBanner("", "");
 
@@ -968,6 +975,7 @@
           first_name: firstName,
           last_name: lastName,
           dob: dob,
+          messaging_consent: true,
         }),
       });
 
