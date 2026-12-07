@@ -15,8 +15,8 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
-      - key: GEMINI_API_KEY
-        sync: false
+      - key: GOOGLE_CLOUD_PROJECT
+        value: mahasandesh-prod
       - key: DISCORD_HEARTBEAT_WEBHOOK_URL
         sync: false
       - key: DISCORD_PROCESSED_GR_WEBHOOK_URL

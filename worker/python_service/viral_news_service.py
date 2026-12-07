@@ -41,7 +41,6 @@ TRACKING_FILE = DATA_DIR / "viral_news_tracking.json"
 load_dotenv()
 load_dotenv(GOV_SERVER_DIR / ".env")
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 DISCORD_NEWS_WEBHOOK = (
     os.getenv("DISCORD_NEWS_CARD_WEBHOOK_URL", "") or
     os.getenv("DISCORD_PROCESSED_GR_WEBHOOK_URL", "")
@@ -170,7 +169,7 @@ def evaluate_gr_newsworthiness(marathi_text: str, gr_title: str = "") -> Dict[st
     from google.genai import types
 
     from genai_client import make_genai_client
-    client = make_genai_client(GEMINI_API_KEY)
+    client = make_genai_client()
 
     prompt = f"""You are the Chief News Editor for a top Maharashtra Regional News Network (like ABP Majha, Lokmat, Maharashtra Times).
 Analyze this official Maharashtra Government Resolution (GR) and generate a natural, professional breaking news post.

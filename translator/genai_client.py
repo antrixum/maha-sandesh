@@ -1,30 +1,17 @@
-"""Builds the Gemini client for either Vertex AI or AI Studio.
+"""Builds the Gemini client. Gemini runs on Vertex AI only.
 
-Production uses Vertex AI (GEMINI_USE_VERTEX=true), which bills the Google
-Cloud project postpaid and logs in with the service account named by
-GOOGLE_APPLICATION_CREDENTIALS. Without that flag the AI Studio key in
-GEMINI_API_KEY is used, as before. Model names are the same on both.
+Usage is billed postpaid to the Google Cloud project in GOOGLE_CLOUD_PROJECT.
+Credentials come from Application Default Credentials: in production the
+service-account key named by GOOGLE_APPLICATION_CREDENTIALS, locally
+`gcloud auth application-default login`.
 
 The same file lives in translator/ and worker/python_service/; keep them in step.
 """
 import os
-from typing import Optional
 
 
-def use_vertex() -> bool:
-    return os.getenv("GEMINI_USE_VERTEX", "").strip().lower() in ("1", "true", "yes")
-
-
-def gemini_configured() -> bool:
-    if use_vertex():
-        return bool(os.getenv("GOOGLE_CLOUD_PROJECT", "").strip())
-    return bool(os.getenv("GEMINI_API_KEY", "").strip())
-
-
-def describe_backend() -> str:
-    if use_vertex():
-        return f"Vertex AI ({os.getenv('GOOGLE_CLOUD_PROJECT', '').strip()}, {vertex_location()})"
-    return "AI Studio API key"
+def vertex_project() -> str:
+    return os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
 
 
 def vertex_location() -> str:
@@ -38,17 +25,19 @@ def embedding_location() -> str:
     return os.getenv("GOOGLE_CLOUD_EMBEDDING_LOCATION", "").strip() or "asia-south1"
 
 
-def make_genai_client(api_key: Optional[str] = None, for_embeddings: bool = False):
+def gemini_configured() -> bool:
+    return bool(vertex_project())
+
+
+def describe_backend() -> str:
+    return f"Vertex AI ({vertex_project()}, {vertex_location()})"
+
+
+def make_genai_client(for_embeddings: bool = False):
     from google import genai
 
-    if use_vertex():
-        project = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
-        if not project:
-            raise ValueError("GEMINI_USE_VERTEX=true needs GOOGLE_CLOUD_PROJECT")
-        location = embedding_location() if for_embeddings else vertex_location()
-        return genai.Client(vertexai=True, project=project, location=location)
-
-    key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
-    if not key:
-        raise ValueError("GEMINI_API_KEY is not set (or set GEMINI_USE_VERTEX=true for Vertex AI)")
-    return genai.Client(api_key=key)
+    project = vertex_project()
+    if not project:
+        raise ValueError("GOOGLE_CLOUD_PROJECT is not set (Gemini runs on Vertex AI)")
+    location = embedding_location() if for_embeddings else vertex_location()
+    return genai.Client(vertexai=True, project=project, location=location)

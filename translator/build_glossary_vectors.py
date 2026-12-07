@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from genai_client import gemini_configured, make_genai_client
 
 if not gemini_configured():
-    print("Error: set GEMINI_API_KEY, or GEMINI_USE_VERTEX=true with GOOGLE_CLOUD_PROJECT.", file=sys.stderr)
+    print("Error: set GOOGLE_CLOUD_PROJECT (Gemini runs on Vertex AI).", file=sys.stderr)
     sys.exit(1)
 
 # =========================================================================

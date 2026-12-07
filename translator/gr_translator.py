@@ -106,7 +106,6 @@ try:
 except ImportError:
     pass
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GR_TRANSLATION_LOG_WEBHOOK = os.getenv("GR_TRANSLATION_LOG_WEBHOOK", "").strip()
 
 # =========================================================================
@@ -479,11 +478,10 @@ class AuthenticGRCanvas(canvas.Canvas):
 
 
 class GRTranslator:
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self):
         from genai_client import make_genai_client
-        self.api_key = api_key or GEMINI_API_KEY or os.getenv("GEMINI_API_KEY", "").strip()
-        self.client = make_genai_client(self.api_key)
-        self.embedding_client = make_genai_client(self.api_key, for_embeddings=True)
+        self.client = make_genai_client()
+        self.embedding_client = make_genai_client(for_embeddings=True)
         self.candidate_models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]
 
     def extract_content_from_pdf(self, pdf_path: str) -> Dict[str, Any]:

@@ -25,7 +25,6 @@ from pathlib import Path
 load_dotenv()
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 DISCORD_PROCESSED_WEBHOOK = os.getenv("DISCORD_PROCESSED_GR_WEBHOOK_URL")
 
 from geography import (
@@ -176,7 +175,7 @@ def get_genai_client():
     global _genai_client
     if _genai_client is None:
         from genai_client import make_genai_client
-        _genai_client = make_genai_client(GEMINI_API_KEY or os.getenv("GEMINI_API_KEY"))
+        _genai_client = make_genai_client()
     return _genai_client
 
 def classify_with_gemini(

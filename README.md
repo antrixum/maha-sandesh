@@ -35,7 +35,7 @@ Each folder deploys on its own:
 ## 🛠️ Local Development
 
 ```bash
-# Translator service (http://localhost:8001); needs GEMINI_API_KEY in translator/.env
+# Translator service (http://localhost:8001); needs GOOGLE_CLOUD_PROJECT in translator/.env and `gcloud auth application-default login` (Gemini runs on Vertex AI)
 pip install -r translator/requirements.txt
 python translator/server.py
 
