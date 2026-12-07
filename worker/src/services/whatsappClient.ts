@@ -57,13 +57,16 @@ async function handleLogout(): Promise<void> {
   // Wait a generous amount of time for Windows to release file locks
   await new Promise(resolve => setTimeout(resolve, 5000));
   
-  // Attempt to aggressively delete the auth folder
+  // Empty the auth folder. Delete its contents rather than the folder itself:
+  // in Docker the folder is a volume mount point, which can't be removed (EBUSY).
   const { sessionDirectory } = getWhatsAppConfig();
   for (let i = 0; i < 5; i++) {
     try {
       if (existsSync(sessionDirectory)) {
-        await rm(sessionDirectory, { recursive: true, force: true });
-        log.info(`Successfully deleted session directory: ${sessionDirectory}`);
+        for (const entry of await readdir(sessionDirectory)) {
+          await rm(join(sessionDirectory, entry), { recursive: true, force: true });
+        }
+        log.info(`Cleared session directory: ${sessionDirectory}`);
       }
       break;
     } catch (err) {
