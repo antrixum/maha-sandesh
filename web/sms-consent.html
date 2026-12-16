@@ -6,16 +6,18 @@
   <title>SMS Consent &amp; Messaging Policy • MahaSandesh</title>
   <meta name="description" content="How users opt in to MahaSandesh GR alert messages, what they receive, and how to opt out.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Devanagari:wght@400;500&display=swap">
   <link rel="stylesheet" href="/legal.css">
 </head>
 <body>
   <header class="legal-header">
     <div class="inner">
-      <a href="/">🏛️ MahaSandesh</a>
+      <a class="brand" href="/"><span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"></path></svg></span>MahaSandesh</a>
       <nav>
         <a href="/terms">Terms</a>
         <a href="/privacy">Privacy</a>
-        <a href="/sms-consent">SMS Consent</a>
+        <a href="/sms-consent" aria-current="page">SMS Consent</a>
       </nav>
     </div>
   </header>
@@ -27,33 +29,29 @@
     <p>MahaSandesh GR Alerts is a messaging program operated by <strong>Antrixum Systems Pvt Ltd</strong>. It sends Maharashtra Government Resolution (GR) alerts, account notifications and verification codes to people who have signed up at <a href="https://mahasandesh.antrixum.com">mahasandesh.antrixum.com</a> and agreed to receive them.</p>
 
     <h2>How users opt in</h2>
-    <p>Users opt in only on our website, in the <strong>Create Your Alert Profile</strong> form on the home page. They:</p>
+    <p>Users opt in only on our website, in the <strong>Create your alert profile</strong> form on the home page. They:</p>
     <ol>
-      <li>enter their own mobile number, name and birth year;</li>
+      <li>enter their own mobile number and name;</li>
       <li>tick an unchecked consent checkbox (shown below) — the profile cannot be created without it;</li>
-      <li>click <strong>Create Profile</strong>.</li>
+      <li>click <strong>Send code and choose alerts</strong>, then confirm the number with the one-time code we send to it on WhatsApp. The profile is created only after the code is confirmed.</li>
     </ol>
     <p>We record the date and time of consent with the account. We never buy, rent or import phone number lists, and we never add numbers without the owner's consent.</p>
 
     <p><strong>The sign-up form as users see it:</strong></p>
     <div class="optin-mock" aria-label="Example of the MahaSandesh sign-up form">
       <div class="field">
-        <label class="lbl">Mobile Number *</label>
+        <label class="lbl">WhatsApp mobile number</label>
         <div class="input">+91 98XXXXXXXX</div>
       </div>
       <div class="field">
-        <label class="lbl">First Name *</label>
+        <label class="lbl">First name</label>
         <div class="input">First name</div>
-      </div>
-      <div class="field">
-        <label class="lbl">Birth Year *</label>
-        <div class="input">e.g. 1998</div>
       </div>
       <label class="consent">
         <input type="checkbox" disabled>
         <span>I agree to receive Government Resolution alerts, account notifications and verification codes from MahaSandesh (Antrixum Systems Pvt Ltd) by SMS and WhatsApp at the number above. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. I agree to the <a href="/terms">Terms of Service</a> and <a href="/privacy">Privacy Policy</a>.</span>
       </label>
-      <div class="btn">Create Profile &amp; Choose Categories →</div>
+      <div class="btn">Send code and choose alerts</div>
     </div>
     <p>Consent to receive messages is not required to browse or search GRs on the website; it is required only to create an alert profile.</p>
 

@@ -1,996 +1,457 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>महाराष्ट्र शासन निर्णय (GR) अलर्ट्स • Maharashtra Government Resolutions Alert Service</title>
-  <meta name="description" content="Official real-time WhatsApp alert service for Maharashtra Government Resolutions (GRs). Login or create a profile to customize alerts for Farmers, Businesses, Students, and Citizens.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=20261207_v7">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MahaSandesh: Maharashtra GR alerts on WhatsApp</title>
+<meta name="description" content="Free alerts on WhatsApp when the Government of Maharashtra publishes a Government Resolution (GR) that concerns you.">
+<meta name="theme-color" content="#1E3A6E">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Devanagari:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/config.js"></script>
+<script src="/app.js" defer></script>
 </head>
 <body>
-
-  <!-- Top Institutional Civic Header -->
-  <header class="app-header">
-    <div class="header-container">
-      <div class="brand-group">
-        <div class="brand-icon-badge" aria-hidden="true">🏛️</div>
-        <div class="brand-text">
-          <div class="brand-title">MahaGRInfo</div>
-        </div>
-      </div>
-
-      <!-- Header Nav Tabs (Visible when logged in) -->
-      <nav id="header-nav-tabs" class="header-nav-tabs hidden" aria-label="Portal Navigation">
-        <button type="button" id="tab-nav-preferences" class="header-tab-btn active">
-          <span class="tab-btn-icon">📋</span>
-          <span>Alert Preferences</span>
-        </button>
-        <button type="button" id="tab-nav-profile" class="header-tab-btn">
-          <span class="tab-btn-icon">⚙️</span>
-          <span>Profile Status</span>
-          <span id="header-status-badge" class="header-status-badge active">Active</span>
-        </button>
-        <button type="button" id="tab-nav-translator" class="header-tab-btn btn-trigger-translator" title="Open Maharashtra GR Translation Studio">
-          <span class="tab-btn-icon">🌐</span>
-          <span>GR Translator ✨</span>
-        </button>
-      </nav>
-
-      <div class="header-actions">
-
-
-<!-- Shown when NOT logged in -->
-        <div id="header-guest-actions">
-          <button id="header-login-btn" class="header-action-btn" type="button">Log In</button>
-          <button id="header-register-btn" class="header-action-btn primary" type="button">Create Profile</button>
-        </div>
-
-        <!-- Shown when LOGGED IN -->
-        <div id="header-user-actions" class="header-user-group hidden">
-          <div class="user-pill">
-            <span class="user-avatar-icon">👤</span>
-            <span id="header-user-name" class="user-display-name">Citizen</span>
-          </div>
-          <div class="header-tier-stack">
-            <span class="user-tier-badge" id="header-user-tier-badge">Free Tier</span>
-            <button type="button" class="btn-upgrade-pro btn-trigger-pro-modal" id="header-upgrade-btn" title="View MahaGRInfo Pro features">Upgrade to Pro ✨</button>
-          </div>
-          <button id="header-logout-btn" class="header-action-btn outline" type="button">Log Out</button>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <!-- Info Modal Dialog for (i) Buttons -->
-  <div id="info-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <div class="modal-icon">ℹ️</div>
-        <h3 id="info-modal-title">Information</h3>
-        <button id="close-info-modal-btn" class="modal-close-btn" type="button" aria-label="Close dialog">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p id="info-modal-text"></p>
-        <div id="info-modal-tip" class="modal-tip-box hidden"></div>
-      </div>
-      <div class="modal-footer">
-        <button id="dismiss-info-modal-btn" class="btn btn-primary btn-sm" type="button">Got it</button>
-      </div>
-    </div>
+<a class="sr-only" href="#main">Skip to content</a>
+<div class="topband"></div>
+<header class="site-header">
+  <a class="brand" href="#/">
+    <span class="brand-mark"><i data-icon="msg" data-size="18"></i></span>
+    <span class="brand-text">
+      <span class="brand-name">MahaSandesh <span lang="mr">महासंदेश</span></span>
+      <span class="brand-sub">Maharashtra GR alerts on WhatsApp</span>
+    </span>
+  </a>
+  <nav class="main-nav" aria-label="Main">
+    <a class="nav-link" href="#/" data-nav="home"><i data-icon="list" data-size="18"></i>Latest GRs</a>
+    <a class="nav-link" href="#/translate" data-nav="translate"><i data-icon="translate" data-size="18"></i>Translate a GR</a>
+    <a class="nav-link" href="#/how" data-nav="how"><i data-icon="help" data-size="18"></i>How matching works</a>
+  </nav>
+  <div class="header-end">
+    <span id="who" class="who" hidden></span>
+    <a id="nav-my" class="btn" href="#/my-alerts" hidden><i data-icon="bell" data-size="16"></i>My alerts</a>
+    <button id="nav-signout" class="btn" type="button" hidden><i data-icon="logout" data-size="16"></i>Sign out</button>
+    <a id="nav-signin" class="btn" href="#/sign-in"><i data-icon="login" data-size="16"></i>Sign in</a>
   </div>
+</header>
 
-  <!-- Modal Dialog for Pro Features Upgrade -->
-  <div id="pro-features-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pro-modal-title">
-    <div class="modal-dialog pro-modal-dialog">
-      <div class="modal-header pro-modal-header">
-        <div class="pro-modal-header-top">
-          <span class="pro-modal-badge">✨ MahaGRInfo Pro</span>
-          <button id="close-pro-modal-btn" class="modal-close-btn" type="button" aria-label="Close dialog">&times;</button>
-        </div>
-        <h3 id="pro-modal-title" class="pro-modal-title">Unlock Advanced Governance Features</h3>
-        <p class="pro-modal-sub">Empowering officers, businesses, legal researchers, and citizens with next-generation Maharashtra governance tools.</p>
+<main id="main" tabindex="-1">
+
+<!-- ===================== Home ===================== -->
+<div data-view="home" hidden>
+  <div class="container">
+    <section class="panel hero">
+      <div class="hero-copy">
+        <span class="tag"><i data-icon="bell" data-size="14"></i>Free GR alerts for Maharashtra</span>
+        <h1>Government Resolutions that concern you, on WhatsApp the day they are published</h1>
+        <p class="hero-lead">Tell us your work, departments and district. When the Government of Maharashtra publishes a GR that matches, you get a short summary and the PDF link on WhatsApp.</p>
+        <ul class="points">
+          <li><span class="tile"><i data-icon="shield" data-size="20"></i></span><span>Free. Every GR comes straight from gr.maharashtra.gov.in, with the official PDF.</span></li>
+          <li><span class="tile"><i data-icon="filter" data-size="20"></i></span><span>Only what matches your choices: no daily flood of every circular.</span></li>
+          <li><span class="tile"><i data-icon="pause" data-size="20"></i></span><span>Pause or change your alerts any time. Reply STOP on WhatsApp to stop.</span></li>
+        </ul>
       </div>
 
-      <div class="modal-body pro-modal-body">
-        <div class="pro-features-grid">
-          <!-- Feature 1: Translation of GR's -->
-          <div class="pro-feature-card pro-feature-interactive btn-trigger-translator" style="cursor: pointer; border: 1.5px solid #3b82f6; background: #f8faff;">
-            <div class="pro-feature-icon" style="background: #eff6ff; color: #1d4ed8;">🌐</div>
-            <div class="pro-feature-content" style="flex: 1;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
-                <h4 style="color: #1e3a8a;">Translation of GR's</h4>
-                <span class="pro-live-badge">⚡ LIVE STUDIO READY</span>
-              </div>
-              <span class="feature-marathi-tag">मराठी ⇄ इंग्रजी भाषांतर (Authentic Gazette Format)</span>
-              <p>Instant bilingual translation of complex Marathi government resolutions and annexures into clear, readable English with authentic Maharashtra Gazette typography, double running headers, and formatted data tables.</p>
-              <div style="margin-top: 8px;">
-                <button type="button" class="btn btn-sm btn-primary" style="font-size: 0.78rem; padding: 4px 12px;">Launch Translation Studio →</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Feature 2: Intelligent API -->
-          <div class="pro-feature-card">
-            <div class="pro-feature-icon">⚡</div>
-            <div class="pro-feature-content">
-              <h4>Intelligent API & Webhooks</h4>
-              <span class="feature-marathi-tag">संस्थात्मक ऑटोमेशन API</span>
-              <p>Direct low-latency REST endpoints, webhook subscriptions, and structured JSON feeds for automated ingestion into corporate ERPs, legal databases, and internal dashboards.</p>
-            </div>
-          </div>
-
-          <!-- Feature 3: Interactive AI Chatbot -->
-          <div class="pro-feature-card">
-            <div class="pro-feature-icon">🤖</div>
-            <div class="pro-feature-content">
-              <h4>Interactive Governance AI Chatbot</h4>
-              <span class="feature-marathi-tag">बुद्धिमान शासन निर्णय चॅटबॉट</span>
-              <p>Ask questions in plain conversational Marathi or English (e.g. <em>"What are the eligibility criteria for the agriculture subsidy?"</em>) with exact paragraph references from verified government orders.</p>
-            </div>
+      <section class="panel signup-card" aria-labelledby="signup-h">
+        <div class="card-head">
+          <span class="tile tile-solid"><i data-icon="bell" data-size="22"></i></span>
+          <div class="stack" style="gap:2px">
+            <span class="eyebrow">Step 1 of 2</span>
+            <h2 id="signup-h">Create your alert profile</h2>
           </div>
         </div>
-
-        <div class="pro-current-plan-card" id="pro-current-plan-card">
-          <div class="pro-plan-info">
-            <div class="pro-plan-pill" id="pro-modal-plan-pill">Current Plan: Free Tier Active</div>
-            <p id="pro-modal-plan-desc">You currently receive real-time verified WhatsApp alerts for your chosen categories and districts at zero cost.</p>
+        <form id="signup-form" class="form" novalidate>
+          <div class="field">
+            <label for="su-phone">WhatsApp mobile number</label>
+            <div class="phone-box">
+              <span class="phone-prefix"><i data-icon="phone" data-size="16"></i>+91</span>
+              <input id="su-phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit number" maxlength="10" required aria-describedby="su-phone-hint">
+            </div>
+            <span id="su-phone-hint" class="hint">We send a 6-digit code on WhatsApp to confirm it is yours.</span>
           </div>
-          <button type="button" id="btn-pro-waitlist-cta" class="btn btn-primary btn-sm">Join Pro Early Access →</button>
-        </div>
-      </div>
-
-      <div class="modal-footer pro-modal-footer">
-        <button id="dismiss-pro-modal-btn" class="btn btn-secondary btn-sm" type="button">Close</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- =========================================================================
-       MODAL: SIMPLIFIED GR TRANSLATION (Bilingual First-Page Viewer)
-       ========================================================================= -->
-  <div id="translation-studio-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="translator-modal-title">
-    <div class="modal-dialog simplified-translator-dialog">
-      
-      <!-- Simple Header -->
-      <div class="modal-header simplified-translator-header">
-        <h2 id="translator-modal-title" class="simplified-modal-title">GR Translator</h2>
-        <button id="close-translator-modal-btn" class="modal-close-btn" type="button" aria-label="Close dialog">&times;</button>
-      </div>
-
-      <!-- Input Bar: Enter Gr No & Translate Button -->
-      <div class="simplified-input-bar">
-        <label for="input-gr-no" class="simplified-input-label">Enter Gr No:</label>
-        <input type="text" id="input-gr-no" class="form-control simplified-input" value="202608071854394103" placeholder="e.g. 202608071854394103" />
-        <button type="button" id="btn-do-translate" class="btn btn-primary simplified-btn-translate">
-          <span class="btn-label">Translate</span>
-          <span class="btn-spinner hidden" aria-hidden="true"></span>
-        </button>
-      </div>
-
-      <!-- Status Message -->
-      <div id="translator-status-text" class="simplified-status-msg hidden"></div>
-
-      <!-- Side-by-Side First Page Previews -->
-      <div class="simplified-previews-grid">
-        
-        <!-- Original pdf (firstpage) -->
-        <div class="simplified-preview-card">
-          <div class="preview-card-header">
-            <span class="preview-card-title">Original pdf (firstpage)</span>
-            <div class="card-action-links">
-              <a id="btn-dl-original" href="/translations/202608071854394103.pdf" download="Maharashtra_GR_202608071854394103_Original.pdf" class="action-link-pill action-link-dl" title="Download Original PDF">Download PDF 📥</a>
+          <div class="grid-2">
+            <div class="field">
+              <label for="su-first">First name</label>
+              <input id="su-first" class="input" type="text" autocomplete="given-name" required>
+            </div>
+            <div class="field">
+              <label for="su-last">Last name <span class="optional">Optional</span></label>
+              <input id="su-last" class="input" type="text" autocomplete="family-name">
             </div>
           </div>
-          <a id="link-original-pdf" href="/translations/202608071854394103.pdf" target="_blank" rel="noopener noreferrer" class="preview-card-link" title="Click to open original PDF in new tab">
-            <div class="preview-img-container">
-              <img id="img-original-gr" src="/translations/original_page_1.png" alt="Original pdf (firstpage)" class="preview-firstpage-img" />
-              <div class="preview-overlay">
-                <span class="overlay-badge">📄 Open Original PDF ↗</span>
-              </div>
-            </div>
-          </a>
-        </div>
-
-        <!-- Translated pdf (first page) -->
-        <div class="simplified-preview-card">
-          <div class="preview-card-header">
-            <span class="preview-card-title">Translated pdf (first page)</span>
-            <div class="card-action-links">
-              <a id="btn-dl-translated" href="/translations/authentic_translated_gr.pdf" download="Maharashtra_GR_202608071854394103_Official_English_Translation.pdf" class="action-link-pill action-link-dl" title="Download Translated PDF">Download PDF 📥</a>
-            </div>
-          </div>
-          <a id="link-translated-pdf" href="/translations/authentic_translated_gr.pdf" target="_blank" rel="noopener noreferrer" class="preview-card-link" title="Click to open translated PDF in new tab">
-            <div class="preview-img-container">
-              <img id="img-translated-gr" src="/translations/authentic_page_1.png" alt="Translated pdf (first page)" class="preview-firstpage-img" />
-              <div class="preview-overlay">
-                <span class="overlay-badge">📥 Open Translated PDF ↗</span>
-              </div>
-            </div>
-          </a>
-        </div>
-
-      </div>
-
-      <!-- Footer -->
-      <div class="modal-footer simplified-modal-footer">
-        <button id="dismiss-translator-modal-btn" class="btn btn-secondary btn-sm" type="button">Close</button>
-      </div>
-
-    </div>
-  </div>
-
-  <!-- Main Content Container -->
-  <main class="page-container">
-
-    <!-- Global Alert / Status Feedback Banner -->
-    <div id="global-feedback-banner" class="status-banner hidden"></div>
-
-    <!-- =========================================================================
-         VIEW 1: AUTH VIEW (LOGIN / REGISTER) - Shown when user is not logged in
-         ========================================================================= -->
-    <section id="auth-view" class="auth-section">
-
-      <!-- Auth Hero Banner -->
-      <div class="hero-banner auth-hero">
-        <div class="hero-tag">
-          <span class="hero-tag-dot"></span>
-          <span>Public Citizen Governance Service</span>
-          <button type="button" class="info-btn" data-info="hero_overview" title="About this service">ⓘ</button>
-        </div>
-        <h1 class="hero-title">Government Resolutions, Delivered to Your WhatsApp</h1>
-        <p class="hero-subtext">
-          Create your profile to receive instant, verified Maharashtra Government Resolution summaries. 
-          Use your phone number and generated password to modify your topics and districts anytime.
-        </p>
-      </div>
-
-      <!-- Auth Form Card Container -->
-      <div class="auth-card-wrapper">
-        <div class="auth-card">
-
-          <!-- Auth Tab Switcher -->
-          <div class="auth-tabs" role="tablist">
-            <button type="button" id="tab-btn-register" class="auth-tab-btn active" role="tab" aria-selected="true">
-              <span>👤 Create Profile</span>
-            </button>
-            <button type="button" id="tab-btn-login" class="auth-tab-btn" role="tab" aria-selected="false">
-              <span>🔑 Log In</span>
-            </button>
-          </div>
-
-          <!-- TAB PANE 1: CREATE PROFILE (REGISTER - DEFAULT LANDING) -->
-          <div id="pane-register" class="auth-pane active">
-            <form id="register-form" novalidate>
-              <div class="auth-form-intro">
-                <h2 class="auth-pane-title">Create Your Alert Profile</h2>
-                <p class="auth-pane-sub">Register your phone number and details. We will automatically generate your secure login password.</p>
-              </div>
-
-              <!-- Mobile Number (Primary Key) -->
-              <div class="form-group">
-                <label for="reg-phone" class="form-label">
-                  WhatsApp Mobile Number <span class="required-star">*</span>
-                  <span class="primary-key-badge">Primary Key</span>
-                </label>
-                <div class="phone-input-box">
-                  <div class="country-badge">
-                    <span class="country-code">+91</span>
-                  </div>
-                  <input 
-                    type="tel" 
-                    id="reg-phone" 
-                    class="phone-text-input" 
-                    placeholder="9090535272" 
-                    maxlength="10" 
-                    required 
-                    autocomplete="tel-national" 
-                    inputmode="numeric"
-                  >
-                </div>
-                <span class="input-hint">Your 10-digit phone number is your unique account identifier.</span>
-              </div>
-
-              <!-- Names Row -->
-              <div class="form-row-two" style="margin-top: 1.15rem;">
-                <div class="form-group">
-                  <label for="reg-firstname" class="form-label">
-                    First Name <span class="required-star">*</span>
-                  </label>
-                  <input 
-                    type="text" 
-                    id="reg-firstname" 
-                    class="standard-text-input" 
-                    placeholder="First name" 
-                    required 
-                    autocomplete="given-name"
-                  >
-                </div>
-                <div class="form-group">
-                  <label for="reg-lastname" class="form-label">
-                    Last Name <span class="optional-tag">(Optional)</span>
-                  </label>
-                  <input 
-                    type="text" 
-                    id="reg-lastname" 
-                    class="standard-text-input" 
-                    placeholder="Last name" 
-                    autocomplete="family-name"
-                  >
-                </div>
-              </div>
-
-              <!-- Date of Birth / Birth Year (Auto-Key Generation) -->
-              <div class="form-group" style="margin-top: 1.15rem;">
-                <label for="reg-dob" class="form-label">
-                  Birth Year (4-digit YYYY) <span class="required-star">*</span>
-                </label>
-                <input 
-                  type="text" 
-                  id="reg-dob" 
-                  class="standard-text-input" 
-                  placeholder="e.g. 1998 or 2003" 
-                  maxlength="4"
-                  inputmode="numeric"
-                  pattern="[0-9]{4}"
-                  required 
-                >
-                <!-- Live Password Key Generation Callout -->
-                <div class="key-callout-box">
-                  <div class="key-callout-header">
-                    <span class="key-shield-icon">🛡️</span>
-                    <strong>Your Generated Login Key:</strong>
-                  </div>
-                  <div class="key-display-row">
-                    <code id="preview-generated-password" class="key-code-badge">YYYY</code>
-                    <span class="key-rule-text">Your 4-digit Birth Year will be your password.</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Messaging consent (required to create an alert profile) -->
-              <div class="form-group consent-group" style="margin-top: 1.15rem;">
-                <label class="consent-label" for="reg-consent">
-                  <input type="checkbox" id="reg-consent" required>
-                  <span>I agree to receive Government Resolution alerts, account notifications and verification codes from MahaSandesh (Antrixum Systems Pvt Ltd) by SMS and WhatsApp at the number above. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. I agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.</span>
-                </label>
-              </div>
-
-              <!-- Register CTA -->
-              <div class="auth-submit-area">
-                <button type="submit" id="register-submit-btn" class="btn btn-whatsapp btn-large btn-block">
-                  <span class="btn-text">Create Profile & Choose Categories →</span>
-                  <span class="btn-spinner hidden" aria-hidden="true"></span>
-                </button>
-              </div>
-
-              <!-- Switch to Login Link -->
-              <div class="auth-switch-prompt">
-                <span>Already registered?</span>
-                <button type="button" id="switch-to-login-btn" class="text-link-btn font-bold">Log in to existing profile</button>
-              </div>
-            </form>
-          </div>
-
-          <!-- TAB PANE 2: LOG IN -->
-          <div id="pane-login" class="auth-pane hidden">
-            <form id="login-form" novalidate>
-              <div class="auth-form-intro">
-                <h2 class="auth-pane-title">Welcome Back</h2>
-                <p class="auth-pane-sub">Log in with your WhatsApp number and birth year to view or change your alert preferences.</p>
-              </div>
-
-              <!-- Phone Input -->
-              <div class="form-group">
-                <label for="login-phone" class="form-label">
-                  WhatsApp Mobile Number <span class="required-star">*</span>
-                </label>
-                <div class="phone-input-box">
-                  <div class="country-badge">
-                    <span class="country-code">+91</span>
-                  </div>
-                  <input 
-                    type="tel" 
-                    id="login-phone" 
-                    class="phone-text-input" 
-                    placeholder="9090535272" 
-                    maxlength="10" 
-                    required 
-                    autocomplete="tel-national" 
-                    inputmode="numeric"
-                  >
-                </div>
-              </div>
-
-              <!-- Birth Year (Login Key) Input -->
-              <div class="form-group" style="margin-top: 1.15rem;">
-                <label for="login-password" class="form-label">
-                  Birth Year (YYYY) <span class="required-star">*</span>
-                </label>
-                <div class="password-input-box">
-                  <input 
-                    type="password" 
-                    id="login-password" 
-                    class="standard-text-input password-input" 
-                    placeholder="e.g. 1998" 
-                    maxlength="4" 
-                    required 
-                    autocomplete="current-password"
-                    inputmode="numeric"
-                  >
-                  <button type="button" id="toggle-login-password-btn" class="password-toggle-btn" aria-label="Show password">👁️</button>
-                </div>
-                <div class="password-hint-box">
-                  <span class="hint-icon">💡</span>
-                  <span><strong>Quick Login:</strong> Enter your 4-digit Birth Year (e.g. <code>1998</code> or <code>2000</code>).</span>
-                </div>
-              </div>
-
-              <!-- Login CTA -->
-              <div class="auth-submit-area">
-                <button type="submit" id="login-submit-btn" class="btn btn-primary btn-large btn-block">
-                  <span class="btn-text">Log In & Manage My Alerts →</span>
-                  <span class="btn-spinner hidden" aria-hidden="true"></span>
-                </button>
-              </div>
-
-              <!-- Switch to Register Link -->
-              <div class="auth-switch-prompt">
-                <span>New to Maha GR Alerts?</span>
-                <button type="button" id="switch-to-register-btn" class="text-link-btn font-bold">Create a new profile</button>
-              </div>
-            </form>
-          </div>
-        </div>
-
-        <!-- Trust Highlights below Auth card -->
-        <div class="auth-trust-highlights">
-          <div class="trust-highlight-item">
-            <span class="trust-icon">⚡</span>
-            <div>
-              <strong>Instant WhatsApp Alerts</strong>
-              <p>Sent as soon as resolutions are signed and published.</p>
-            </div>
-          </div>
-          <div class="trust-highlight-item">
-            <span class="trust-icon">🏛️</span>
-            <div>
-              <strong>Official State Data</strong>
-              <p>Direct from gr.maharashtra.gov.in with verified PDF links.</p>
-            </div>
-          </div>
-          <div class="trust-highlight-item">
-            <span class="trust-icon">🔒</span>
-            <div>
-              <strong>No Spam Guarantee</strong>
-              <p>Free civic service. Modify or pause anytime with your password.</p>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
+          <label class="check">
+            <input id="su-consent" type="checkbox" required>
+            <span>I agree to receive Government Resolution alerts, account notifications and verification codes from MahaSandesh (Antrixum Systems Pvt Ltd) by SMS and WhatsApp at the number above. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+          </label>
+          <p id="su-error" class="field-error" role="alert" hidden></p>
+          <button id="su-submit" class="btn btn-primary btn-lg btn-block" type="submit"><i data-icon="msg" data-size="18"></i>Send code and choose alerts</button>
+        </form>
+        <p class="small muted" style="margin:0">Already receiving alerts? <a href="#/sign-in">Sign in to change them</a></p>
+      </section>
     </section>
 
-    <!-- =========================================================================
-         VIEW 2: PREFERENCES & INTEREST DASHBOARD - Shown when user is logged in
-         ========================================================================= -->
-    <section id="dashboard-view" class="dashboard-section hidden">
+    <section id="latest" class="panel" aria-labelledby="latest-h" style="overflow:hidden">
+      <div class="list-head">
+        <h2 id="latest-h" class="h2"><i data-icon="file" data-size="20"></i>Latest GRs</h2>
+        <span class="small muted" style="display:inline-flex;gap:6px;align-items:center"><i data-icon="clock" data-size="16"></i>New GRs are checked every 10 minutes.</span>
+        <label class="list-tools"><i data-icon="filter" data-size="16"></i>Department
+          <select id="gr-dept" class="select"><option value="">All departments</option></select>
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th scope="col">Date</th><th scope="col">Department</th><th scope="col">Subject</th><th scope="col">Read</th></tr></thead>
+          <tbody id="gr-rows"></tbody>
+        </table>
+      </div>
+      <div class="list-foot"><button id="gr-more" class="link-btn" type="button" hidden>Show more GRs</button><span id="gr-status" class="muted"></span></div>
+    </section>
 
-      <!-- Logged-in User Welcome Strip -->
-      <div class="user-welcome-strip">
-        <div class="user-info-col">
-          <div class="welcome-heading-row">
-            <h1 class="welcome-greeting">
-              Namaskar, <span id="dash-user-name">Citizen</span>!
-            </h1>
-          </div>
-          <p class="welcome-subtext">
-            Personalize which Government Resolutions you want delivered to <strong id="dash-user-phone">+91 XXXXXXXXXX</strong>.
-          </p>
+    <section aria-labelledby="how-h" class="stack" style="gap:16px">
+      <div class="row-baseline"><h2 id="how-h" class="h2">How matching works</h2><a class="small" href="#/how" style="font-weight:500">The five checks, with examples</a></div>
+      <div class="how-grid">
+        <div class="panel how-card">
+          <span class="tile tile-lg"><i data-icon="scan" data-size="22"></i></span>
+          <h3>We read every new GR</h3>
+          <p>Each GR on gr.maharashtra.gov.in is tagged by department, action, who it affects and where.</p>
         </div>
-        <div class="user-creds-col">
-          <div class="creds-pill">
-            <span class="creds-label">Your Login Key:</span>
-            <code id="dash-user-password" class="creds-code">••••</code>
-          </div>
-          <span class="creds-format-note">4-digit Birth Year (YYYY)</span>
+        <div class="panel how-card">
+          <span class="tile tile-lg"><i data-icon="target" data-size="22"></i></span>
+          <h3>We match it to your choices</h3>
+          <p>Department is a strict filter. Your work, topics and district narrow it further.</p>
+        </div>
+        <div class="panel how-card">
+          <span class="tile tile-lg"><i data-icon="msg" data-size="22"></i></span>
+          <h3>You get one WhatsApp message</h3>
+          <p>A short English summary, the Marathi title, the department, the date and the official PDF link.</p>
         </div>
       </div>
+    </section>
+  </div>
+</div>
 
-      <!-- Layout Grid: Preferences Form (Left) & Preview/Summary (Right) -->
-      <div class="main-layout-grid">
+<!-- ===================== Choose alerts (sign-up step 2, and changing choices) ===================== -->
+<div data-view="choose" hidden>
+  <div class="container tight">
+    <div class="split">
+      <div class="split-main">
+        <div>
+          <h1 class="page-title" id="choose-title">Choose your alerts</h1>
+          <p class="page-lead">You can change all of this later. Fewer choices means fewer, more useful messages.</p>
+        </div>
 
-        <!-- LEFT: Preferences Customization Form -->
-        <section class="form-wrapper">
-          <form id="preferences-form" class="clean-form-card" novalidate>
-
-            <!-- Feedback Status Banner -->
-            <div id="preferences-feedback-banner" class="status-banner hidden"></div>
-
-            <!-- STEP 1: Role / Topic Selection -->
-            <div class="form-step-block">
-              <div class="step-label-row">
-                <span class="guide-dot" aria-hidden="true"></span>
-                <div class="step-title-group">
-                  <h2 class="step-heading">Who Are You?</h2>
-                  <button type="button" class="info-btn" data-info="roles_overview" title="How roles work">ⓘ</button>
-                </div>
+        <section id="confirm-block" class="panel block" aria-labelledby="code-h" hidden>
+          <div class="actions" style="align-items:flex-end;gap:16px">
+            <div class="field" style="flex:1 1 260px">
+              <h2 id="code-h" class="section-title"><i data-icon="shield" data-size="18"></i>Confirm your number</h2>
+              <label for="su-code" class="muted" style="font-weight:400">Enter the 6-digit code we sent on WhatsApp to <span id="su-sent-to"></span></label>
+              <div class="actions" style="gap:8px">
+                <input id="su-code" class="input input-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-describedby="su-code-msg">
+                <button id="su-verify" class="btn btn-primary btn-lg" type="button">Confirm</button>
               </div>
-              <p class="step-helper">Choose the categories that match your daily work or interests.</p>
-
-              <div class="role-grid">
-
-                <!-- 1. Government Officials (Govt Officers) -->
-                <div class="role-card" data-preset="BUREAUCRACY_OFFICIALS" tabindex="0" role="button" aria-pressed="false">
-                  <div class="role-card-top">
-                    <span class="role-emoji">🏛️</span>
-                    <div class="role-checkbox-box"><span class="check-icon">✓</span></div>
-                  </div>
-                  <div class="role-card-content">
-                    <div class="role-title">Government Officials</div>
-                    <div class="role-marathi">शासकीय अधिकारी व कर्मचारी</div>
-                    <p class="role-description">Transfers, cadre seniority lists, service rules, pay commission & administrative orders.</p>
-                    <div class="role-meta">
-                      <span class="role-rate-tag">~2–5 alerts / wk</span>
-                      <button type="button" class="info-btn" data-info="preset_officer" title="More info">ⓘ</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 2. Consultants & Advisory (Consultants) -->
-                <div class="role-card" data-preset="CONSULTANTS_ADVISORY" tabindex="0" role="button" aria-pressed="false">
-                  <div class="role-card-top">
-                    <span class="role-emoji">📊</span>
-                    <div class="role-checkbox-box"><span class="check-icon">✓</span></div>
-                  </div>
-                  <div class="role-card-content">
-                    <div class="role-title">Consultants & Advisory</div>
-                    <div class="role-marathi">सल्लागार, तज्ज्ञ व प्रकल्प नियोजन</div>
-                    <p class="role-description">Consultant empanelment, RFP studies, project advisory, committee orders & policy frameworks.</p>
-                    <div class="role-meta">
-                      <span class="role-rate-tag">~2–5 alerts / wk</span>
-                      <button type="button" class="info-btn" data-info="preset_consultant" title="More info">ⓘ</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 3. Farmers & Agriculture -->
-                <div class="role-card active" data-preset="CITIZEN_PUBLIC" tabindex="0" role="button" aria-pressed="true">
-                  <div class="role-card-top">
-                    <span class="role-emoji">🌾</span>
-                    <div class="role-checkbox-box"><span class="check-icon">✓</span></div>
-                  </div>
-                  <div class="role-card-content">
-                    <div class="role-title">Farmers & Agriculture</div>
-                    <div class="role-marathi">शेतकरी, कृषी व ग्रामीण कल्याण</div>
-                    <p class="role-description">Crop loans, solar pumps, drip irrigation, drought relief & welfare schemes.</p>
-                    <div class="role-meta">
-                      <span class="role-rate-tag">~4–8 alerts / wk</span>
-                      <button type="button" class="info-btn" data-info="preset_citizen" title="More info">ⓘ</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 4. Students & Education (student) -->
-                <div class="role-card" data-preset="STUDENTS_EDUCATION" tabindex="0" role="button" aria-pressed="false">
-                  <div class="role-card-top">
-                    <span class="role-emoji">🎓</span>
-                    <div class="role-checkbox-box"><span class="check-icon">✓</span></div>
-                  </div>
-                  <div class="role-card-content">
-                    <div class="role-title">Students & Education</div>
-                    <div class="role-marathi">विद्यार्थी, शिक्षक व शिक्षण क्षेत्र</div>
-                    <p class="role-description">Scholarships, teacher recruitments, university circulars & school education.</p>
-                    <div class="role-meta">
-                      <span class="role-rate-tag">~3–6 alerts / wk</span>
-                      <button type="button" class="info-btn" data-info="preset_students" title="More info">ⓘ</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 5. Contractors & Business (contracto buss) -->
-                <div class="role-card" data-preset="COMMERCIAL_VENDOR" tabindex="0" role="button" aria-pressed="false">
-                  <div class="role-card-top">
-                    <span class="role-emoji">💼</span>
-                    <div class="role-checkbox-box"><span class="check-icon">✓</span></div>
-                  </div>
-                  <div class="role-card-content">
-                    <div class="role-title">Contractors & Business</div>
-                    <div class="role-marathi">कंत्राटदार, निविदा व व्यावसायिक</div>
-                    <p class="role-description">PWD infrastructure, e-tenders, procurement, water resources & industry orders.</p>
-                    <div class="role-meta">
-                      <span class="role-rate-tag">~5–10 alerts / wk</span>
-                      <button type="button" class="info-btn" data-info="preset_vendor" title="More info">ⓘ</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 6. Banking & Finance (banking and finance) -->
-                <div class="role-card" data-preset="BANKING_FINANCE" tabindex="0" role="button" aria-pressed="false">
-                  <div class="role-card-top">
-                    <span class="role-emoji">🏦</span>
-                    <div class="role-checkbox-box"><span class="check-icon">✓</span></div>
-                  </div>
-                  <div class="role-card-content">
-                    <div class="role-title">Banking & Finance</div>
-                    <div class="role-marathi">बँकिंग, पतपुरवठा व कर्ज योजना</div>
-                    <p class="role-description">Co-operative banks, loan waivers, institutional credit & state financial sanctions.</p>
-                    <div class="role-meta">
-                      <span class="role-rate-tag">~3–7 alerts / wk</span>
-                      <button type="button" class="info-btn" data-info="preset_banking" title="More info">ⓘ</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <span id="su-code-msg" class="field-error" role="alert" hidden></span>
+              <span class="small muted">No message? <button id="su-resend" class="link-btn" type="button">Send a new code</button> <span id="su-resend-wait"></span></span>
             </div>
-
-            <!-- STEP 2: Geographic Scope -->
-            <div class="form-step-block">
-              <div class="step-label-row">
-                <span class="guide-dot" aria-hidden="true"></span>
-                <div class="step-title-group">
-                  <h2 class="step-heading">Select Your Location</h2>
-                  <button type="button" class="info-btn" data-info="geo_scope" title="How location filtering works">ⓘ</button>
-                </div>
-              </div>
-              <p class="step-helper">Statewide policy orders will always reach you. You can narrow down local orders to your specific area.</p>
-
-              <!-- District and Division Selector Panel (Default) -->
-              <div id="district-selector-panel" class="district-panel">
-                <div class="division-section">
-                  <div class="division-header-row">
-                    <span class="field-subheading">Choose Administrative Division:</span>
-                    <span class="field-help-text">Click a division to see its districts</span>
-                  </div>
-                  <div id="division-tabs-row" class="division-pill-row">
-                    <!-- Dynamically populated 6 divisions -->
-                  </div>
-                </div>
-
-                <div class="districts-section">
-                  <div class="districts-header-row">
-                    <span class="field-subheading">Districts in <strong id="active-division-title">Pune Division</strong>:</span>
-                    <div class="district-action-buttons">
-                      <button type="button" id="select-all-districts-btn" class="district-action-pill select-all-pill">
-                        <span>✓</span> Select All in Division
-                      </button>
-                      <button type="button" id="clear-districts-btn" class="district-action-pill clear-pill">
-                        <span>✕</span> Clear All
-                      </button>
-                    </div>
-                  </div>
-                  <div id="districts-grid-container" class="districts-badge-grid">
-                    <!-- Dynamically populated districts -->
-                  </div>
-                </div>
-
-                <!-- Selected Summary Tag -->
-                <div id="selected-districts-summary" class="selected-districts-bar hidden">
-                  <span class="bar-title">Active Filters:</span>
-                  <span id="selected-districts-list" class="bar-list"></span>
-                </div>
-              </div>
-            </div>
-
-            <!-- STEP 3: Compulsory Customisation (Ministries & Topics) -->
-            <div class="form-step-block compulsory-customisation-step" id="customisation-step-block" style="margin-top: 2rem;">
-              <div class="step-label-row">
-                <span class="guide-dot" aria-hidden="true"></span>
-                <div class="step-title-group">
-                  <h2 class="step-heading">Customise Ministries & Topics</h2>
-                  <button type="button" class="info-btn" data-info="departments_info" title="How ministry customisation works">ⓘ</button>
-                </div>
-              </div>
-              <p class="step-helper">Customisation is compulsory to prevent unwanted message floods. Select the specific government ministries and action types you want delivered.</p>
-
-              <div id="advanced-accordion-content" class="compulsory-custom-panel">
-
-                <!-- Ministries / Departments Selector -->
-                <div class="accordion-block">
-                  <div class="accordion-block-header">
-                    <div>
-                      <h3 class="block-title">Government Ministries (53 Departments) <span class="required-star">*</span></h3>
-                      <p class="block-sub">Select ministries and click "Actions ⚙️" on any ministry to fine-tune specific actions (e.g. Mining → Welfare, Ministry → Fund Sanction)</p>
-                    </div>
-                    <div class="block-actions">
-                      <span id="dept-count-badge" class="selection-pill">Select Ministries</span>
-                      <button type="button" class="info-btn" data-info="departments_info">ⓘ</button>
-                    </div>
-                  </div>
-                  <div class="search-filter-bar">
-                    <input type="text" id="dept-search-input" class="search-input" placeholder="Search departments (e.g. Agriculture, PWD, Finance, Health)...">
-                    <div class="district-action-buttons">
-                      <button type="button" id="select-all-depts-btn" class="district-action-pill select-all-pill">
-                        <span>✓</span> Select All Ministries
-                      </button>
-                      <button type="button" id="clear-depts-btn" class="district-action-pill clear-pill">
-                        <span>✕</span> Clear
-                      </button>
-                    </div>
-                  </div>
-                  <div id="departments-list" class="departments-scroll-list">
-                    <!-- Dynamically populated 34 departments -->
-                  </div>
-                </div>
-
-
-
-                <!-- Quality & Noise Safeguards -->
-                <div class="accordion-block">
-                  <div class="accordion-block-header">
-                    <div>
-                      <h3 class="block-title">Quality & Noise Safeguard</h3>
-                      <p class="block-sub">Keep your inbox free of routine clerical amendments</p>
-                    </div>
-                    <button type="button" class="info-btn" data-info="corrigendum_info">ⓘ</button>
-                  </div>
-                  <div class="switch-row">
-                    <div class="switch-label-col">
-                      <strong>Skip Corrigendums (शुद्धीपत्रक)</strong>
-                      <p>Silently drops routine typo corrections and clerical date extensions. Strongly recommended.</p>
-                    </div>
-                    <label class="toggle-switch">
-                      <input type="checkbox" id="exclude-amendments-toggle" checked>
-                      <span class="toggle-slider"></span>
-                    </label>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-
-            <!-- STEP 4: Delivery Preferences & Save -->
-            <div class="form-step-block">
-              <div class="step-label-row">
-                <span class="guide-dot" aria-hidden="true"></span>
-                <div class="step-title-group">
-                  <h2 class="step-heading">Save Preferences</h2>
-                </div>
-              </div>
-              <p class="step-helper">Updates are applied immediately to your WhatsApp notification stream.</p>
-
-              <!-- Submit Action Area -->
-              <div class="submit-action-area">
-                <button type="submit" id="save-preferences-btn" class="btn btn-whatsapp btn-large">
-                  <span class="wa-btn-icon" id="save-btn-icon">💾</span>
-                  <span class="btn-text" id="save-btn-text">Save & Update WhatsApp Alerts</span>
-                  <span class="btn-spinner hidden" aria-hidden="true"></span>
-                </button>
-                <!-- Direct Inline Save Feedback Alert -->
-                <div id="save-inline-feedback" class="save-inline-feedback hidden" role="status" aria-live="polite"></div>
-                <p class="form-disclaimer">
-                  🔒 Official Maharashtra Government Resolution monitor. Modify or pause your alerts anytime.
-                </p>
-              </div>
-            </div>
-
-          </form>
+            <span id="su-confirmed" class="status status-ok" hidden><i data-icon="check" data-size="16"></i>Number confirmed</span>
+          </div>
         </section>
 
-        <!-- RIGHT: Sticky WhatsApp Live Preview & Expected Volume -->
-        <aside class="sidebar-wrapper">
-          <div class="sticky-sidebar">
-
-            <!-- Alert Volume Guidance Card -->
-            <div class="sidebar-card volume-card">
-              <div class="sidebar-card-header">
-                <span class="card-eyebrow">ESTIMATED FREQUENCY</span>
-                <button type="button" class="info-btn" data-info="volume_guidance">ⓘ</button>
-              </div>
-              <div class="volume-display-row">
-                <div class="volume-number" id="volume-estimate-number">~4–8</div>
-                <div class="volume-text-col">
-                  <span class="volume-unit">Alerts / Week</span>
-                  <span class="volume-subtext" id="volume-summary-text">Thoughtfully filtered to protect your attention</span>
-                </div>
-              </div>
-              <div class="volume-progress-bar">
-                <div id="meter-fill" class="progress-fill" style="width: 35%;"></div>
-              </div>
-              <div class="progress-labels">
-                <span>Very Focused</span>
-                <span>Balanced</span>
-                <span>High Volume</span>
-              </div>
-            </div>
-
-            <!-- WhatsApp Chat Mockup Card -->
-            <div class="sidebar-card whatsapp-mockup-card">
-              <div class="wa-header-bar">
-                <div class="wa-avatar">🏛️</div>
-                <div class="wa-contact-meta">
-                  <div class="wa-contact-name">
-                    <span>Maha GR Alerts</span>
-                  </div>
-                  <div class="wa-contact-status">Civic Alert Bot • WhatsApp Updates</div>
-                </div>
-              </div>
-
-              <div class="wa-chat-canvas">
-                <div class="wa-bubble">
-                  <div class="wa-msg-header" id="wa-preview-header">🏛️ *महाराष्ट्र शासन निर्णय (GR Alert)*</div>
-                  
-                  <div class="wa-msg-summary" id="wa-preview-summary">
-                    📌 *Summary / सारांश:*<br>
-                    Administrative sanction of ₹42.50 Cr for drought relief and drip irrigation subsidies across selected districts.
-                  </div>
-
-                  <div class="wa-msg-details">
-                    <div>🏢 *Department:* <span id="wa-preview-dept">Agriculture & Farmers Welfare</span></div>
-                    <div>⚡ *Category:* <span id="wa-preview-intent">💰 Subsidy & Fund Sanction</span></div>
-                    <div>📍 *Region:* <span id="wa-preview-geo">All Maharashtra (Statewide)</span></div>
-                    <div>🎯 *Audience:* <span id="wa-preview-audience">🌾 Farmers & Agrarian Community</span></div>
-                  </div>
-
-                  <div class="wa-msg-divider"></div>
-
-                  <div class="wa-msg-footer-info">
-                    <div class="wa-gr-ref">📅 Ref: 20261005121409 • 05-Oct-2026</div>
-                    <div class="wa-gr-title">📝 _राज्यस्तरीय ठिबक सिंचन योजना निधी वितरण मंजुरी बाबत._</div>
-                    <div class="wa-gr-link">🔗 *Official PDF:* <span class="wa-link-text">gr.maharashtra.gov.in/PDF/...</span></div>
-                  </div>
-
-                  <div class="wa-msg-meta-row">
-                    <span class="wa-time">10:15 AM</span>
-                    <span class="wa-ticks">✓✓</span>
-                  </div>
-                </div>
-              </div>
-              <div class="mockup-caption">
-                <span>Live preview based on your current settings</span>
-              </div>
-            </div>
-
-            <!-- Quick FAQ / Trust Note -->
-            <div class="trust-box">
-              <div class="trust-title">Why customize your alerts?</div>
-              <ul class="trust-list">
-                <li>Receive only relevant ministerial decisions</li>
-                <li>Zero noise from irrelevant district transfers</li>
-                <li>Instant verified summaries on your phone</li>
-                <li>Modify preferences or pause anytime</li>
-              </ul>
-            </div>
-
-          </div>
-        </aside>
-
-      </div>
-
-    </section>
-
-    <!-- =========================================================================
-         VIEW 3: PROFILE STATUS & ALERTS MANAGEMENT (Dedicated Header Tab)
-         ========================================================================= -->
-    <section id="profile-status-view" class="profile-status-section hidden">
-      <div class="profile-status-card">
-        <div class="profile-card-header">
-          <div class="profile-header-icon-wrap">
-            <span class="profile-header-icon">🛡️</span>
-          </div>
+        <section class="panel block" aria-labelledby="who-h">
           <div>
-            <h2 class="profile-card-title">Profile & Alert Status</h2>
-            <p class="profile-card-sub">Manage your active WhatsApp notification delivery and subscription status.</p>
+            <h2 id="who-h" class="section-title"><i data-icon="user" data-size="18"></i>What best describes you?</h2>
+            <p class="section-sub">Pick one or more. Each sets sensible topics and departments, which you can adjust below.</p>
           </div>
-        </div>
+          <div id="roles" class="roles"></div>
+        </section>
 
-        <!-- Live Status Indicator Banner -->
-        <div class="status-indicator-box" id="profile-status-box">
-          <div class="status-indicator-left">
-            <div class="status-pulsing-dot" id="profile-pulsing-dot"></div>
-            <div>
-              <div class="status-main-label" id="profile-main-status-label">Profile Status: Active</div>
-              <div class="status-sub-label" id="profile-sub-status-label">Alerts are currently active for your number</div>
-            </div>
+        <section class="panel block" aria-labelledby="topic-h">
+          <div>
+            <h2 id="topic-h" class="section-title"><i data-icon="tag" data-size="18"></i>Topics</h2>
+            <p class="section-sub">The kind of decision a GR makes. Used for every department you have not narrowed below.</p>
           </div>
-          <div class="status-indicator-right">
-            <span class="status-pill-badge" id="profile-status-pill-badge">Active</span>
-          </div>
-        </div>
+          <div id="topics" class="toggles"></div>
+        </section>
 
-        <!-- Account Details Strip -->
-        <div class="profile-details-grid">
-          <div class="profile-detail-item">
-            <span class="detail-label">WhatsApp Number</span>
-            <span class="detail-value" id="profile-detail-phone">+91 XXXXXXXXXX</span>
-          </div>
-          <div class="profile-detail-item">
-            <span class="detail-label">Citizen Name</span>
-            <span class="detail-value" id="profile-detail-name">Citizen</span>
-          </div>
-          <div class="profile-detail-item">
-            <span class="detail-label">Login Key (Birth Year)</span>
-            <div class="detail-pwd-wrap">
-              <code class="detail-value code" id="profile-detail-password">••••</code>
-              <span class="detail-hint">(Birth Year)</span>
+        <section id="dept-block" class="panel block" aria-labelledby="dept-h">
+          <div class="actions" style="align-items:flex-end">
+            <div style="flex:1 1 320px">
+              <h2 id="dept-h" class="section-title"><i data-icon="building" data-size="18"></i>Departments</h2>
+              <p class="section-sub">Choose at least one. A GR from a department you did not choose never reaches you. For each one you can narrow the action types.</p>
             </div>
+            <span id="dept-count" class="small muted num"></span>
           </div>
-          <div class="profile-detail-item">
-            <span class="detail-label">Selected Categories</span>
-            <span class="detail-value" id="profile-detail-presets">Farmers & Agriculture</span>
+          <div class="tools-row">
+            <label class="search-box"><i data-icon="search" data-size="16"></i><span class="sr-only">Search departments</span>
+              <input id="dept-search" type="search" placeholder="Search departments, in English or मराठी" autocomplete="off">
+            </label>
+            <button id="dept-all" class="btn" type="button" style="height:40px">Select all</button>
+            <button id="dept-clear" class="btn" type="button" style="height:40px">Clear</button>
           </div>
-          <div class="profile-detail-item">
-            <span class="detail-label">Active Plan</span>
-            <div class="profile-tier-row">
-              <span class="user-tier-badge" id="profile-plan-badge">Free Tier</span>
-              <button type="button" class="btn-upgrade-pro-sm btn-trigger-pro-modal" id="profile-upgrade-btn" title="View Pro features">Upgrade to Pro ✨</button>
-            </div>
-          </div>
-        </div>
+          <div id="dept-results" class="results" hidden></div>
+          <div id="dept-list" class="dept-list"></div>
+          <p id="dept-error" class="field-error" role="alert" hidden></p>
+        </section>
 
-        <!-- Action Buttons (Pause Alerts & Delete Profile) -->
-        <div class="profile-actions-panel">
-          <div class="action-card pause-card">
-            <div class="action-card-text">
-              <strong>Temporarily Pause Alerts</strong>
-              <p>Stop receiving WhatsApp messages temporarily. Your selected categories, ministries, and districts remain safely saved.</p>
-            </div>
-            <button type="button" id="pause-alerts-btn" class="btn btn-secondary">
-              <span id="pause-btn-icon">⏸️</span>
-              <span id="pause-btn-text">Pause Alerts</span>
-            </button>
+        <section class="panel block" aria-labelledby="where-h">
+          <div>
+            <h2 id="where-h" class="section-title"><i data-icon="pin" data-size="18"></i>Districts</h2>
+            <p class="section-sub">Statewide GRs always reach you. Pick districts to also get GRs that apply only there; GRs for other districts are left out.</p>
           </div>
-
-          <div class="action-card danger-card">
-            <div class="action-card-text">
-              <strong class="text-danger">Delete Profile & Stop All Alerts</strong>
-              <p>Permanently remove your phone number, password, and preferences from the Maharashtra GR system.</p>
-            </div>
-            <button type="button" id="delete-sub-btn" class="btn btn-danger-outline">
-              <span>🗑️</span>
-              <span>Delete Profile</span>
-            </button>
+          <div id="divisions" class="toggles" role="tablist" aria-label="Division"></div>
+          <div class="actions">
+            <span id="div-name" style="font-weight:500"></span>
+            <button id="div-all" class="btn btn-sm" type="button">Select all in division</button>
+            <button id="dist-clear" class="btn btn-sm" type="button">Clear all</button>
           </div>
-        </div>
+          <div id="districts" class="districts"></div>
+          <div class="chosen-box"><b>Chosen:</b> <span id="dist-chosen"></span></div>
+        </section>
 
-        <!-- Back to Preferences button -->
-        <div class="profile-card-footer">
-          <button type="button" id="btn-back-to-preferences" class="btn btn-outline">
-            <span>← Back to Alert Preferences</span>
-          </button>
+        <section class="panel skip-block" aria-labelledby="noise-h">
+          <input id="skip-amend" type="checkbox" checked>
+          <label for="skip-amend">
+            <span id="noise-h" class="t">Skip corrigendums <span lang="mr" class="muted" style="font-weight:500">(शुद्धीपत्रक)</span></span>
+            <span class="small muted">Leaves out routine typo corrections and date extensions to earlier GRs. Recommended.</span>
+          </label>
+        </section>
+
+        <p id="save-error" class="field-error" role="alert" hidden></p>
+        <div class="actions">
+          <button id="save-choices" class="btn btn-primary btn-lg" type="button"><i data-icon="check" data-size="18"></i><span>Save and start alerts</span></button>
+          <a id="choose-back" class="btn btn-lg" href="#/"><i data-icon="arrowL" data-size="18"></i>Back</a>
         </div>
       </div>
+
+      <aside class="split-side" aria-labelledby="prev-h">
+        <section class="panel estimate" aria-labelledby="est-h">
+          <h2 id="est-h">Expected alerts</h2>
+          <div class="est-figure"><b id="est-range"></b><span class="muted">a week</span></div>
+          <div id="est-meter" class="meter" role="img"><span></span><span></span><span></span></div>
+          <div class="meter-labels"><span>Very focused</span><span>Balanced</span><span>High volume</span></div>
+          <span id="est-note" class="small"></span>
+          <span class="tiny muted">An estimate from your choices, not a promise.</span>
+        </section>
+        <h2 id="prev-h" class="section-title"><i data-icon="msg" data-size="18"></i>What an alert looks like</h2>
+        <div class="wa-frame">
+          <div class="wa-msg">
+            <b id="wa-head">NEW GOVERNMENT RESOLUTION</b>
+            <span><b>Summary:</b> <span id="wa-summary"></span></span>
+            <span><b>Title / विषय:</b> <span id="wa-title" lang="mr" style="font-style:italic;font-weight:600"></span></span>
+            <span><b>Department:</b> <span id="wa-dept"></span></span>
+            <span><b>Date:</b> <span id="wa-date"></span></span>
+            <span class="wa-link">PDF: gr.maharashtra.gov.in/…/<span id="wa-code"></span>.pdf</span>
+            <span class="wa-time">10:52 am</span>
+          </div>
+        </div>
+        <p class="small muted" style="margin:0">One message per matching GR, a few minutes after it is published. A corrigendum is marked “Corrigendum / शुद्धीपत्रक” at the top. Reply STOP to any message to stop alerts.</p>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Sign in ===================== -->
+<div data-view="sign-in" hidden>
+  <div class="auth-wrap">
+    <section class="panel auth-card" id="si-step1" aria-labelledby="si-h1">
+      <div class="card-head">
+        <span class="tile tile-solid"><i data-icon="login" data-size="22"></i></span>
+        <div><h1 id="si-h1">Sign in</h1><p class="muted" style="margin:2px 0 0">to change or pause your GR alerts</p></div>
+      </div>
+      <form id="si-form" class="form" novalidate>
+        <div class="field">
+          <label for="si-phone">WhatsApp mobile number</label>
+          <div class="phone-box">
+            <span class="phone-prefix"><i data-icon="phone" data-size="16"></i>+91</span>
+            <input id="si-phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="10-digit number" maxlength="10" required>
+          </div>
+        </div>
+        <p id="si-error" class="field-error" role="alert" hidden></p>
+        <button id="si-send" class="btn btn-primary btn-lg btn-block" type="submit"><i data-icon="msg" data-size="18"></i>Send code on WhatsApp</button>
+      </form>
+      <p class="small muted" style="margin:0">Not registered yet? <a href="#/">Create an alert profile</a></p>
     </section>
 
-  </main>
-
-  <!-- Official Footer -->
-  <footer class="app-footer">
-    <div class="footer-container">
-      <div class="footer-brand">
-        <div class="brand-icon-badge" aria-hidden="true">🏛️</div>
-        <div>
-          <div class="footer-title">MahaGRInfo</div>
+    <section class="panel auth-card" id="si-step2" aria-labelledby="si-h2" hidden>
+      <div class="card-head">
+        <span class="tile tile-solid"><i data-icon="shield" data-size="22"></i></span>
+        <div><h2 id="si-h2">Enter your code</h2><p class="muted small" style="margin:2px 0 0">Sent on WhatsApp to <span id="si-sent-to"></span>. <button id="si-change" class="link-btn" type="button">Change number</button></p></div>
+      </div>
+      <form id="si-code-form" class="form" novalidate>
+        <div class="field">
+          <label for="si-code">6-digit code</label>
+          <input id="si-code" class="input input-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-describedby="si-code-msg">
+          <span id="si-code-msg" class="field-error" role="alert" hidden></span>
         </div>
-      </div>
-      <p class="footer-legal">
-        Official government resolutions are publicly published by the Government of Maharashtra at <a href="https://gr.maharashtra.gov.in" target="_blank" rel="noopener">gr.maharashtra.gov.in</a>. This service provides structured notifications and does not represent official political endorsement.
-      </p>
-      <nav class="footer-legal-links" aria-label="Legal">
-        <a href="/terms">Terms of Service</a>
-        <a href="/privacy">Privacy Policy</a>
-        <a href="/sms-consent">SMS Consent</a>
-      </nav>
-      <div class="footer-admin-bar">
-        <a href="/admin" class="footer-admin-link">🔒 Administrator Portal (अधिकारी लॉगिन)</a>
-      </div>
-    </div>
-  </footer>
+        <button id="si-verify" class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+      </form>
+      <p class="small muted" style="margin:0">No message? <button id="si-resend" class="link-btn" type="button">Send a new code</button> <span id="si-resend-wait"></span></p>
+    </section>
 
-  <!-- Floating Toast Notification for Immediate Action Confirmation -->
-  <div id="toast-notification" class="toast-notification hidden" role="status" aria-live="polite">
-    <div class="toast-content">
-      <span class="toast-icon" id="toast-icon">✅</span>
-      <span class="toast-message" id="toast-message">Preferences saved successfully!</span>
-    </div>
-    <button type="button" class="toast-close-btn" id="toast-close-btn" aria-label="Dismiss notification">✕</button>
+    <section class="panel auth-card" id="si-locked" aria-labelledby="si-h3" hidden>
+      <div class="card-head">
+        <span class="tile tile-lg" style="background:var(--warn-bg);color:var(--warn-ink)"><i data-icon="lock" data-size="22"></i></span>
+        <div><h2 id="si-h3">Try again in 15 minutes</h2><p class="muted small" style="margin:2px 0 0">After 3 wrong codes we pause sign-in for this number, to keep your alerts safe.</p></div>
+      </div>
+      <div class="notice notice-warn"><i data-icon="clock" data-size="16"></i><span id="si-locked-text"></span></div>
+      <a class="btn btn-lg" href="#/">Back to home</a>
+      <p class="small muted" style="margin:0">To stop alerts right away, reply STOP to any MahaSandesh message.</p>
+    </section>
   </div>
+</div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/config.js"></script>
-  <script src="/app.js?v=20261207_v7"></script>
+<!-- ===================== My alerts ===================== -->
+<div data-view="my-alerts" hidden>
+  <div class="container tight">
+    <div class="title-row">
+      <div>
+        <h1 class="page-title">My alerts</h1>
+        <p class="page-lead">What we send to your WhatsApp, and the latest GRs from your departments.</p>
+      </div>
+      <span id="my-status"></span>
+      <button id="my-pause" class="btn" type="button"></button>
+    </div>
+    <div class="stats">
+      <div class="panel stat"><span class="label">Plan</span><span id="st-plan" class="value"></span></div>
+      <div class="panel stat"><span class="label">Departments</span><span id="st-depts" class="value"></span></div>
+      <div class="panel stat"><span class="label">Districts</span><span id="st-place" class="value"></span></div>
+      <div class="panel stat"><span class="label">Expected</span><span id="st-est" class="value"></span></div>
+    </div>
+    <div class="two-col">
+      <section class="panel" aria-labelledby="feed-h" style="overflow:hidden">
+        <div class="list-head"><h2 id="feed-h" class="h2"><i data-icon="file" data-size="20"></i>Latest GRs from your departments</h2></div>
+        <ul id="my-feed" class="feed"></ul>
+        <div class="list-foot"><span class="muted">Only GRs that also pass your action types and districts are sent to you.</span></div>
+      </section>
+      <section class="panel panel-pad stack" style="gap:16px" aria-labelledby="pref-h">
+        <div class="row-baseline" style="justify-content:space-between">
+          <h2 id="pref-h" class="h2">Your choices</h2>
+          <a class="btn btn-sm" href="#/choose"><i data-icon="edit" data-size="16"></i>Change</a>
+        </div>
+        <dl id="my-choices" class="choices"></dl>
+        <div class="pro">
+          <span style="display:flex;gap:8px;align-items:center"><b>MahaSandesh Pro</b> <span id="pro-state"></span></span>
+          <span id="pro-lead" class="small"></span>
+          <ul class="small">
+            <li><b>Full GR translation</b>: every page in English, with tables, as a PDF</li>
+            <li><b>GR assistant</b>: ask questions in Marathi or English and get answers that cite the GR paragraph</li>
+            <li><b>API and webhooks</b>: GRs as JSON for your own systems</li>
+          </ul>
+        </div>
+        <div><button id="my-delete" class="link-btn" type="button" style="color:var(--bad-ink)">Delete my profile</button></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== Translate ===================== -->
+<div data-view="translate" hidden>
+  <div class="container tight narrow" style="max-width:1080px">
+    <div class="card-head" style="align-items:flex-start">
+      <span class="tile tile-lg"><i data-icon="translate" data-size="22"></i></span>
+      <div>
+        <h1 class="page-title">Read a GR in English</h1>
+        <p class="page-lead">Paste the 18-digit GR number from gr.maharashtra.gov.in. We translate the Marathi PDF and keep tables and layout. The Marathi original stays the legal text.</p>
+      </div>
+    </div>
+    <form id="tr-form" class="panel translate-form" novalidate>
+      <div class="field">
+        <label for="tr-code">GR number</label>
+        <input id="tr-code" class="input num" type="text" inputmode="numeric" placeholder="For example 202612071153183116" aria-describedby="tr-hint">
+      </div>
+      <button id="tr-go" class="btn btn-primary btn-lg" type="submit"><i data-icon="translate" data-size="18"></i>Translate</button>
+      <span id="tr-hint" class="small muted" style="flex-basis:100%">Most GRs take 10 to 40 seconds. Long GRs with many tables can take up to 3 minutes.</span>
+    </form>
+    <div id="tr-working" class="panel panel-pad stack" style="gap:10px" role="status" hidden>
+      <span class="status status-neutral" style="align-self:flex-start">Working</span>
+      <span id="tr-working-text" style="font-weight:600"></span>
+      <div class="progress"><span></span></div>
+      <span class="small muted">Keep this page open. If you leave, paste the same number later: finished translations come back straight away.</span>
+    </div>
+    <div id="tr-error" class="notice notice-bad" role="alert" hidden><i data-icon="alert" data-size="16"></i><span id="tr-error-text"></span></div>
+    <section id="tr-result" class="panel" aria-labelledby="tr-res-h" hidden>
+      <div class="list-head">
+        <div class="stack" style="flex:1 1 320px;gap:2px">
+          <h2 id="tr-res-h" class="h2">GR <span id="tr-res-code" class="num"></span></h2>
+          <span class="small muted">Page 1 shown. Download the PDFs for every page.</span>
+        </div>
+        <span id="tr-time" class="status status-ok"></span>
+      </div>
+      <div class="compare">
+        <figure>
+          <figcaption><span>Original <span lang="mr" class="muted" style="font-weight:500">मराठी</span></span><a id="tr-orig-pdf" href="#" target="_blank" rel="noopener"><i data-icon="download" data-size="16"></i>Original PDF</a></figcaption>
+          <a id="tr-orig-link" href="#" target="_blank" rel="noopener"><img id="tr-orig-img" alt="Page 1 of the original Marathi GR"></a>
+        </figure>
+        <figure>
+          <figcaption><span>Translation <span class="muted" style="font-weight:500">English</span></span><a id="tr-en-pdf" href="#" target="_blank" rel="noopener"><i data-icon="download" data-size="16"></i>Download PDF</a></figcaption>
+          <a id="tr-en-link" href="#" target="_blank" rel="noopener"><img id="tr-en-img" alt="Page 1 of the English translation"></a>
+        </figure>
+      </div>
+      <p class="small muted" style="margin:0;padding:0 20px 20px">Machine translation for reading only. For any legal or official use, rely on the Marathi original.</p>
+    </section>
+  </div>
+</div>
+
+<!-- ===================== How matching works ===================== -->
+<div data-view="how" hidden>
+  <div class="container tight narrow">
+    <div>
+      <h1 class="page-title">How a GR reaches the right people</h1>
+      <p class="page-lead">Every new GR is read and tagged: its department, the kind of decision it makes, who it is for and where it applies. Then it passes five checks against each subscriber. A message goes out only if all five pass.</p>
+    </div>
+    <section class="panel panel-pad example stack" style="gap:12px" aria-labelledby="ex-h">
+      <h2 id="ex-h" class="section-title"><i data-icon="file" data-size="18"></i>Example: a new GR is published</h2>
+      <span style="font-weight:600;font-size:16px">Financial aid for mine workers in Pune district</span>
+      <dl>
+        <div><dt>Department</dt><dd>Industry, Energy and Labour</dd></div>
+        <div><dt>Action type</dt><dd>Welfare and subsidies</dd></div>
+        <div><dt>Who it is for</dt><dd>Citizens and workers</dd></div>
+        <div><dt>Where</dt><dd>Pune district only</dd></div>
+      </dl>
+    </section>
+    <section class="panel" aria-labelledby="steps-h" style="overflow:hidden">
+      <div class="list-head"><h2 id="steps-h" class="h2">The five checks</h2></div>
+      <ol id="steps" class="steps"></ol>
+    </section>
+    <section class="stack" style="gap:12px" aria-labelledby="cases-h">
+      <h2 id="cases-h" class="h2">Who gets it</h2>
+      <div id="cases" class="cases"></div>
+    </section>
+    <section class="panel panel-pad stack" style="gap:12px" aria-labelledby="q-h">
+      <h2 id="q-h" class="h2">Getting too many or too few?</h2>
+      <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">
+        <li>Too many: remove a department, narrow its action types, or remove a district.</li>
+        <li>Too few: add a department or choose all its action types. Statewide GRs always come through.</li>
+        <li>Corrigendums are skipped unless you turn that off.</li>
+      </ul>
+      <div class="actions">
+        <a class="btn btn-primary" href="#/my-alerts">Change my alerts</a>
+        <a class="btn" href="#/">Create an alert profile</a>
+      </div>
+    </section>
+  </div>
+</div>
+
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <span class="disclaimer"><i data-icon="info" data-size="16" style="margin-top:2px"></i><span>MahaSandesh is an independent service of Antrixum Systems Pvt Ltd. It is not an official Government of Maharashtra website.</span></span>
+    <span class="footer-links"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/sms-consent">SMS consent</a><a class="quiet" href="/admin">Admin sign-in</a></span>
+  </div>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog id="confirm-dialog" aria-labelledby="dlg-title">
+  <h2 id="dlg-title"></h2>
+  <p id="dlg-text" class="muted" style="margin:0"></p>
+  <div class="actions">
+    <button id="dlg-cancel" class="btn" type="button">Cancel</button>
+    <button id="dlg-ok" class="btn btn-primary" type="button"></button>
+  </div>
+</dialog>
 </body>
 </html>

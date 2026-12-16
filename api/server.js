@@ -5,7 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { randomUUID, randomBytes, createHash, timingSafeEqual } from "node:crypto";
+import { randomUUID, randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
@@ -75,7 +75,7 @@ if (SUPABASE_URL && SUPABASE_KEY) {
   }
 }
 
-// Helpers for Phone and Password Normalization
+// Phone number helpers
 function extractPhoneDigits(phone) {
   if (!phone) return "";
   return String(phone).replace(/\D/g, "");
@@ -87,90 +87,6 @@ function getPhoneVariants(rawPhone) {
   const last10 = digits.slice(-10);
   const with91 = `91${last10}`;
   return Array.from(new Set([digits, last10, with91]));
-}
-
-function formatDobDDMMYYYY(dob) {
-  if (!dob) return "01012000";
-  const ymdMatch = String(dob).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (ymdMatch) {
-    return `${ymdMatch[3]}${ymdMatch[2]}${ymdMatch[1]}`;
-  }
-  const dmyMatch = String(dob).match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
-  if (dmyMatch) {
-    return `${dmyMatch[1]}${dmyMatch[2]}${dmyMatch[3]}`;
-  }
-  const digits = String(dob).replace(/\D/g, "");
-  return digits.length >= 8 ? digits.slice(0, 8) : "01012000";
-}
-
-function extractBirthYear(val) {
-  if (!val) return "";
-  const str = String(val).trim();
-  const yMatch = str.match(/\b(19\d\d|20\d\d)\b/);
-  if (yMatch) return yMatch[1];
-  const ymdMatch = str.match(/^(\d{4})-\d{2}-\d{2}/);
-  if (ymdMatch) return ymdMatch[1];
-  const dmyMatch = str.match(/\d{2}[-/]\d{2}[-/](\d{4})/);
-  if (dmyMatch) return dmyMatch[1];
-  const digits = str.replace(/\D/g, "");
-  if (digits.length === 8) {
-    const endYear = digits.slice(4, 8);
-    if (/^(19|20)\d\d$/.test(endYear)) return endYear;
-    const startYear = digits.slice(0, 4);
-    if (/^(19|20)\d\d$/.test(startYear)) return startYear;
-  }
-  if (digits.length === 4 && /^(19|20)\d\d$/.test(digits)) {
-    return digits;
-  }
-  return "";
-}
-
-function computeStandardPassword(dob, firstName) {
-  const year = extractBirthYear(dob);
-  if (year) return year;
-  const d = formatDobDDMMYYYY(dob);
-  const name = String(firstName || "").trim().replace(/\s+/g, "");
-  return `${d}${name}`;
-}
-
-function normalizePasswordForCompare(pwd) {
-  return String(pwd || "").trim().toLowerCase().replace(/[\/\-_\s]/g, "");
-}
-
-function isPasswordMatch(inputPassword, storedPassword, dob, firstName) {
-  const rawInput = String(inputPassword || "").trim();
-  if (!rawInput) return false;
-
-  const normInput = normalizePasswordForCompare(rawInput);
-
-  // 1. Birth Year Match (e.g. "2000" or "1998")
-  const inputYear = extractBirthYear(rawInput);
-  if (inputYear) {
-    const dobYear = extractBirthYear(dob);
-    if (dobYear && dobYear === inputYear) return true;
-
-    const pwdYear = extractBirthYear(storedPassword);
-    if (pwdYear && pwdYear === inputYear) return true;
-  }
-
-  // 2. Direct exact or normalized match
-  if (storedPassword && normalizePasswordForCompare(storedPassword) === normInput) {
-    return true;
-  }
-
-  // 3. Legacy composite password match (DOB + First Name)
-  if (dob && firstName) {
-    const computed = normalizePasswordForCompare(computeStandardPassword(dob, firstName));
-    if (computed === normInput) return true;
-    const ymdMatch = String(dob).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (ymdMatch) {
-      if (normalizePasswordForCompare(`${ymdMatch[3]}/${ymdMatch[2]}/${ymdMatch[1]}${firstName}`) === normInput) {
-        return true;
-      }
-    }
-  }
-
-  return false;
 }
 
 // Resilient upsert that automatically strips any missing columns (e.g. dob, interests, first_name)
@@ -248,224 +164,330 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Register User
-app.post("/api/auth/register", async (req, res) => {
+// -----------------------------------------------------------------------------
+// Citizen sign-in: a 6-digit code sent on WhatsApp (by the worker), then a
+// signed session token. Codes and lockouts live in memory: the API runs as one
+// container, and a restart only means asking for a new code.
+// -----------------------------------------------------------------------------
+
+const CODE_TTL_MS = 10 * 60 * 1000;
+const CODE_RESEND_MS = 60 * 1000;
+const CODE_MAX_PER_HOUR = 5;
+const CODE_MAX_TRIES = 3;
+const CODE_LOCK_MS = 15 * 60 * 1000;
+const USER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// phone (91XXXXXXXXXX) -> { hash, expiresAt, tries, purpose, pending, sentAt[] }
+const PENDING_CODES = new Map();
+// phone -> locked-until (ms)
+const SIGNIN_LOCKS = new Map();
+
+// Signs user session tokens. Set USER_SESSION_SECRET to keep sessions valid
+// when the Supabase key rotates; otherwise one is derived from that key.
+const USER_SESSION_SECRET = (process.env.USER_SESSION_SECRET || "").trim() ||
+  createHash("sha256").update(`mahasandesh-user-session:${SUPABASE_KEY || randomBytes(32).toString("hex")}`).digest("hex");
+
+function hashCode(phone, code) {
+  return createHmac("sha256", USER_SESSION_SECRET).update(`${phone}:${code}`).digest("hex");
+}
+
+function issueUserToken(phone) {
+  const body = Buffer.from(JSON.stringify({ p: phone, exp: Date.now() + USER_SESSION_TTL_MS })).toString("base64url");
+  const sig = createHmac("sha256", USER_SESSION_SECRET).update(body).digest("base64url");
+  return `usr.${body}.${sig}`;
+}
+
+function readUserToken(token) {
+  const m = /^usr\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(token || ""));
+  if (!m) return null;
+  const expected = createHmac("sha256", USER_SESSION_SECRET).update(m[1]).digest("base64url");
+  if (!safeEqual(expected, m[2])) return null;
   try {
-    const { phone, first_name, last_name, dob, messaging_consent } = req.body;
-    const rawDigits = extractPhoneDigits(phone);
-    const last10 = rawDigits.slice(-10);
+    const data = JSON.parse(Buffer.from(m[1], "base64url").toString("utf8"));
+    if (!data || typeof data.p !== "string" || !(data.exp > Date.now())) return null;
+    return data.p;
+  } catch {
+    return null;
+  }
+}
 
-    if (!last10 || last10.length !== 10) {
-      return res.status(400).json({ error: "Please provide a valid 10-digit WhatsApp phone number." });
-    }
-    if (!first_name || !String(first_name).trim()) {
-      return res.status(400).json({ error: "First Name is required." });
-    }
-    if (!dob) {
-      return res.status(400).json({ error: "Date of Birth is required." });
-    }
+// Puts the signed-in phone (91XXXXXXXXXX) on req.userPhone.
+function requireUser(req, res, next) {
+  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+  const phone = readUserToken(token);
+  if (!phone) {
+    return res.status(401).json({ error: "Please sign in again.", code: "signin_required" });
+  }
+  req.userPhone = phone;
+  next();
+}
 
-    const cleanFirstName = String(first_name).trim();
-    const cleanLastName = String(last_name || "").trim();
-    const generatedPassword = computeStandardPassword(dob, cleanFirstName);
+function maskPhone(phone10) {
+  return `${phone10.slice(0, 2)}XXX XX${phone10.slice(-3)}`;
+}
+
+async function findUserByPhone(last10) {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from(USERS_TABLE).select("*").in("phone", getPhoneVariants(last10));
+  if (error) throw error;
+  return (data && data[0]) || null;
+}
+
+// Profile as the portal sees it: pro_sub and department_intents may live in `interests`.
+function toPublicUser(user) {
+  if (!user) return null;
+  let meta = {};
+  if (user.interests) {
+    try {
+      meta = typeof user.interests === "string" ? JSON.parse(user.interests) : user.interests;
+    } catch {}
+  }
+  const proSub = user.pro_sub !== undefined && user.pro_sub !== null ? user.pro_sub : (meta.pro_sub ?? null);
+  return {
+    phone: user.phone,
+    first_name: user.first_name || meta.first_name || "",
+    last_name: user.last_name || meta.last_name || "",
+    full_name: user.full_name || "",
+    role_preset: user.role_preset || "CITIZEN_PUBLIC",
+    selected_presets: Array.isArray(meta.selected_presets) ? meta.selected_presets : null,
+    preferred_departments: user.preferred_departments || [],
+    preferred_intents: user.preferred_intents || [],
+    preferred_audiences: user.preferred_audiences || [],
+    preferred_beneficiaries: user.preferred_beneficiaries || [],
+    preferred_districts: user.preferred_districts || [],
+    preferred_divisions: user.preferred_divisions || [],
+    department_intents: user.department_intents || meta.department_intents || {},
+    exclude_amendments: user.exclude_amendments ?? true,
+    is_active: user.is_active ?? true,
+    pro_sub: proSub,
+    messaging_consent_at: user.messaging_consent_at || null,
+    updated_at: user.updated_at || null,
+  };
+}
+
+async function sendCodeViaWorker(phone, code) {
+  if (!WORKER_URL || !WORKER_API_KEY) return { ok: false, reason: "not_configured" };
+  try {
+    const upstream = await fetch(`${WORKER_URL}/internal/send-code`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Worker-Key": WORKER_API_KEY },
+      body: JSON.stringify({ phone, code }),
+      signal: AbortSignal.timeout(45000),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    if (upstream.ok && data.sent) return { ok: true };
+    return { ok: false, reason: data.error || `status_${upstream.status}` };
+  } catch (err) {
+    return { ok: false, reason: err.name === "TimeoutError" ? "timeout" : "unreachable" };
+  }
+}
+
+function lockedUntil(phone) {
+  const until = SIGNIN_LOCKS.get(phone);
+  if (!until) return 0;
+  if (until <= Date.now()) {
+    SIGNIN_LOCKS.delete(phone);
+    return 0;
+  }
+  return until;
+}
+
+// Ask for a code. purpose "signup" needs first_name and consent; "login" needs an existing profile.
+app.post("/api/auth/request-code", async (req, res) => {
+  try {
+    const { phone, purpose, first_name, last_name, messaging_consent } = req.body || {};
+    const last10 = extractPhoneDigits(phone).slice(-10);
+    if (last10.length !== 10) {
+      return res.status(400).json({ error: "Enter your 10-digit WhatsApp mobile number." });
+    }
+    const mode = purpose === "signup" ? "signup" : "login";
     const standardPhone = `91${last10}`;
 
+    const until = lockedUntil(standardPhone);
+    if (until) {
+      return res.status(429).json({ error: "Sign-in is paused for this number.", code: "locked", locked_until: new Date(until).toISOString() });
+    }
+
     if (!supabase) {
-      // In-memory / offline mock fallback
-      return res.json({
-        success: true,
-        user: {
-          phone: standardPhone,
-          first_name: cleanFirstName,
-          last_name: cleanLastName,
-          dob: dob,
-          password: generatedPassword,
-          full_name: `${cleanFirstName} ${cleanLastName}`.trim(),
-          role_preset: "CITIZEN_PUBLIC",
-          is_active: true,
-          exclude_amendments: true,
-        },
-        password: generatedPassword,
-        offline: true,
+      return res.status(503).json({ error: "The database is not connected. Please try again later." });
+    }
+
+    const existing = await findUserByPhone(last10);
+    if (mode === "signup") {
+      if (!first_name || !String(first_name).trim()) {
+        return res.status(400).json({ error: "Enter your first name." });
+      }
+      if (messaging_consent !== true) {
+        return res.status(400).json({ error: "Tick the box to agree to receive alerts on WhatsApp and SMS." });
+      }
+      if (existing && (existing.first_name || existing.full_name)) {
+        return res.status(409).json({ error: "This number already has an alert profile. Sign in to change it.", code: "exists" });
+      }
+    } else if (!existing) {
+      return res.status(404).json({ error: "No alert profile uses this number. Create one first.", code: "not_found" });
+    }
+
+    const now = Date.now();
+    const prev = PENDING_CODES.get(standardPhone);
+    const recent = (prev?.sentAt || []).filter((t) => now - t < 60 * 60 * 1000);
+    if (recent.length && now - recent[recent.length - 1] < CODE_RESEND_MS) {
+      const wait = Math.ceil((CODE_RESEND_MS - (now - recent[recent.length - 1])) / 1000);
+      return res.status(429).json({ error: `Wait ${wait} seconds before asking for a new code.`, code: "too_soon", resend_in: wait });
+    }
+    if (recent.length >= CODE_MAX_PER_HOUR) {
+      return res.status(429).json({ error: "Too many codes for this number. Try again in an hour.", code: "too_many" });
+    }
+
+    const code = String(randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, "0");
+    const sent = await sendCodeViaWorker(standardPhone, code);
+    if (!sent.ok) {
+      console.error(`Sign-in code not sent (${sent.reason})`);
+      return res.status(503).json({
+        error: "We can't send WhatsApp messages right now. Please try again in a few minutes.",
+        code: "sender_down",
       });
     }
 
-    // Check if user already exists
-    const phoneVariants = getPhoneVariants(last10);
-    const { data: existingUsers, error: searchErr } = await supabase
-      .from(USERS_TABLE)
-      .select("*")
-      .in("phone", phoneVariants);
-
-    if (searchErr) {
-      console.error("User search error:", searchErr);
-    }
-
-    if (existingUsers && existingUsers.length > 0) {
-      const existing = existingUsers[0];
-      if (existing.first_name || existing.full_name) {
-        return res.status(409).json({
-          error: "An account already exists with this phone number. Please log in.",
-          phone: last10,
-        });
-      }
-    }
-
-    const authMeta = {
-      first_name: cleanFirstName,
-      last_name: cleanLastName,
-      dob: dob,
-      password: generatedPassword,
-    };
-
-    const newUserPayload = {
-      phone: standardPhone,
-      first_name: cleanFirstName,
-      last_name: cleanLastName,
-      dob: dob,
-      full_name: `${cleanFirstName} ${cleanLastName}`.trim(),
-      role_preset: "CITIZEN_PUBLIC",
-      is_active: true,
-      exclude_amendments: true,
-      interests: JSON.stringify(authMeta),
-      updated_at: new Date().toISOString(),
-    };
-    // Messaging opt-in from the sign-up checkbox. upsertUserRecord drops these if the columns don't exist yet.
-    if (messaging_consent === true) {
-      newUserPayload.messaging_consent = true;
-      newUserPayload.messaging_consent_at = new Date().toISOString();
-    }
-
-    const savedUser = await upsertUserRecord(newUserPayload);
-
-    res.json({
-      success: true,
-      user: {
-        ...savedUser,
-        first_name: cleanFirstName,
-        last_name: cleanLastName,
-        dob: dob,
-        password: generatedPassword,
-      },
-      password: generatedPassword,
+    PENDING_CODES.set(standardPhone, {
+      hash: hashCode(standardPhone, code),
+      expiresAt: now + CODE_TTL_MS,
+      tries: 0,
+      purpose: mode,
+      pending: mode === "signup"
+        ? { first_name: String(first_name).trim(), last_name: String(last_name || "").trim() }
+        : null,
+      sentAt: [...recent, now],
     });
+
+    res.json({ success: true, sent_to: `+91 ${maskPhone(last10)}`, resend_in: CODE_RESEND_MS / 1000, expires_in: CODE_TTL_MS / 1000 });
   } catch (err) {
-    console.error("Register endpoint error:", err);
-    res.status(500).json({ error: err.message || "Could not create user profile." });
+    console.error("request-code error:", err);
+    res.status(500).json({ error: "Could not send a code. Please try again." });
   }
 });
 
-// Login User
-app.post("/api/auth/login", async (req, res) => {
+// Check the code. On success: creates the profile (sign-up) and returns a session token.
+app.post("/api/auth/verify-code", async (req, res) => {
   try {
-    const { phone, password } = req.body;
-    const rawDigits = extractPhoneDigits(phone);
-    const last10 = rawDigits.slice(-10);
-
-    if (!last10 || last10.length !== 10) {
-      return res.status(400).json({ error: "Please enter your 10-digit WhatsApp mobile number." });
-    }
-    if (!password) {
-      return res.status(400).json({ error: "Please enter your password." });
+    const { phone, code } = req.body || {};
+    const last10 = extractPhoneDigits(phone).slice(-10);
+    const standardPhone = `91${last10}`;
+    const cleanCode = String(code || "").replace(/\D/g, "");
+    if (last10.length !== 10 || cleanCode.length !== 6) {
+      return res.status(400).json({ error: "Enter the 6-digit code from WhatsApp." });
     }
 
-    if (!supabase) {
-      return res.status(500).json({ error: "Database service not configured." });
+    const until = lockedUntil(standardPhone);
+    if (until) {
+      return res.status(429).json({ error: "Sign-in is paused for this number.", code: "locked", locked_until: new Date(until).toISOString() });
     }
 
-    const phoneVariants = getPhoneVariants(last10);
-    const { data: users, error: searchErr } = await supabase
-      .from(USERS_TABLE)
-      .select("*")
-      .in("phone", phoneVariants);
-
-    if (searchErr) throw searchErr;
-    if (!users || users.length === 0) {
-      return res.status(404).json({
-        error: "No profile found with this mobile number. Please create a new profile.",
-        phone: last10,
-      });
+    const entry = PENDING_CODES.get(standardPhone);
+    if (!entry || entry.expiresAt < Date.now() || !entry.hash) {
+      return res.status(410).json({ error: "This code has expired. Ask for a new one.", code: "expired" });
     }
 
-    const user = users[0];
-    let storedPassword = user.password || "";
-    let firstName = user.first_name || "";
-    let lastName = user.last_name || "";
-    let dob = user.dob || "";
-
-    if (user.interests) {
-      try {
-        const meta = typeof user.interests === "string" ? JSON.parse(user.interests) : user.interests;
-        if (meta.password) storedPassword = meta.password;
-        if (meta.first_name) firstName = meta.first_name;
-        if (meta.last_name) lastName = meta.last_name;
-        if (meta.dob) dob = meta.dob;
-      } catch {}
-    }
-
-    let matched = isPasswordMatch(password, storedPassword, dob, firstName);
-    const inputYear = extractBirthYear(password);
-
-    // If existing account has no password or DOB saved, accept 4-digit birth year and save it
-    if (!matched && !storedPassword && !dob && inputYear) {
-      matched = true;
-      dob = inputYear;
-      storedPassword = inputYear;
-      if (supabase) {
-        try {
-          const authMeta = {
-            first_name: firstName,
-            last_name: lastName,
-            dob: inputYear,
-            password: inputYear,
-          };
-          await supabase.from(USERS_TABLE).update({
-            interests: JSON.stringify(authMeta),
-          }).eq("phone", user.phone);
-        } catch (updateErr) {
-          console.warn("Could not backfill birth year:", updateErr.message);
-        }
+    if (!safeEqual(entry.hash, hashCode(standardPhone, cleanCode))) {
+      entry.tries += 1;
+      const left = CODE_MAX_TRIES - entry.tries;
+      if (left <= 0) {
+        entry.hash = null;
+        const lockUntil = Date.now() + CODE_LOCK_MS;
+        SIGNIN_LOCKS.set(standardPhone, lockUntil);
+        return res.status(429).json({ error: "Too many wrong codes.", code: "locked", locked_until: new Date(lockUntil).toISOString() });
       }
-    }
-
-    if (!matched) {
       return res.status(401).json({
-        error: "Incorrect login key. Please enter your 4-digit Birth Year (e.g. 1998 or 2000).",
+        error: `That code doesn't match. Check the latest WhatsApp message. ${left} ${left === 1 ? "try" : "tries"} left.`,
+        code: "wrong_code",
+        tries_left: left,
       });
     }
 
-    let departmentIntents = {};
-    if (user.interests) {
-      try {
-        const meta = typeof user.interests === "string" ? JSON.parse(user.interests) : user.interests;
-        if (meta.department_intents) departmentIntents = meta.department_intents;
-      } catch {}
+    entry.hash = null; // one use
+    let user = await findUserByPhone(last10);
+
+    if (entry.purpose === "signup" && !(user && (user.first_name || user.full_name))) {
+      const { first_name: fn, last_name: ln } = entry.pending || {};
+      const now = new Date().toISOString();
+      user = await upsertUserRecord({
+        phone: standardPhone,
+        first_name: fn,
+        last_name: ln,
+        full_name: `${fn} ${ln}`.trim(),
+        role_preset: "CITIZEN_PUBLIC",
+        is_active: true,
+        exclude_amendments: true,
+        interests: JSON.stringify({ first_name: fn, last_name: ln }),
+        messaging_consent: true,
+        messaging_consent_at: now,
+        updated_at: now,
+      });
     }
 
-    const resolvedUser = {
-      ...user,
-      department_intents: user.department_intents || departmentIntents,
-      first_name: firstName || user.first_name || "Citizen",
-      last_name: lastName || user.last_name || "",
-      dob: dob || user.dob || "",
-      password: storedPassword || password,
-    };
+    if (!user) {
+      return res.status(404).json({ error: "No alert profile uses this number.", code: "not_found" });
+    }
 
+    PENDING_CODES.delete(standardPhone);
+    res.json({ success: true, token: issueUserToken(standardPhone), user: toPublicUser(user), is_new: entry.purpose === "signup" });
+  } catch (err) {
+    console.error("verify-code error:", err);
+    res.status(500).json({ error: "Could not check the code. Please try again." });
+  }
+});
+
+// The signed-in person's profile
+app.get("/api/me", requireUser, async (req, res) => {
+  try {
+    const user = await findUserByPhone(req.userPhone.slice(-10));
+    if (!user) return res.status(404).json({ error: "Profile not found.", code: "not_found" });
+    res.json({ success: true, user: toPublicUser(user) });
+  } catch (err) {
+    console.error("me error:", err);
+    res.status(500).json({ error: "Could not load your profile." });
+  }
+});
+
+// Latest GRs for the portal (read-only public data from gr.maharashtra.gov.in).
+// ref_id starts with the publication timestamp, so it sorts newest first.
+const GR_TABLE = (process.env.SUPABASE_GOVT_RES_TABLE || "gov-res").trim();
+app.get("/api/grs", async (req, res) => {
+  try {
+    if (!supabase) return res.status(503).json({ error: "Database not connected." });
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+    let query = supabase
+      .from(GR_TABLE)
+      .select("ref_id,title,title_mr,gr_date,pdf_link,department_name")
+      .order("ref_id", { ascending: false })
+      .limit(limit);
+    const depts = String(req.query.departments || "")
+      .split(",").map((d) => parseInt(d, 10)).filter((d) => Number.isInteger(d));
+    if (depts.length) query = query.in("department_name", depts);
+    const { data, error } = await query;
+    if (error) throw error;
+    res.setHeader("Cache-Control", "public, max-age=60");
     res.json({
       success: true,
-      user: resolvedUser,
+      grs: (data || []).map((g) => ({
+        code: g.ref_id,
+        title: g.title,
+        title_mr: g.title_mr,
+        date: g.gr_date,
+        pdf: g.pdf_link,
+        department: g.department_name,
+      })),
     });
   } catch (err) {
-    console.error("Login endpoint error:", err);
-    res.status(500).json({ error: err.message || "Login failed." });
+    console.error("GR list error:", err);
+    res.status(500).json({ error: "Could not load the latest GRs." });
   }
 });
 
 // Update Preferences
-app.post("/api/preferences", async (req, res) => {
+app.post("/api/preferences", requireUser, async (req, res) => {
   try {
-    const payload = req.body;
-    const rawDigits = extractPhoneDigits(payload.phone);
+    const payload = req.body || {};
+    const rawDigits = req.userPhone;
     const last10 = rawDigits.slice(-10);
 
     if (!last10 || last10.length !== 10) {
@@ -519,10 +541,10 @@ app.post("/api/preferences", async (req, res) => {
     if (payload.first_name || existingUser?.first_name) dbPayload.first_name = payload.first_name || existingUser?.first_name;
     if (payload.last_name || existingUser?.last_name) dbPayload.last_name = payload.last_name || existingUser?.last_name;
     if (payload.full_name || existingUser?.full_name) dbPayload.full_name = payload.full_name || existingUser?.full_name;
-    if (payload.dob || existingUser?.dob) dbPayload.dob = payload.dob || existingUser?.dob;
 
     // Preserve or update Pro Subscription status (pro_sub int2)
-    const proSubCandidate = payload.pro_sub !== undefined ? payload.pro_sub : (existingUser?.pro_sub ?? mergedInterests.pro_sub);
+    // Pro is set by admins only; keep what is stored.
+    const proSubCandidate = existingUser?.pro_sub ?? mergedInterests.pro_sub;
     if (proSubCandidate !== undefined && proSubCandidate !== null) {
       dbPayload.pro_sub = Number(proSubCandidate);
       mergedInterests.pro_sub = Number(proSubCandidate);
@@ -535,80 +557,17 @@ app.post("/api/preferences", async (req, res) => {
 
     const updated = await upsertUserRecord(dbPayload);
 
-    res.json({
-      success: true,
-      user: {
-        ...updated,
-        pro_sub: updated?.pro_sub !== undefined ? updated.pro_sub : (dbPayload.pro_sub ?? existingUser?.pro_sub ?? null),
-        department_intents: incomingDeptIntents,
-        first_name: payload.first_name || updated.first_name,
-        last_name: payload.last_name || updated.last_name,
-        dob: payload.dob || updated.dob,
-      },
-    });
+    res.json({ success: true, user: toPublicUser(updated) });
   } catch (err) {
     console.error("Preferences endpoint error:", err);
     res.status(500).json({ error: err.message || "Could not save preferences." });
   }
 });
 
-// Get User Profile (live refresh from Supabase)
-app.get("/api/profile/:phone", async (req, res) => {
-  try {
-    const rawDigits = extractPhoneDigits(req.params.phone);
-    const last10 = rawDigits.slice(-10);
-    if (!last10) {
-      return res.status(400).json({ error: "Phone number required." });
-    }
-
-    if (!supabase) {
-      return res.status(503).json({ error: "Database not connected." });
-    }
-
-    const phoneVariants = getPhoneVariants(last10);
-    const { data: user, error } = await supabase
-      .from(USERS_TABLE)
-      .select("*")
-      .in("phone", phoneVariants)
-      .maybeSingle();
-
-    if (error) throw error;
-    if (!user) {
-      return res.status(404).json({ error: "Profile not found." });
-    }
-
-    let proSub = user.pro_sub !== undefined && user.pro_sub !== null ? user.pro_sub : null;
-    let deptIntents = user.department_intents || null;
-    if (user.interests) {
-      try {
-        const meta = typeof user.interests === "string" ? JSON.parse(user.interests) : user.interests;
-        if (proSub === null && meta.pro_sub !== undefined && meta.pro_sub !== null) {
-          proSub = meta.pro_sub;
-        }
-        if (!deptIntents && meta.department_intents) {
-          deptIntents = meta.department_intents;
-        }
-      } catch {}
-    }
-
-    res.json({
-      success: true,
-      user: {
-        ...user,
-        pro_sub: proSub,
-        department_intents: deptIntents,
-      },
-    });
-  } catch (err) {
-    console.error("Get profile error:", err);
-    res.status(500).json({ error: err.message || "Failed to fetch profile." });
-  }
-});
-
 // Delete Profile
-app.delete("/api/profile", async (req, res) => {
+app.delete("/api/profile", requireUser, async (req, res) => {
   try {
-    const rawDigits = extractPhoneDigits(req.body.phone || req.query.phone);
+    const rawDigits = req.userPhone;
     const last10 = rawDigits.slice(-10);
 
     if (!last10) {

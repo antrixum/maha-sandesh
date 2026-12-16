@@ -15,6 +15,7 @@ import {
   isWhatsAppInitializing,
   getWhatsAppState,
   getWhatsAppStatus,
+  sendWhatsAppMessage,
   shutdownWhatsApp,
   waitForWhatsAppInit,
 } from "./services/whatsappClient.js";
@@ -301,6 +302,47 @@ app.get("/internal/whatsapp", async (request: Request, response: Response) => {
   } catch (error) {
     log.error("WhatsApp status failed", error);
     response.status(500).json({ error: formatError(error) });
+  }
+});
+
+// Sends a portal sign-in code. The API generates, stores and checks the code;
+// the worker only delivers the message. 503 when WhatsApp isn't linked/ready so
+// the portal can say so instead of waiting.
+app.post("/internal/send-code", async (request: Request, response: Response) => {
+  response.setHeader("Cache-Control", "no-store");
+  if (!WORKER_API_KEY) {
+    response.status(503).json({ error: "WORKER_API_KEY is not configured" });
+    return;
+  }
+  if (!hasWorkerKey(request)) {
+    response.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  const phone = String(request.body?.phone || "").replace(/\D/g, "");
+  const code = String(request.body?.code || "");
+  if (!/^91\d{10}$/.test(phone) || !/^\d{6}$/.test(code)) {
+    response.status(400).json({ error: "phone (91XXXXXXXXXX) and a 6-digit code are required" });
+    return;
+  }
+  if (getWhatsAppState() !== "ready") {
+    response.status(503).json({ error: "whatsapp_not_ready" });
+    return;
+  }
+  const text =
+    `${code} is your MahaSandesh code. It expires in 10 minutes.\n` +
+    `${code} हा तुमचा महासंदेश कोड आहे.\n\n` +
+    `Do not share this code with anyone.`;
+  try {
+    const sent = await sendWhatsAppMessage(phone, text);
+    if (!sent) {
+      response.status(502).json({ error: "send_failed" });
+      return;
+    }
+    log.info(`Sign-in code sent to ${phone.slice(0, 4)}XXXX${phone.slice(-3)}`);
+    response.json({ sent: true });
+  } catch (error) {
+    log.error("Sign-in code send failed", error);
+    response.status(502).json({ error: "send_failed" });
   }
 });
 
