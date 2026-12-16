@@ -1,451 +1,197 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MahaGRInfo • Administrator Console | Maharashtra GR Alert Service</title>
-  <meta name="description" content="Institutional Administrator Console for monitoring citizen WhatsApp subscribers and alert dispatch configurations.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/admin.css?v=20261207_wa1">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MahaSandesh admin</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Devanagari:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/admin.css?v=20261217">
+<script src="/admin-config.js"></script>
+<script src="/admin.js?v=20261217" defer></script>
 </head>
 <body>
+<div class="topband"></div>
 
-  <!-- =========================================================================
-       VIEW 1: ADMIN LOGIN SCREEN (Shown when admin is not logged in)
-       ========================================================================= -->
-  <section id="admin-login-view" class="admin-login-section">
-    <div class="login-card-container">
-      <div class="login-card">
-        <div class="login-header">
-          <div class="login-icon-badge" aria-hidden="true">🏛️</div>
-          <div class="login-tag">महाराष्ट्र शासन</div>
-          <h1 class="login-title">MahaGRInfo Admin Console</h1>
-          <p class="login-subtitle">Official Subscriber Monitoring & Alert Dispatch Management Portal</p>
-        </div>
+<!-- ======================= Sign in ======================= -->
+<main id="view-login" class="login-main" hidden>
+  <section class="login-card" aria-labelledby="login-h">
+    <div class="brand"><span class="brand-mark"><i data-icon="msg" data-size="18"></i></span><span class="brand-name">MahaSandesh <span>Admin</span></span></div>
+    <h1 id="login-h">Sign in to the admin console</h1>
+    <p id="login-error" class="alert alert-bad" role="alert" hidden></p>
+    <form id="login-form" class="stack gap-14" novalidate>
+      <label class="field"><span class="field-label"><i data-icon="user" data-size="16"></i>Username</span>
+        <input id="login-user" class="input" type="text" autocomplete="username" required>
+      </label>
+      <label class="field"><span class="field-label"><i data-icon="lock" data-size="16"></i>Password</span>
+        <input id="login-pass" class="input" type="password" autocomplete="current-password" required>
+      </label>
+      <button id="login-btn" type="submit" class="btn btn-primary btn-block"><i data-icon="login" data-size="16"></i>Sign in</button>
+    </form>
+    <p class="tiny muted login-note"><i data-icon="shield" data-size="16"></i><span>For MahaSandesh operators only. Sessions end after 12 hours or when the server restarts. <a href="/">Public portal</a></span></p>
+  </section>
+</main>
 
-        <div id="login-error-alert" class="alert-box alert-error hidden" role="alert"></div>
-
-        <form id="admin-login-form" class="login-form" novalidate>
-          <div class="form-group">
-            <label for="admin-user-input" class="form-label">Administrator ID / Username</label>
-            <div class="input-wrap">
-              <span class="input-icon">👤</span>
-              <input type="text" id="admin-user-input" class="form-input" placeholder="Enter administrator username" autocomplete="username" required>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="admin-pass-input" class="form-label">Security Password</label>
-            <div class="input-wrap">
-              <span class="input-icon">🔒</span>
-              <input type="password" id="admin-pass-input" class="form-input" placeholder="Enter security password" autocomplete="current-password" required>
-            </div>
-          </div>
-
-          <button type="submit" id="admin-login-btn" class="btn-admin-primary">
-            <span id="login-btn-spinner" class="spinner hidden"></span>
-            <span id="login-btn-text">Sign In to Admin Console</span>
-          </button>
-        </form>
-
-        <div class="login-footer">
-          <a href="/" class="return-link">← Return to Public MahaGRInfo Portal</a>
-        </div>
-      </div>
+<!-- ======================= Console ======================= -->
+<div id="console" hidden>
+  <header class="admin-header">
+    <a class="brand" href="#/subscribers"><span class="brand-mark"><i data-icon="msg" data-size="18"></i></span><span class="brand-name">MahaSandesh <span>Admin</span></span></a>
+    <nav class="admin-nav" aria-label="Admin">
+      <a class="nav-link" href="#/subscribers" data-nav="subscribers"><i data-icon="users" data-size="18"></i>Subscribers</a>
+      <a class="nav-link" href="#/grs" data-nav="grs"><i data-icon="file" data-size="18"></i>GRs</a>
+      <a class="nav-link" href="#/health" data-nav="health"><i data-icon="activity" data-size="18"></i>System health</a>
+    </nav>
+    <div class="header-end">
+      <a class="small" href="/">Public portal <i data-icon="external" data-size="14"></i></a>
+      <button id="logout-btn" type="button" class="btn"><i data-icon="logout" data-size="16"></i>Sign out</button>
     </div>
-  </section>
+  </header>
 
-
-  <!-- =========================================================================
-       VIEW 2: ADMIN DASHBOARD (Shown when admin is authenticated)
-       ========================================================================= -->
-  <section id="admin-dashboard-view" class="admin-dashboard-section hidden">
-
-    <!-- Institutional Admin Header -->
-    <header class="admin-header">
-      <div class="admin-header-inner">
-        <div class="header-brand-wrap">
-          <div class="header-icon-badge" aria-hidden="true">🏛️</div>
-          <div class="header-titles">
-            <div class="dept-name">महाराष्ट्र शासन</div>
-            <div class="system-name">MahaGRInfo Admin Console</div>
-          </div>
-        </div>
-
-        <div class="header-right-meta">
-          <div class="db-status-pill">
-            <span class="status-pulse-dot"></span>
-            <span class="db-pill-text">Live: gov-users-v2</span>
-          </div>
-
-          <div class="admin-user-pill">
-            <span class="admin-avatar">🛡️</span>
-            <div class="admin-meta-text">
-              <span class="admin-name" id="admin-display-name">Admin</span>
-              <span class="admin-role" id="admin-display-role">SuperAdmin</span>
-            </div>
-          </div>
-
-          <div class="header-btn-group">
-            <a href="/" target="_blank" class="btn-header-secondary" title="View Public Portal">
-              <span>Public Portal</span>
-              <span>↗</span>
-            </a>
-            <button type="button" id="admin-logout-btn" class="btn-header-danger">
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </header>
-
-
-    <!-- Main Admin Workspace Container -->
-    <main class="admin-main-container">
-
-      <!-- Metrics Summary Strip -->
-      <section class="kpi-metrics-grid" aria-label="Subscriber Statistics">
-        <div class="kpi-card">
-          <div class="kpi-header">
-            <span class="kpi-label">Total Registered Citizens</span>
-            <span class="kpi-icon">👥</span>
-          </div>
-          <div class="kpi-number" id="metric-total-users">-</div>
-          <div class="kpi-subtext">Total verified WhatsApp profiles</div>
-        </div>
-
-        <div class="kpi-card highlight-success">
-          <div class="kpi-header">
-            <span class="kpi-label">Active Alert Subscribers</span>
-            <span class="kpi-icon">🟢</span>
-          </div>
-          <div class="kpi-number" id="metric-active-users">-</div>
-          <div class="kpi-subtext">Receiving automated daily GR updates</div>
-        </div>
-
-        <div class="kpi-card highlight-warning">
-          <div class="kpi-header">
-            <span class="kpi-label">Paused Subscriptions</span>
-            <span class="kpi-icon">⏸️</span>
-          </div>
-          <div class="kpi-number" id="metric-paused-users">-</div>
-          <div class="kpi-subtext">Alerts temporarily suspended by user</div>
-        </div>
-
-        <div class="kpi-card highlight-pro">
-          <div class="kpi-header">
-            <span class="kpi-label">⭐ Pro Subscribers</span>
-            <span class="kpi-icon">👑</span>
-          </div>
-          <div class="kpi-number" id="metric-pro-users">-</div>
-          <div class="kpi-subtext">Premium accounts with Pro access</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-header">
-            <span class="kpi-label">Districts Covered</span>
-            <span class="kpi-icon">📍</span>
-          </div>
-          <div class="kpi-number" id="metric-districts-covered">-</div>
-          <div class="kpi-subtext">Across 6 administrative divisions</div>
-        </div>
-      </section>
-
-
-      <!-- WhatsApp alert sender: link status + login QR -->
-      <section class="wa-card" id="wa-card" aria-labelledby="wa-card-title">
-        <div class="wa-card-header">
-          <div class="table-header-left">
-            <h2 class="table-title" id="wa-card-title">WhatsApp Alert Sender</h2>
-            <span class="wa-pill wa-pill-neutral" id="wa-status-pill">Checking…</span>
-          </div>
-          <button type="button" class="wa-refresh-btn" id="wa-refresh-btn">Refresh</button>
-        </div>
-        <div class="wa-card-body">
-          <div class="wa-qr-wrap hidden" id="wa-qr-wrap">
-            <img id="wa-qr-image" alt="WhatsApp login QR code" width="232" height="232">
-          </div>
-          <div class="wa-text">
-            <p class="wa-status-text" id="wa-status-text">Checking the WhatsApp connection…</p>
-            <ol class="wa-steps hidden" id="wa-steps">
-              <li>Open WhatsApp on the phone that sends the GR alerts.</li>
-              <li>Go to <strong>Settings › Linked devices › Link a device</strong>.</li>
-              <li>Point the phone at this code.</li>
-            </ol>
-            <p class="wa-meta" id="wa-meta" aria-live="polite"></p>
-          </div>
-        </div>
-      </section>
-
-
-      <!-- Controls & Filters Toolbar -->
-      <section class="toolbar-section">
-        <div class="toolbar-card">
-          <div class="toolbar-search-group">
-            <div class="search-input-wrap">
-              <span class="search-icon">🔍</span>
-              <input type="text" id="subscriber-search-input" class="search-input" placeholder="Search by citizen name, mobile number (+91...), or district...">
-              <button type="button" id="clear-search-btn" class="clear-input-btn hidden" title="Clear search">✕</button>
-            </div>
-          </div>
-
-          <div class="toolbar-filters-group">
-            <!-- Status Filter Radio/Pills -->
-            <div class="status-pill-filter">
-              <button type="button" class="status-filter-btn active" data-status="ALL">
-                <span>All</span>
-                <span class="badge" id="badge-count-all">0</span>
-              </button>
-              <button type="button" class="status-filter-btn" data-status="ACTIVE">
-                <span>Active</span>
-                <span class="badge badge-active" id="badge-count-active">0</span>
-              </button>
-              <button type="button" class="status-filter-btn" data-status="PAUSED">
-                <span>Paused</span>
-                <span class="badge badge-paused" id="badge-count-paused">0</span>
-              </button>
-              <button type="button" class="status-filter-btn" data-status="PRO">
-                <span>⭐ Pro</span>
-                <span class="badge badge-pro" id="badge-count-pro">0</span>
-              </button>
-            </div>
-
-            <!-- Role / Preset Dropdown -->
-            <div class="dropdown-filter-wrap">
-              <select id="role-filter-select" class="filter-select" aria-label="Filter by Category">
-                <option value="ALL">All Categories</option>
-                <option value="CITIZEN_PUBLIC">🌾 Farmers, Citizens & Welfare</option>
-                <option value="BUREAUCRACY_OFFICIALS">🏛️ Government Officials</option>
-                <option value="CONSULTANTS_ADVISORY">📊 Consultants & Advisory</option>
-                <option value="COMMERCIAL_VENDOR">💼 Contractors & Business</option>
-                <option value="STUDENTS_AND_YOUTH">🎓 Students & Youth</option>
-                <option value="BANKING_FINANCE">🏦 Banking & Finance</option>
-                <option value="CUSTOM">⚙️ Custom Selection</option>
-              </select>
-            </div>
-
-            <!-- Administrative Division Filter -->
-            <div class="dropdown-filter-wrap">
-              <select id="division-filter-select" class="filter-select" aria-label="Filter by Division">
-                <option value="ALL">All Divisions</option>
-                <option value="Pune">Pune Division</option>
-                <option value="Konkan">Konkan Division (Mumbai)</option>
-                <option value="Nashik">Nashik Division</option>
-                <option value="Chhatrapati Sambhajinagar">Chhatrapati Sambhajinagar Division</option>
-                <option value="Amravati">Amravati Division</option>
-                <option value="Nagpur">Nagpur Division</option>
-              </select>
-            </div>
-
-            <!-- Actions (Refresh & Export) -->
-            <div class="toolbar-actions">
-              <button type="button" id="refresh-data-btn" class="btn-toolbar-secondary" title="Reload subscribers from database">
-                <span id="refresh-spinner" class="btn-icon">🔄</span>
-                <span>Refresh</span>
-              </button>
-              <button type="button" id="export-csv-btn" class="btn-toolbar-primary" title="Export subscriber list as CSV">
-                <span class="btn-icon">📥</span>
-                <span>Export CSV</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-
-      <!-- Main Table Section -->
-      <section class="table-card-section">
-        <div class="table-card">
-          <div class="table-card-header">
-            <div class="table-header-left">
-              <h2 class="table-title">Citizen Subscribers & Preference Matrix</h2>
-              <span class="table-counter" id="table-showing-counter">Showing 0 of 0 subscribers</span>
-            </div>
-            <div class="table-header-right">
-              <span class="last-sync-time" id="last-sync-label">Last updated: Just now</span>
-            </div>
-          </div>
-
-          <!-- Loading State -->
-          <div id="table-loading-state" class="state-container hidden">
-            <div class="loading-spinner"></div>
-            <div class="state-title">Loading Subscribers from Database...</div>
-            <div class="state-sub">Fetching verified citizen profiles from Supabase.</div>
-          </div>
-
-          <!-- Error State -->
-          <div id="table-error-state" class="state-container hidden">
-            <div class="error-icon">⚠️</div>
-            <div class="state-title" id="table-error-message">Failed to load subscriber records</div>
-            <button type="button" id="btn-retry-load" class="btn-admin-primary btn-sm">Retry Connection</button>
-          </div>
-
-          <!-- Empty State -->
-          <div id="table-empty-state" class="state-container hidden">
-            <div class="empty-icon">📂</div>
-            <div class="state-title">No Subscribers Found</div>
-            <div class="state-sub">No citizen profiles match the applied filter or search query.</div>
-            <button type="button" id="btn-clear-all-filters" class="btn-text-action">Clear Filters</button>
-          </div>
-
-          <!-- Data Table Wrapper -->
-          <div class="table-responsive" id="table-responsive-wrapper">
-            <table class="subscribers-table" id="subscribers-table">
-              <thead>
-                <tr>
-                  <th class="col-num">#</th>
-                  <th class="col-citizen">Citizen & Contact</th>
-                  <th class="col-status">Status</th>
-                  <th class="col-tier">Plan Tier</th>
-                  <th class="col-roles">Categories / Roles</th>
-                  <th class="col-geo">Geographic Scope</th>
-                  <th class="col-depts">Departments & Ministries</th>
-                  <th class="col-intents">Action Types</th>
-                  <th class="col-safeguards">Safeguards</th>
-                  <th class="col-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="subscribers-table-body">
-                <!-- Dynamically populated via admin.js -->
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-
-      <!-- =========================================================================
-           CONTAINER 3: DEPARTMENT RESOLUTION FREQUENCY ANALYTICS (BAR / SPIDER)
-           ========================================================================= -->
-      <section class="analytics-card-section">
-        <div class="analytics-card">
-          <div class="analytics-card-header">
-            <div class="analytics-header-left">
-              <div class="analytics-title-group">
-                <span class="analytics-badge" id="analytics-timeframe-badge">📅 Past 7 Days Analysis</span>
-                <h2 class="analytics-title" id="analytics-section-title">Department Intent Breakdown & Action Matrix</h2>
-              </div>
-              <p class="analytics-sub" id="analytics-section-sub">Official Government Resolutions cataloged and classified by policy intent and government ministry</p>
-            </div>
-
-            <div class="analytics-header-right">
-              <!-- Department Selector Dropdown -->
-              <div class="chart-dept-filter-wrap">
-                <label for="chart-dept-select" class="chart-dept-label">Select Department:</label>
-                <div class="chart-dept-select-wrap">
-                  <span class="select-icon">🏛️</span>
-                  <select id="chart-dept-select" class="chart-dept-dropdown" aria-label="Select Ministry to view intent distribution">
-                    <option value="ALL">All Key Ministries (Consolidated)</option>
-                    <option value="18">Public Works Department (PWD)</option>
-                    <option value="6">Finance Department</option>
-                    <option value="5">School Education and Sports</option>
-                    <option value="8">Urban Development Department (UDD)</option>
-                    <option value="3">Revenue and Forest Department</option>
-                    <option value="9">Public Health & Family Welfare</option>
-                    <option value="4">Agriculture, Animal Husbandry & Fisheries</option>
-                    <option value="12">Rural Development & Panchayat Raj</option>
-                    <option value="10">Water Resources Department (WRD)</option>
-                    <option value="1">General Administration Department (GAD)</option>
-                    <option value="2">Home Department</option>
-                    <option value="7">Planning Department</option>
-                    <option value="15">Higher & Technical Education</option>
-                    <option value="13">Industry, Energy & Labour</option>
-                    <option value="14">Social Justice & Special Assistance</option>
-                    <option value="16">Tribal Development Department</option>
-                    <option value="32">Housing Department</option>
-                    <option value="30">Information Technology (IT)</option>
-                  </select>
-                </div>
-              </div>
-
-              <!-- Graph Type Toggle: Bar Graph vs Spider Graph -->
-              <div class="chart-type-toggle-group" role="group" aria-label="Chart Type Selection">
-                <button type="button" id="toggle-chart-bar" class="chart-toggle-btn active" data-chart="bar">
-                  <span class="toggle-icon">📊</span>
-                  <span>Bar Graph</span>
-                </button>
-                <button type="button" id="toggle-chart-spider" class="chart-toggle-btn" data-chart="radar">
-                  <span class="toggle-icon">🕸️</span>
-                  <span>Spider Graph</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Chart Display Canvas Container -->
-          <div class="chart-canvas-wrapper">
-            <div class="chart-inner-container">
-              <canvas id="dept-frequency-chart" aria-label="Department Resolution Frequency Chart" role="img"></canvas>
-            </div>
-          </div>
-
-          <!-- Analytics Highlights Footer Strip -->
-          <div class="chart-summary-strip">
-            <div class="summary-stat-pill">
-              <span class="stat-pill-label">Selected Department:</span>
-              <span class="stat-pill-val" id="chart-stat-dept">All Key Ministries (Consolidated)</span>
-            </div>
-            <div class="summary-stat-pill">
-              <span class="stat-pill-label">Primary Action Type:</span>
-              <span class="stat-pill-val" id="chart-stat-primary-intent">Budget & Fund Sanctions • 68 GRs</span>
-            </div>
-            <div class="summary-stat-pill">
-              <span class="stat-pill-label">Secondary Intent Focus:</span>
-              <span class="stat-pill-val" id="chart-stat-secondary-intent">Tenders & Procurement • 54 GRs</span>
-            </div>
-            <div class="summary-stat-pill">
-              <span class="stat-pill-label">Total Cataloged:</span>
-              <span class="stat-pill-val" id="chart-stat-total">349 Resolutions</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-    </main>
-
-  </section>
-
-
-  <!-- =========================================================================
-       VIEW 3: SUBSCRIBER DETAIL SLIDE-OVER DRAWER
-       ========================================================================= -->
-  <div id="subscriber-drawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-user-name">
-    <div class="drawer-panel">
-      <div class="drawer-header">
-        <div class="drawer-header-left">
-          <div class="drawer-avatar">👤</div>
-          <div>
-            <h3 class="drawer-title" id="drawer-user-name">Citizen Profile</h3>
-            <span class="drawer-sub" id="drawer-user-phone">+91 XXXXXXXXXX</span>
-          </div>
-        </div>
-        <button type="button" id="close-drawer-btn" class="drawer-close-btn" aria-label="Close details">✕</button>
-      </div>
-
-      <div class="drawer-body" id="drawer-body-content">
-        <!-- Dynamically rendered detailed inspection -->
-      </div>
-
-      <div class="drawer-footer">
-        <a id="drawer-whatsapp-link" href="#" target="_blank" rel="noopener" class="btn-drawer-whatsapp">
-          <span>💬 Open WhatsApp Chat</span>
-        </a>
-        <button type="button" id="drawer-close-action-btn" class="btn-drawer-secondary">Close</button>
-      </div>
+  <div id="sender-banner" class="banner banner-bad" role="status" hidden>
+    <div class="wrap banner-inner">
+      <i data-icon="alert" data-size="18"></i>
+      <span><strong>The WhatsApp sender is not linked.</strong> <span id="sender-banner-text">No GR alerts or sign-in codes can go out until it is.</span></span>
+      <a id="sender-banner-link" href="#/subscribers">Link the sender</a>
     </div>
   </div>
 
+  <!-- ---------- Subscribers ---------- -->
+  <main id="view-subscribers" class="wrap page" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Subscribers</h1>
+        <p class="sub muted"><i data-icon="database" data-size="14"></i><span id="subs-source">Loading…</span></p>
+      </div>
+    </div>
 
-  <!-- Floating Toast Notification -->
-  <div id="admin-toast" class="admin-toast hidden" role="status" aria-live="polite">
-    <span class="toast-icon" id="admin-toast-icon">✅</span>
-    <span class="toast-msg" id="admin-toast-msg">Operation completed successfully</span>
-  </div>
+    <section id="wa-card" class="card wa-card" aria-labelledby="wa-h">
+      <span id="wa-tile" class="wa-tile tile-neutral"><i data-icon="phone" data-size="22"></i></span>
+      <div class="wa-body">
+        <div class="row-wrap gap-12">
+          <h2 id="wa-h">WhatsApp sender</h2>
+          <span id="wa-pill" class="chip chip-neutral">Checking</span>
+        </div>
+        <p id="wa-text" class="muted">Checking the sender…</p>
+        <ol id="wa-steps" class="wa-steps small" hidden>
+          <li>On the sender phone, open WhatsApp › Settings › Linked devices.</li>
+          <li>Tap Link a device and scan this code.</li>
+          <li>The code changes about every 20 seconds; this card updates by itself.</li>
+        </ol>
+      </div>
+      <div class="wa-side">
+        <img id="wa-qr" class="wa-qr" alt="WhatsApp link code" width="148" height="148" hidden>
+        <div class="stack gap-8 tiny muted">
+          <span id="wa-meta"></span>
+          <button id="wa-refresh" type="button" class="btn btn-sm"><i data-icon="refresh" data-size="14"></i>Refresh now</button>
+        </div>
+      </div>
+    </section>
 
-  <script src="/admin-config.js"></script>
-  <script src="/admin.js?v=20261207_wa1"></script>
+    <div id="subs-kpis" class="kpis kpis-5"></div>
+
+    <section class="card flush" aria-labelledby="tbl-h">
+      <div class="toolbar">
+        <h2 id="tbl-h">All subscribers</h2>
+        <label class="search"><i data-icon="search" data-size="16"></i><span class="sr-only">Search subscribers</span><input id="subs-search" type="search" placeholder="Name or phone"></label>
+        <div id="subs-status" class="seg" role="group" aria-label="Status"></div>
+        <select id="subs-profile" class="select" aria-label="Profile"></select>
+        <select id="subs-division" class="select" aria-label="Division"></select>
+        <span id="subs-updated" class="tiny muted push"></span>
+        <button id="subs-refresh" type="button" class="btn btn-sm"><i data-icon="refresh" data-size="16"></i>Refresh</button>
+        <button id="subs-export" type="button" class="btn btn-sm"><i data-icon="download" data-size="16"></i>Export CSV</button>
+      </div>
+      <div id="subs-body"></div>
+      <div id="subs-foot" class="table-foot tiny muted"></div>
+    </section>
+
+    <div class="two-col">
+      <section class="card" aria-labelledby="dep-h">
+        <h2 id="dep-h" class="card-title"><i data-icon="chart" data-size="20"></i>Departments subscribers follow</h2>
+        <p class="tiny muted">Active subscribers who chose each department. People who chose all departments are not counted here.</p>
+        <div id="subs-depts" class="bars"></div>
+      </section>
+      <section class="card" aria-labelledby="role-h">
+        <h2 id="role-h" class="card-title"><i data-icon="users" data-size="20"></i>Profiles</h2>
+        <p class="tiny muted">Active subscribers by the role they picked. A person with several roles counts once for each.</p>
+        <div id="subs-roles" class="bars"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ---------- Subscriber detail ---------- -->
+  <main id="view-user" class="wrap page" hidden>
+    <a class="small back" href="#/subscribers"><i data-icon="back" data-size="16"></i>All subscribers</a>
+    <div id="user-body"></div>
+  </main>
+
+  <!-- ---------- GRs ---------- -->
+  <main id="view-grs" class="wrap page" hidden>
+    <div class="page-head">
+      <div>
+        <h1>GRs</h1>
+        <p class="sub muted"><i data-icon="scan" data-size="14"></i><span id="grs-source">From gr.maharashtra.gov.in</span></p>
+      </div>
+      <button id="grs-scrape" type="button" class="btn btn-primary"><i data-icon="refresh" data-size="16"></i>Check for new GRs now</button>
+    </div>
+
+    <div id="grs-kpis" class="kpis kpis-4"></div>
+
+    <section class="card flush" aria-labelledby="grs-h">
+      <div class="toolbar">
+        <h2 id="grs-h">Published GRs</h2>
+        <label class="search"><i data-icon="search" data-size="16"></i><span class="sr-only">Search GRs</span><input id="grs-search" type="search" placeholder="GR number or subject"></label>
+        <select id="grs-dept" class="select" aria-label="Department"></select>
+        <select id="grs-days" class="select" aria-label="Period">
+          <option value="7">Last 7 days</option>
+          <option value="14" selected>Last 14 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+        </select>
+        <span id="grs-updated" class="tiny muted push"></span>
+        <button id="grs-refresh" type="button" class="btn btn-sm"><i data-icon="refresh" data-size="16"></i>Refresh</button>
+      </div>
+      <div id="grs-body"></div>
+      <div class="table-foot tiny muted row-wrap gap-12"><span id="grs-foot"></span><button id="grs-more" type="button" class="btn btn-sm" hidden>Show more</button></div>
+    </section>
+
+    <section class="card" aria-labelledby="grd-h">
+      <h2 id="grd-h" class="card-title"><i data-icon="chart" data-size="20"></i>GRs by department</h2>
+      <p class="tiny muted" id="grs-dept-note"></p>
+      <div id="grs-depts" class="bars bars-wide"></div>
+    </section>
+  </main>
+
+  <!-- ---------- System health ---------- -->
+  <main id="view-health" class="wrap page" hidden>
+    <div class="page-head">
+      <div>
+        <h1>System health</h1>
+        <p class="sub muted"><i data-icon="clock" data-size="14"></i><span id="health-checked">Checking…</span></p>
+      </div>
+      <button id="health-refresh" type="button" class="btn"><i data-icon="refresh" data-size="16"></i>Check now</button>
+    </div>
+    <div id="health-summary"></div>
+    <section aria-labelledby="svc-h" class="stack gap-12">
+      <h2 id="svc-h">Services</h2>
+      <div id="health-services" class="services"></div>
+    </section>
+    <section class="card flush" aria-labelledby="job-h">
+      <div class="toolbar">
+        <h2 id="job-h">Scheduled jobs</h2>
+        <span class="tiny muted">Times are India Standard Time. Last runs are kept since the worker last started.</span>
+      </div>
+      <div id="health-jobs"></div>
+    </section>
+    <section class="card" aria-labelledby="dpl-h">
+      <h2 id="dpl-h" class="card-title">Deployment</h2>
+      <dl id="health-deploy" class="facts"></dl>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

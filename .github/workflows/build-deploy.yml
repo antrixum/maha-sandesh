@@ -166,6 +166,8 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/mahasandesh-${{ matrix.service }}:${{ github.ref_name }}
             ghcr.io/${{ github.repository_owner }}/mahasandesh-${{ matrix.service }}:sha-${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

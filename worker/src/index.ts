@@ -29,6 +29,21 @@ app.use(express.json());
 let isScrapeRunning = false;
 let isCleanupRunning = false;
 
+// Last run of each scheduled job, for the admin System health page. In memory,
+// so it resets when the worker restarts.
+type JobRun = {
+  source: "cron" | "manual";
+  startedAt: string;
+  finishedAt?: string;
+  ok?: boolean;
+  summary?: string;
+  error?: string;
+};
+const lastJobRuns: { scrape: JobRun | null; cleanup: JobRun | null } = {
+  scrape: null,
+  cleanup: null,
+};
+
 type HeartbeatStats = {
   newCount: number;
   totalScraped?: number;
@@ -196,15 +211,24 @@ async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
   }
 
   isScrapeRunning = true;
+  const run: JobRun = { source, startedAt: new Date().toISOString() };
+  lastJobRuns.scrape = run;
   log.info(`Starting government resolution scrape (${source})`);
   try {
     const scrapeResult = await scrapeAndSyncResolutions();
     log.info(`Scrape and sync complete (${source}): ${scrapeResult.newCount} new GR(s), ${scrapeResult.llmCallsCount} LLM calls`);
+    run.ok = true;
+    run.summary =
+      `${scrapeResult.newCount} new GR${scrapeResult.newCount === 1 ? "" : "s"}` +
+      (scrapeResult.totalScraped != null ? ` of ${scrapeResult.totalScraped} on the site` : "");
     void sendDiscordHeartbeat(scrapeResult);
   } catch (error) {
     log.error(`Scrape failed (${source})`, error);
+    run.ok = false;
+    run.error = formatError(error);
     throw error;
   } finally {
+    run.finishedAt = new Date().toISOString();
     isScrapeRunning = false;
   }
 }
@@ -220,6 +244,8 @@ async function runCleanupJob(source: "cron" | "manual"): Promise<{
   }
 
   isCleanupRunning = true;
+  const run: JobRun = { source, startedAt: new Date().toISOString() };
+  lastJobRuns.cleanup = run;
   log.info(
     `Starting resolution retention cleanup (${source}, ${config.resolutionRetentionDays}d)`
   );
@@ -230,11 +256,16 @@ async function runCleanupJob(source: "cron" | "manual"): Promise<{
     log.info(
       `Cleanup finished (${source}): scanned ${result.scanned}, deleted ${result.deleted}`
     );
+    run.ok = true;
+    run.summary = `${result.deleted} old GR${result.deleted === 1 ? "" : "s"} removed of ${result.scanned} checked`;
     return result;
   } catch (error) {
     log.error(`Cleanup failed (${source})`, error);
+    run.ok = false;
+    run.error = formatError(error);
     throw error;
   } finally {
+    run.finishedAt = new Date().toISOString();
     isCleanupRunning = false;
   }
 }
@@ -344,6 +375,67 @@ app.post("/internal/send-code", async (request: Request, response: Response) => 
     log.error("Sign-in code send failed", error);
     response.status(502).json({ error: "send_failed" });
   }
+});
+
+// Worker status for the admin System health page (via the API).
+app.get("/internal/status", (request: Request, response: Response) => {
+  response.setHeader("Cache-Control", "no-store");
+  if (!WORKER_API_KEY) {
+    response.status(503).json({ error: "WORKER_API_KEY is not configured" });
+    return;
+  }
+  if (!hasWorkerKey(request)) {
+    response.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  response.json({
+    environment: config.environment,
+    whatsapp: getWhatsAppState(),
+    supabaseConfigured: isSupabaseConfigured(),
+    tables: config.supabase
+      ? { resolutions: config.supabase.resolutionsTable, users: config.supabase.usersTable }
+      : null,
+    jobs: {
+      scrape: { schedule: config.scrapeCronExpression, running: isScrapeRunning, last: lastJobRuns.scrape },
+      cleanup: {
+        schedule: config.cleanupCronExpression,
+        running: isCleanupRunning,
+        retentionDays: config.resolutionRetentionDays,
+        last: lastJobRuns.cleanup,
+      },
+    },
+    // node-cron runs in the process time zone (UTC in the container unless TZ is set).
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Starts a job from the admin page and returns at once (a scrape takes minutes).
+app.post("/internal/jobs/:name", (request: Request, response: Response) => {
+  response.setHeader("Cache-Control", "no-store");
+  if (!WORKER_API_KEY) {
+    response.status(503).json({ error: "WORKER_API_KEY is not configured" });
+    return;
+  }
+  if (!hasWorkerKey(request)) {
+    response.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  const name = request.params.name;
+  if (name !== "scrape" && name !== "cleanup") {
+    response.status(404).json({ error: "unknown job" });
+    return;
+  }
+  if (name === "scrape" ? isScrapeRunning : isCleanupRunning) {
+    response.status(409).json({ error: "already_running" });
+    return;
+  }
+  const job = name === "scrape" ? runScrapeJob("manual") : runCleanupJob("manual");
+  void job.catch(() => {
+    // Logged by the job and kept in lastJobRuns.
+  });
+  response.status(202).json({ started: true });
 });
 
 app.post("/admin/scrape", async (_request: Request, response: Response) => {

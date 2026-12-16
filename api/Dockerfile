@@ -14,6 +14,10 @@ COPY api/server.js ./
 COPY web/ /app/web/
 COPY admin/ /app/admin/
 
+# Commit shown on the admin System health page (set by CI).
+ARG GIT_SHA=""
+ENV GIT_SHA=$GIT_SHA
+
 USER node
 EXPOSE 3000
 

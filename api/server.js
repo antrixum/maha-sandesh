@@ -709,19 +709,28 @@ app.get("/api/admin/users", verifyAdminSession, async (req, res) => {
 
     if (error) throw error;
 
-    const userList = (users || []).map((u) => {
+    const userList = (users || []).map((raw) => {
+      // Legacy credential columns never leave the server.
+      const { password, dob, ...u } = raw;
       let deptIntents = u.department_intents || null;
       let proSub = u.pro_sub !== undefined && u.pro_sub !== null ? u.pro_sub : null;
+      let meta = {};
       if (u.interests) {
         try {
-          const meta = typeof u.interests === "string" ? JSON.parse(u.interests) : u.interests;
+          meta = (typeof u.interests === "string" ? JSON.parse(u.interests) : u.interests) || {};
           if (!deptIntents && meta.department_intents) deptIntents = meta.department_intents;
           if (proSub === null && meta.pro_sub !== undefined && meta.pro_sub !== null) {
             proSub = meta.pro_sub;
           }
         } catch {}
       }
-      return { ...u, department_intents: deptIntents, pro_sub: proSub };
+      return {
+        ...u,
+        department_intents: deptIntents,
+        pro_sub: proSub,
+        messaging_consent_at: u.messaging_consent_at || meta.messaging_consent_at || null,
+        selected_presets: Array.isArray(meta.selected_presets) ? meta.selected_presets : null,
+      };
     });
     const activeSubscribers = userList.filter((u) => u.is_active !== false).length;
     const pausedSubscribers = userList.filter((u) => u.is_active === false).length;
@@ -946,6 +955,138 @@ async function pipeTranslatorFile(name, res, contentDisposition) {
     if (!res.headersSent) res.status(502).json({ error: "Translator service unavailable." });
   }
 }
+
+// =========================================================================
+// ADMIN: GRs and System health
+// =========================================================================
+
+// GRs published in the last N days. ref_id starts with the publication time
+// (YYYYMMDDhhmmss...), so a string comparison on it filters by date.
+app.get("/api/admin/grs", verifyAdminSession, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    if (!supabase) return res.status(503).json({ error: "Database not connected." });
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
+    const since = new Date(Date.now() - days * 86400000);
+    const ist = new Date(since.getTime() + 330 * 60000); // ref_ids are in India time
+    const prefix = ist.toISOString().slice(0, 10).replace(/-/g, "");
+    const rows = [];
+    const PAGE = 1000;
+    for (let from = 0; from < 20000; from += PAGE) {
+      const { data, error } = await supabase
+        .from(GR_TABLE)
+        .select("ref_id,title,gr_date,pdf_link,department_name")
+        .gte("ref_id", `${prefix}0000000000`)
+        .order("ref_id", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      rows.push(...(data || []));
+      if (!data || data.length < PAGE) break;
+    }
+    res.json({
+      success: true,
+      days,
+      table: GR_TABLE,
+      grs: rows.map((g) => ({
+        code: g.ref_id,
+        title: g.title,
+        date: g.gr_date,
+        pdf: g.pdf_link,
+        department: g.department_name,
+      })),
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error("Admin GR list error:", err);
+    res.status(500).json({ error: "Could not load GRs." });
+  }
+});
+
+function withTimeout(promise, ms, message) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
+  ]);
+}
+
+async function timed(fn) {
+  const t0 = Date.now();
+  try {
+    const value = await fn();
+    return { ok: true, ms: Date.now() - t0, ...value };
+  } catch (err) {
+    return { ok: false, ms: Date.now() - t0, error: err.message || String(err) };
+  }
+}
+
+// One status for each service: this API, the worker (scraper and WhatsApp
+// sender), the translator and the database.
+app.get("/api/admin/health", verifyAdminSession, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const [worker, translator, database] = await Promise.all([
+    timed(async () => {
+      if (!WORKER_URL || !WORKER_API_KEY) throw new Error("WORKER_URL / WORKER_API_KEY are not set on the API.");
+      const upstream = await fetch(`${WORKER_URL}/internal/status`, {
+        headers: { "X-Worker-Key": WORKER_API_KEY },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (upstream.status === 404) throw new Error("The worker is running an older version without /internal/status.");
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) throw new Error(data.error || `Worker answered ${upstream.status}.`);
+      return { status: data };
+    }),
+    timed(async () => {
+      const { status, data } = await withTimeout(translatorJson("GET", "/health"), 8000, "The translator did not answer in 8 seconds.");
+      if (status !== 200) throw new Error(data.error || `Translator answered ${status}.`);
+      return { status: data };
+    }),
+    timed(async () => {
+      if (!supabase) throw new Error("Supabase is not configured on the API.");
+      const [users, grs] = await Promise.all([
+        supabase.from(USERS_TABLE).select("phone", { count: "exact", head: true }),
+        supabase.from(GR_TABLE).select("ref_id", { count: "exact", head: true }),
+      ]);
+      if (users.error) throw users.error;
+      if (grs.error) throw grs.error;
+      return { users: users.count ?? 0, grs: grs.count ?? 0, usersTable: USERS_TABLE, grTable: GR_TABLE };
+    }),
+  ]);
+  res.json({
+    success: true,
+    api: {
+      ok: true,
+      uptime: process.uptime(),
+      version: (process.env.GIT_SHA || "").slice(0, 7) || null,
+      node: process.version,
+    },
+    worker,
+    translator,
+    database,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Starts a worker job now (scrape = check for new GRs, cleanup = remove old GRs).
+app.post("/api/admin/jobs/:name", verifyAdminSession, async (req, res) => {
+  const name = req.params.name;
+  if (name !== "scrape" && name !== "cleanup") return res.status(404).json({ error: "Unknown job." });
+  if (!WORKER_URL || !WORKER_API_KEY) {
+    return res.status(503).json({ error: "Worker connection is not configured (WORKER_URL / WORKER_API_KEY)." });
+  }
+  try {
+    const upstream = await fetch(`${WORKER_URL}/internal/jobs/${name}`, {
+      method: "POST",
+      headers: { "X-Worker-Key": WORKER_API_KEY },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (upstream.status === 409) return res.status(409).json({ error: "That job is already running." });
+    if (!upstream.ok) return res.status(502).json({ error: "The worker did not start the job." });
+    res.status(202).json({ success: true, started: name });
+  } catch (err) {
+    console.error("Worker job start failed:", err.message);
+    res.status(502).json({ error: "The worker is not reachable." });
+  }
+});
 
 // Translation outputs (sample + generated) live on the translator; expose them same-origin.
 app.get("/translations/:file", (req, res) => pipeTranslatorFile(req.params.file, res));
