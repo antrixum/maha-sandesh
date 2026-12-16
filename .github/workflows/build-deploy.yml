@@ -1,11 +1,15 @@
 name: Build & deploy to AG1
 
-# On every push to main:
+# Two independent stacks on AG1, picked by branch:
+#   main -> mahasandesh.antrixum.com   containers mahasandesh-{api,translator,worker}   images :main
+#   v2   -> mahasandesh2.antrixum.com  containers mahasandesh2-{api,translator,worker}  images :v2
+#
+# On every push to one of those branches:
 #   1. work out which services changed (api = api/ + web/ + admin/, translator/, worker/)
 #   2. run the checks
 #   3. build and push only the changed images to
-#      ghcr.io/antrixum/mahasandesh-<service>:main (and :sha-<commit>)
-#   4. deploy on app-group-1: pull + `up -d --no-deps` of the mahasandesh containers only.
+#      ghcr.io/antrixum/mahasandesh-<service>:<branch> (and :sha-<commit>)
+#   4. deploy on app-group-1: pull + `up -d --no-deps` of that branch's containers only.
 #      Compose recreates only the containers whose image changed, so the worker (and its
 #      WhatsApp session) is left alone when only the API changed. nginx and the other AG1
 #      apps are never touched.
@@ -13,17 +17,18 @@ name: Build & deploy to AG1
 # The AG1 compose/nginx definitions live in antrixum/central-deployment-hub
 # (app-group-1/). Until those include the mahasandesh services the deploy step skips.
 #
-# Manual run: "Run workflow" rebuilds all three images and deploys; tick "deploy_only"
-# to just redeploy the current :main images.
+# Manual run (pick the branch): "Run workflow" rebuilds all three images and deploys;
+# tick "deploy_only" to just redeploy the branch's current images.
 
 on:
   push:
     branches:
       - main
+      - v2
   workflow_dispatch:
     inputs:
       deploy_only:
-        description: "Skip the build and redeploy the current :main images"
+        description: "Skip the build and redeploy the branch's current images"
         type: boolean
         default: false
 
@@ -32,11 +37,13 @@ permissions:
   packages: write
 
 concurrency:
-  group: mahasandesh-build-deploy
+  group: mahasandesh-build-deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
 env:
-  DOMAIN: mahasandesh.antrixum.com
+  # Container-name prefix and public domain of the stack this branch deploys to
+  STACK: ${{ github.ref_name == 'v2' && 'mahasandesh2' || 'mahasandesh' }}
+  DOMAIN: ${{ github.ref_name == 'v2' && 'mahasandesh2.antrixum.com' || 'mahasandesh.antrixum.com' }}
   DEPLOY_DIR: /opt/deployment/app-group-1
 
 jobs:
@@ -45,6 +52,12 @@ jobs:
     outputs:
       services: ${{ steps.pick.outputs.services }}
     steps:
+      - name: Only main and v2 have a stack
+        if: github.ref_name != 'main' && github.ref_name != 'v2'
+        run: |
+          echo "::error::No AG1 stack for branch ${GITHUB_REF_NAME}; run this from main or v2."
+          exit 1
+
       - uses: actions/checkout@v7
 
       - uses: dorny/paths-filter@v4
@@ -156,8 +169,10 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=mahasandesh-${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=mahasandesh-${{ matrix.service }}
+          cache-from: |
+            type=gha,scope=mahasandesh-${{ matrix.service }}-${{ github.ref_name }}
+            type=gha,scope=mahasandesh-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=mahasandesh-${{ matrix.service }}-${{ github.ref_name }}
 
   deploy:
     needs: [changes, build]
@@ -175,7 +190,7 @@ jobs:
         run: |
           echo "::warning::AG1_SERVER_IP / AG1_SERVER_USER / AG1_SERVER_PASSWORD are not set on this repo; images were pushed but nothing was deployed."
 
-      - name: Pull and restart the mahasandesh containers on AG1
+      - name: Pull and restart the ${{ env.STACK }} containers on AG1
         if: env.HAS_AG1_SECRETS == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -183,14 +198,14 @@ jobs:
           username: ${{ secrets.AG1_SERVER_USER }}
           password: ${{ secrets.AG1_SERVER_PASSWORD }}
           command_timeout: 20m
-          envs: DOMAIN,DEPLOY_DIR
+          envs: STACK,DOMAIN,DEPLOY_DIR
           script: |
             set -euo pipefail
-            SERVICES="mahasandesh-translator mahasandesh-api mahasandesh-worker"
+            SERVICES="${STACK}-translator ${STACK}-api ${STACK}-worker"
 
             if [ ! -f "${DEPLOY_DIR}/docker-compose.yml" ] || \
-               ! (cd "${DEPLOY_DIR}" && docker compose config --services | grep -qx mahasandesh-api); then
-              echo "mahasandesh is not in the AG1 compose file yet: run 'Deploy App Group 1'"
+               ! (cd "${DEPLOY_DIR}" && docker compose config --services | grep -qx "${STACK}-api"); then
+              echo "${STACK} is not in the AG1 compose file yet: run 'Deploy App Group 1'"
               echo "in antrixum/central-deployment-hub first. Images were pushed; skipping the deploy."
               exit 0
             fi
