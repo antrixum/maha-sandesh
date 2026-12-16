@@ -202,9 +202,11 @@ jobs:
           script: |
             set -euo pipefail
             SERVICES="${STACK}-translator ${STACK}-api ${STACK}-worker"
+            # (grep without -q below: with pipefail, grep -q exiting early can SIGPIPE
+            # docker compose and make the check fail even though the service exists)
 
             if [ ! -f "${DEPLOY_DIR}/docker-compose.yml" ] || \
-               ! (cd "${DEPLOY_DIR}" && docker compose config --services | grep -qx "${STACK}-api"); then
+               ! (cd "${DEPLOY_DIR}" && docker compose config --services | grep -x "${STACK}-api" >/dev/null); then
               echo "${STACK} is not in the AG1 compose file yet: run 'Deploy App Group 1'"
               echo "in antrixum/central-deployment-hub first. Images were pushed; skipping the deploy."
               exit 0
