@@ -8,7 +8,7 @@ import {
 import { getDepartmentCodeFromName } from "../domain/departments.js";
 import { createLogger } from "../lib/logger.js";
 import { notifyUsersOfNewResolutions } from "../services/resolutionNotifier.js";
-import { isWhatsAppReady } from "../services/whatsappClient.js";
+import { isAlertSenderReady } from "../services/messageSender.js";
 import {
   getCanonicalReferenceId,
   type ScrapedResolution,
@@ -333,7 +333,7 @@ async function syncResolutionRecords(
     return 0;
   }
 
-  if (!isWhatsAppReady()) {
+  if (!isAlertSenderReady()) {
     log.warn(
       "WhatsApp is not ready — aborting database insertion so these GRs can be retried later."
     );

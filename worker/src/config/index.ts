@@ -14,6 +14,20 @@ export type SupabaseConfig = {
   skipExistingPrefetch: boolean;
 };
 
+export type TwilioConfig = {
+  accountSid: string;
+  /** Basic auth: an API key SID and secret, or the account SID and auth token. */
+  username: string;
+  password: string;
+  /** Sending number, E.164. */
+  from: string;
+  grContentSid: string;
+  /** Sign-in code template; empty keeps codes on the linked phone. */
+  codeContentSid: string;
+  /** Names of required variables that aren't set; empty means usable. */
+  missing: string[];
+};
+
 export type AppConfig = {
   environment: AppEnvironment;
   isProduction: boolean;
@@ -30,6 +44,8 @@ export type AppConfig = {
     earlyStopStreak: number;
     maxPages: number;
   };
+  whatsappProvider: "twilio" | "webjs";
+  twilio: TwilioConfig;
   whatsapp: {
     sessionDirectory: string;
     protocolTimeoutMs: number;
@@ -71,6 +87,42 @@ function readEnvFlag(name: string, fallback: boolean): boolean {
   const value = process.env[name]?.trim().toLowerCase();
   if (value === undefined || value === "") return fallback;
   return value === "1" || value === "true" || value === "yes";
+}
+
+function parseWhatsAppProvider(raw: string | undefined): "twilio" | "webjs" {
+  const value = (raw ?? "").trim().toLowerCase();
+  if (value === "" || value === "twilio") return "twilio";
+  if (value === "webjs") return "webjs";
+  throw new Error(`Invalid WHATSAPP_PROVIDER: ${raw} (use twilio or webjs)`);
+}
+
+function loadTwilioConfig(): TwilioConfig {
+  const read = (name: string) => process.env[name]?.trim() || "";
+  const accountSid = read("TWILIO_ACCOUNT_SID");
+  const keySid = read("TWILIO_API_KEY_SID");
+  const keySecret = read("TWILIO_API_KEY_SECRET");
+  const authToken = read("TWILIO_AUTH_TOKEN");
+  const useKey = Boolean(keySid && keySecret);
+  const from = read("TWILIO_WHATSAPP_FROM").replace(/^whatsapp:/i, "");
+  const grContentSid = read("TWILIO_GR_CONTENT_SID");
+
+  const missing: string[] = [];
+  if (!accountSid) missing.push("TWILIO_ACCOUNT_SID");
+  if (!useKey && !authToken) {
+    missing.push("TWILIO_API_KEY_SID + TWILIO_API_KEY_SECRET (or TWILIO_AUTH_TOKEN)");
+  }
+  if (!from) missing.push("TWILIO_WHATSAPP_FROM");
+  if (!grContentSid) missing.push("TWILIO_GR_CONTENT_SID");
+
+  return {
+    accountSid,
+    username: useKey ? keySid : accountSid,
+    password: useKey ? keySecret : authToken,
+    from,
+    grContentSid,
+    codeContentSid: read("TWILIO_CODE_CONTENT_SID"),
+    missing,
+  };
 }
 
 let cachedConfig: AppConfig | null = null;
@@ -146,6 +198,8 @@ export function loadConfig(): AppConfig {
         10
       ),
     },
+    whatsappProvider: parseWhatsAppProvider(process.env.WHATSAPP_PROVIDER),
+    twilio: loadTwilioConfig(),
     whatsapp: {
       sessionDirectory:
         process.env.WHATSAPP_SESSION_DIR?.trim() || ".wwebjs_auth",

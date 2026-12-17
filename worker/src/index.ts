@@ -11,14 +11,13 @@ import {
 } from "./repositories/resolutionRepository.js";
 import { scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
 import {
-  initWhatsApp,
-  isWhatsAppInitializing,
-  getWhatsAppState,
-  getWhatsAppStatus,
-  sendWhatsAppMessage,
-  shutdownWhatsApp,
-  waitForWhatsAppInit,
-} from "./services/whatsappClient.js";
+  getSenderStates,
+  getSenderStatus,
+  initSenders,
+  isCodeSenderReady,
+  sendSignInCode,
+  waitForAlertSender,
+} from "./services/messageSender.js";
 
 const config = loadConfig();
 const log = createLogger("server");
@@ -200,15 +199,7 @@ async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
     return;
   }
 
-  if (isWhatsAppInitializing()) {
-    log.info("WhatsApp still initializing — waiting up to 30s before scrape");
-    const waited = await waitForWhatsAppInit(30_000);
-    if (!waited && isWhatsAppInitializing()) {
-      log.warn(
-        `WhatsApp still initializing after wait — scraping anyway (${source})`
-      );
-    }
-  }
+  await waitForAlertSender(30_000);
 
   isScrapeRunning = true;
   const run: JobRun = { source, startedAt: new Date().toISOString() };
@@ -288,11 +279,13 @@ app.get("/crash", () => {
 app.get("/health", (_request: Request, response: Response) => {
   // 503 when WhatsApp gave up, so the container health check reports it
   // (waiting for a QR scan is "initialising", not a failure).
-  const whatsapp = getWhatsAppState();
+  const senders = getSenderStates();
+  const whatsapp = senders.alerts.state;
   response.status(whatsapp === "failed" ? 503 : 200).json({
     status: whatsapp === "failed" ? "degraded" : "ok",
     environment: config.environment,
     whatsapp,
+    senders,
     isScrapeRunning,
     isCleanupRunning,
     tables: config.supabase
@@ -329,7 +322,7 @@ app.get("/internal/whatsapp", async (request: Request, response: Response) => {
     return;
   }
   try {
-    response.json(await getWhatsAppStatus());
+    response.json(await getSenderStatus());
   } catch (error) {
     log.error("WhatsApp status failed", error);
     response.status(500).json({ error: formatError(error) });
@@ -355,16 +348,12 @@ app.post("/internal/send-code", async (request: Request, response: Response) => 
     response.status(400).json({ error: "phone (91XXXXXXXXXX) and a 6-digit code are required" });
     return;
   }
-  if (getWhatsAppState() !== "ready") {
+  if (!isCodeSenderReady()) {
     response.status(503).json({ error: "whatsapp_not_ready" });
     return;
   }
-  const text =
-    `${code} is your MahaSandesh code. It expires in 10 minutes.\n` +
-    `${code} हा तुमचा महासंदेश कोड आहे.\n\n` +
-    `Do not share this code with anyone.`;
   try {
-    const sent = await sendWhatsAppMessage(phone, text);
+    const sent = await sendSignInCode(phone, code);
     if (!sent) {
       response.status(502).json({ error: "send_failed" });
       return;
@@ -390,7 +379,8 @@ app.get("/internal/status", (request: Request, response: Response) => {
   }
   response.json({
     environment: config.environment,
-    whatsapp: getWhatsAppState(),
+    whatsapp: getSenderStates().alerts.state,
+    senders: getSenderStates(),
     supabaseConfigured: isSupabaseConfigured(),
     tables: config.supabase
       ? { resolutions: config.supabase.resolutionsTable, users: config.supabase.usersTable }
@@ -472,9 +462,7 @@ app.listen(config.port, () => {
 
 log.info(`Server started — WhatsApp initializing, Supabase=${isSupabaseConfigured() ? "configured" : "NOT configured"}`);
 
-initWhatsApp().catch((error) => {
-  log.error("Failed to initialise WhatsApp", error);
-});
+void initSenders();
 
 let isShuttingDown = false;
 

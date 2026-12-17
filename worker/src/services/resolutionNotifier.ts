@@ -14,9 +14,10 @@ import {
   type GovernmentUserRecord,
 } from "../repositories/resolutionRepository.js";
 import {
-  ensureWhatsAppReady,
-  sendWhatsAppMessage,
-} from "./whatsappClient.js";
+  ensureAlertSenderReady,
+  logDeliveryFailures,
+  sendGrAlert,
+} from "./messageSender.js";
 
 const log = createLogger("resolutionNotifier");
 
@@ -364,14 +365,44 @@ export function truncateTitle(title: string, maxLength: number = MAX_TITLE_LENGT
   return `${slice.trim()}...`;
 }
 
+function getDepartmentLabel(resolution: GovernmentResolutionRecord): string {
+  return resolution.department_name != null
+    ? getDepartmentNameFromCode(resolution.department_name) ??
+        `Department #${resolution.department_name}`
+    : "Unknown Department";
+}
+
+// WhatsApp limits a template message to 1024 characters, fixed text included.
+const MAX_TEMPLATE_SUMMARY_LENGTH = 350;
+
+/**
+ * Variables of the Twilio template mahasandesh_gr_alert: 1 summary, 2 title,
+ * 3 department, 4 date, 5 PDF link. WhatsApp rejects empty values and line
+ * breaks. The header is fixed, so a corrigendum is marked in the summary.
+ */
+export function formatResolutionTemplateVariables(
+  resolution: GovernmentResolutionRecord
+): Record<string, string> {
+  const value = (text: string | null | undefined, maxLength = MAX_TITLE_LENGTH) =>
+    truncateTitle(text ?? "", maxLength) || "-";
+  const c = resolution.classification;
+  const summary = c?.summary_en?.trim() || "See the title below.";
+  return {
+    "1": value(
+      c?.is_amendment ? `Corrigendum (शुद्धीपत्रक): ${summary}` : summary,
+      MAX_TEMPLATE_SUMMARY_LENGTH
+    ),
+    "2": value(resolution.title),
+    "3": value(getDepartmentLabel(resolution)),
+    "4": value(resolution.gr_date),
+    "5": resolution.pdf_link?.trim() || "-", // never shortened: it would break the link
+  };
+}
+
 export function formatResolutionMessage(
   resolution: GovernmentResolutionRecord
 ): string {
-  const departmentLabel =
-    resolution.department_name != null
-      ? getDepartmentNameFromCode(resolution.department_name) ??
-        `Department #${resolution.department_name}`
-      : "Unknown Department";
+  const departmentLabel = getDepartmentLabel(resolution);
 
   const c = resolution.classification;
 
@@ -417,7 +448,7 @@ export async function notifyUsersOfNewResolutions(
 
   let isWhatsAppAvailable = false;
   try {
-    await ensureWhatsAppReady();
+    await ensureAlertSenderReady();
     isWhatsAppAvailable = true;
     log.info("WhatsApp confirmed ready for notifications");
   } catch (err) {
@@ -431,6 +462,7 @@ export async function notifyUsersOfNewResolutions(
   let messagesSent = 0;
   let matchCount = 0;
   const sent = new Set<string>();
+  const twilioSids: string[] = [];
 
   for (const resolution of newResolutions) {
     const matchingUsers: GovernmentUserRecord[] = [];
@@ -452,7 +484,10 @@ export async function notifyUsersOfNewResolutions(
       continue;
     }
 
-    const message = formatResolutionMessage(resolution);
+    const alert = {
+      text: formatResolutionMessage(resolution),
+      variables: formatResolutionTemplateVariables(resolution),
+    };
 
     for (const user of matchingUsers) {
       const phone = normalizeUserPhone(user.phone) || "";
@@ -467,13 +502,13 @@ export async function notifyUsersOfNewResolutions(
       log.info(`Match → ${phone} (${resolution.ref_id})`);
 
       if (isWhatsAppAvailable && phone) {
-        const delivered = await sendWhatsAppMessage(phone, message);
-        if (delivered) {
-          messagesSent += 1;
-        }
+        const result = await sendGrAlert(phone, alert);
+        if (result.sent) messagesSent += 1;
+        if (result.sid) twilioSids.push(result.sid);
       }
     }
   }
 
+  logDeliveryFailures(twilioSids);
   log.info(`Match run complete: ${matchCount} match(es), ${messagesSent} sent, ${matchCount - messagesSent} skipped`);
 }

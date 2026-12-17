@@ -20,9 +20,9 @@ import {
   type GovernmentResolutionRecord,
 } from "../repositories/resolutionRepository.js";
 import {
-  ensureWhatsAppReady,
   waitAfterScrapeBeforeWhatsApp,
 } from "./whatsappClient.js";
+import { ensureAlertSenderReady } from "./messageSender.js";
 
 const log = createLogger("resolutionScraper");
 
@@ -338,7 +338,7 @@ async function writeScrapeOutput(
 async function prepareWhatsAppForNotifications(): Promise<void> {
   await waitAfterScrapeBeforeWhatsApp();
   try {
-    await ensureWhatsAppReady();
+    await ensureAlertSenderReady();
     log.info("WhatsApp ready — notifications will be sent");
   } catch (error) {
     log.warn(

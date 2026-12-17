@@ -1,0 +1,179 @@
+import { loadConfig } from "../config/index.js";
+import { createLogger } from "../lib/logger.js";
+import {
+  confirmTwilioDelivery,
+  ensureTwilioReady,
+  getTwilioDelivery,
+  getTwilioState,
+  isFailedDelivery,
+  sendTwilioTemplate,
+} from "./twilioClient.js";
+import {
+  ensureWhatsAppReady,
+  getWhatsAppState,
+  getWhatsAppStatus,
+  initWhatsApp,
+  isWhatsAppInitializing,
+  isWhatsAppReady,
+  sendWhatsAppMessage,
+  waitForWhatsAppInit,
+  type WhatsAppStatus,
+} from "./whatsappClient.js";
+
+// Chooses how WhatsApp messages go out:
+//   twilio  the WhatsApp Business API (default)
+//   webjs   whatsapp-web.js with a linked phone (the original method)
+// GR alerts and sign-in codes choose separately, because each needs its own
+// approved Twilio template. Anything Twilio isn't set up for uses webjs.
+
+const log = createLogger("sender");
+
+export type SenderProvider = "twilio" | "webjs";
+
+const CODE_CONFIRM_MS = 8_000;
+const DELIVERY_CHECK_DELAY_MS = 60_000;
+
+export function getAlertProvider(): SenderProvider {
+  const { whatsappProvider, twilio } = loadConfig();
+  return whatsappProvider === "twilio" && twilio.missing.length === 0 ? "twilio" : "webjs";
+}
+
+export function getCodeProvider(): SenderProvider {
+  return getAlertProvider() === "twilio" && loadConfig().twilio.codeContentSid
+    ? "twilio"
+    : "webjs";
+}
+
+export async function initSenders(): Promise<void> {
+  const { whatsappProvider, twilio } = loadConfig();
+  if (whatsappProvider === "twilio" && twilio.missing.length) {
+    log.error(`Twilio is not set up (missing ${twilio.missing.join(", ")}): using the linked phone instead`);
+  }
+  log.info(`GR alerts via ${getAlertProvider()}, sign-in codes via ${getCodeProvider()}`);
+
+  const starting: Promise<void>[] = [];
+  if (getAlertProvider() === "twilio") starting.push(ensureTwilioReady());
+  if (getCodeProvider() === "webjs") starting.push(initWhatsApp());
+  for (const result of await Promise.allSettled(starting)) {
+    if (result.status === "rejected") log.error("A WhatsApp sender failed to start", result.reason);
+  }
+}
+
+// ---------------------------------------------------------------- GR alerts
+
+export function isAlertSenderReady(): boolean {
+  return getAlertProvider() === "twilio" ? getTwilioState() === "ready" : isWhatsAppReady();
+}
+
+export async function ensureAlertSenderReady(): Promise<void> {
+  await (getAlertProvider() === "twilio" ? ensureTwilioReady() : ensureWhatsAppReady());
+}
+
+/** Gives a linked phone that is still starting up a moment before a scrape. */
+export async function waitForAlertSender(timeoutMs: number): Promise<void> {
+  if (getAlertProvider() === "webjs" && isWhatsAppInitializing()) {
+    await waitForWhatsAppInit(timeoutMs);
+  }
+}
+
+export type GrAlert = {
+  /** Full message, for the linked phone. */
+  text: string;
+  /** Variables of the approved Twilio template. */
+  variables: Record<string, string>;
+};
+
+/** `sid` is set for Twilio only, for logDeliveryFailures. */
+export async function sendGrAlert(
+  phone: string,
+  alert: GrAlert
+): Promise<{ sent: boolean; sid?: string }> {
+  if (getAlertProvider() === "webjs") {
+    return { sent: await sendWhatsAppMessage(phone, alert.text) };
+  }
+  const sid = await sendTwilioTemplate(phone, loadConfig().twilio.grContentSid, alert.variables);
+  return sid ? { sent: true, sid } : { sent: false };
+}
+
+/** Twilio reports failures after accepting a message; log them once they're in. */
+export function logDeliveryFailures(sids: string[]): void {
+  if (!sids.length) return;
+  setTimeout(() => {
+    void (async () => {
+      const failures: string[] = [];
+      for (const sid of sids) {
+        try {
+          const delivery = await getTwilioDelivery(sid);
+          if (isFailedDelivery(delivery)) failures.push(`${sid} [${delivery.errorCode ?? "no code"}]`);
+        } catch (error) {
+          log.warn(`Could not read the status of ${sid}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      if (failures.length) {
+        log.error(`${failures.length} of ${sids.length} alert(s) not delivered: ${failures.join(", ")}`);
+      }
+    })();
+  }, DELIVERY_CHECK_DELAY_MS).unref();
+}
+
+// ------------------------------------------------------------ sign-in codes
+
+export function isCodeSenderReady(): boolean {
+  return getCodeProvider() === "twilio" ? getTwilioState() === "ready" : isWhatsAppReady();
+}
+
+export async function sendSignInCode(phone: string, code: string): Promise<boolean> {
+  if (getCodeProvider() === "twilio") {
+    const sid = await sendTwilioTemplate(phone, loadConfig().twilio.codeContentSid, { "1": code });
+    return sid ? confirmTwilioDelivery(sid, CODE_CONFIRM_MS) : false;
+  }
+  return sendWhatsAppMessage(
+    phone,
+    `${code} is your MahaSandesh code. It expires in 10 minutes.\n` +
+      `${code} हा तुमचा महासंदेश कोड आहे.\n\n` +
+      `Do not share this code with anyone.`
+  );
+}
+
+// ------------------------------------------------------------------- status
+
+type SenderState = WhatsAppStatus["state"];
+
+export function getSenderStates() {
+  const stateOf = (provider: SenderProvider) =>
+    provider === "twilio" ? getTwilioState() : getWhatsAppState();
+  return {
+    alerts: { provider: getAlertProvider(), state: stateOf(getAlertProvider()) },
+    codes: { provider: getCodeProvider(), state: stateOf(getCodeProvider()) },
+  };
+}
+
+export type SenderStatus = WhatsAppStatus & {
+  provider: SenderProvider;
+  codes: { provider: SenderProvider; state: SenderState; linkedNumber: string | null };
+};
+
+/**
+ * For the admin page. The top level describes the alert sender; the QR is there
+ * whenever the linked phone is in use and needs a scan, even if only for codes.
+ */
+export async function getSenderStatus(): Promise<SenderStatus> {
+  const twilioStatus: WhatsAppStatus = {
+    state: getTwilioState(),
+    linkedNumber: loadConfig().twilio.from,
+    qrSvg: null,
+    qrIssuedAt: null,
+  };
+  const provider = getAlertProvider();
+  const codeProvider = getCodeProvider();
+  const web = codeProvider === "webjs" ? await getWhatsAppStatus() : null;
+  const alerts = provider === "twilio" ? twilioStatus : web ?? twilioStatus;
+  const codes = web ?? twilioStatus;
+  return {
+    ...alerts,
+    provider,
+    qrSvg: web?.qrSvg ?? null,
+    qrIssuedAt: web?.qrIssuedAt ?? null,
+    codes: { provider: codeProvider, state: codes.state, linkedNumber: codes.linkedNumber },
+  };
+}

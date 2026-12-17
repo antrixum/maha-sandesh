@@ -360,6 +360,40 @@
     failed: { pill: "Failed", tone: "bad", text: "WhatsApp could not start after several attempts. Check the worker logs (docker logs on the worker container)." },
   };
 
+  // Twilio sends GR alerts by default; sign-in codes stay on the linked phone until
+  // they have a Twilio template. Returns the card's pill, tone and text, plus the
+  // banner shown on every page when something can't go out.
+  const SENDER_DOWN = ["awaiting_scan", "logged_out", "failed"];
+  const e164 = (v) => (v ? `+${String(v).replace(/\D/g, "")}` : "");
+  function senderView(wa) {
+    const codes = wa.codes || { provider: "webjs", state: wa.state, linkedNumber: wa.linkedNumber };
+    if (wa.provider !== "twilio") {
+      const view = WA_VIEW[wa.state] || WA_VIEW.initialising;
+      const banner = SENDER_DOWN.includes(wa.state)
+        ? { title: "The WhatsApp sender is not linked.", text: "No GR alerts or sign-in codes can go out until it is.", link: true } : null;
+      const from = wa.linkedNumber ? ` from ${e164(wa.linkedNumber)}` : "";
+      return wa.state === "ready"
+        ? { ...view, text: `Alerts and sign-in codes are sent${from} by the linked phone.`, banner }
+        : { ...view, banner };
+    }
+    if (wa.state === "failed") {
+      return { pill: "Twilio failed", tone: "bad", text: "Twilio rejected the worker's credentials. Check the TWILIO_ settings in the worker's env file.",
+        banner: { title: "Twilio rejected the worker's credentials.", text: "No GR alerts can go out.", link: false } };
+    }
+    if (wa.state !== "ready") {
+      return { pill: "Starting", tone: "neutral", text: "The worker has not confirmed its Twilio account yet. It tries again at each check for new GRs.", banner: null };
+    }
+    const alerts = `GR alerts are sent through Twilio from ${e164(wa.linkedNumber)}.`;
+    if (codes.provider === "twilio") return { pill: "Working", tone: "ok", text: `${alerts} Sign-in codes too.`, banner: null };
+    if (codes.state === "ready") {
+      return { pill: "Working", tone: "ok", text: `${alerts} Sign-in codes are sent by the linked phone${codes.linkedNumber ? ` (${e164(codes.linkedNumber)})` : ""}.`, banner: null };
+    }
+    const down = SENDER_DOWN.includes(codes.state);
+    return { pill: down ? "Codes not working" : "Codes starting", tone: "warn",
+      text: `${alerts} Sign-in codes still use a linked phone, and ${down ? "none is linked, so nobody can sign up or sign in" : "it is starting"}.`,
+      banner: down ? { title: "Sign-in codes can't be sent.", text: "GR alerts still go out, but nobody can sign up or sign in until a phone is linked.", link: true } : null };
+  }
+
   async function pollWa() {
     if (!state.session || waInFlight) return;
     waInFlight = true;
@@ -369,7 +403,7 @@
       state.wa = data;
       state.waError = null;
       state.wa.checkedAt = new Date();
-      if (data.state === "ready") next = WA_SLOW_MS;
+      if (data.state === "ready" && (!data.codes || data.codes.state === "ready")) next = WA_SLOW_MS;
     } catch (ex) {
       if (ex instanceof SessionExpired) { waInFlight = false; return; }
       state.waError = ex.message === "Failed to fetch" ? "The server could not be reached." : ex.message;
@@ -394,27 +428,26 @@
 
   function renderWa() {
     const wa = state.wa;
-    const down = Boolean(wa && ["awaiting_scan", "logged_out", "failed"].includes(wa.state));
-    $("sender-banner").hidden = !down;
+    const sender = wa ? senderView(wa) : null;
+    const banner = sender?.banner;
+    $("sender-banner").hidden = !banner;
+    if (banner) {
+      $("sender-banner-title").textContent = banner.title;
+      $("sender-banner-text").textContent = banner.text;
+    }
     // The sender card is on the Subscribers page, so the banner's link is not needed there.
-    $("sender-banner-link").hidden = location.hash === "#/subscribers";
+    $("sender-banner-link").hidden = !banner?.link || location.hash === "#/subscribers";
 
     const pill = $("wa-pill"), text = $("wa-text"), tile = $("wa-tile"), qr = $("wa-qr");
     let view;
     if (state.waError) view = { pill: "Unknown", tone: "warn", text: state.waError };
     else if (!wa) view = { pill: "Checking", tone: "neutral", text: "Checking the sender…" };
-    else view = WA_VIEW[wa.state] || WA_VIEW.initialising;
+    else view = sender;
     pill.textContent = view.pill;
     pill.className = `chip chip-${view.tone}`;
     tile.className = `wa-tile tile-${view.tone}`;
-    if (wa && !state.waError && wa.state === "ready") {
-      text.textContent = wa.linkedNumber
-        ? `Alerts and sign-in codes are sent from ${fullPhone(digits10(wa.linkedNumber))}.`
-        : "Alerts and sign-in codes are being sent.";
-    } else {
-      text.textContent = view.text;
-    }
-    const showQr = Boolean(wa && !state.waError && wa.state === "awaiting_scan" && wa.qrSvg);
+    text.textContent = view.text;
+    const showQr = Boolean(wa && !state.waError && wa.qrSvg);
     if (showQr) {
       // As an <img> data URL, so the SVG cannot run anything in this page.
       qr.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(wa.qrSvg);
@@ -1073,6 +1106,20 @@
         initialising: { status: "Starting", detail: "WhatsApp is starting" },
       };
       sender = { ...(map[w.whatsapp] || { status: "Unknown", detail: String(w.whatsapp) }), meta: w.whatsapp === "ready" ? "Alerts and sign-in codes go out" : "No alerts or sign-in codes go out" };
+      if (w.senders?.alerts.provider === "twilio") {
+        const codes = w.senders.codes;
+        const twilio = {
+          ready: { status: "Working", detail: "GR alerts go out through Twilio" },
+          failed: { status: "Down", detail: "Twilio rejected the credentials" },
+        }[w.whatsapp] || { status: "Starting", detail: "Checking the Twilio account" };
+        const codesDown = codes.provider === "webjs" && codes.state !== "ready";
+        sender = { ...twilio, meta: codes.provider === "twilio" ? "Sign-in codes through Twilio too"
+          : codesDown ? "Sign-in codes: no phone linked" : "Sign-in codes by the linked phone" };
+        if (codesDown && twilio.status === "Working") {
+          sender.status = "Problem";
+          sender.detail = "GR alerts go out, but sign-in codes don't";
+        }
+      }
     }
     services.push({ name: "WhatsApp sender", what: "Sends alerts and sign-in codes", icon: "phone", ...sender });
 
@@ -1092,7 +1139,7 @@
 
     const problems = services.filter((s) => s.status === "Down" || s.status === "Problem");
     if (problems.length) {
-      const senderDown = problems.some((p) => p.name === "WhatsApp sender");
+      const senderDown = problems.some((p) => p.name === "WhatsApp sender") && w?.senders?.codes.provider !== "twilio";
       summary.innerHTML = `<p class="alert alert-bad" role="status">${icon("alert", 18)}<span><strong>${plural(problems.length, "problem")} ${problems.length === 1 ? "needs" : "need"} you:</strong> ${esc(listText(problems.map((p) => `${p.name} (${(p.detail || "").replace(/\.$/, "")})`)))}.</span>${senderDown ? `<a href="#/subscribers">Link the sender</a>` : ""}</p>`;
     } else if (services.some((s) => s.status !== "Working")) {
       summary.innerHTML = `<p class="alert alert-warn" role="status">${icon("clock", 18)}<span>Nothing is down, but not every service could be confirmed. Check again in a minute.</span></p>`;
