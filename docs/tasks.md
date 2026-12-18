@@ -45,8 +45,9 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 
 ### Decisions and inputs (owner: you)
 
-- [ ] **D1** 30 real questions from officers or consultants, with the right GR for each if known. Blocks C.12; C.21 grows it to 100
-- [ ] **D2** Who can use chat at launch: everyone signed in, chosen testers, or Pro only; and the daily question limit for each. Blocks C.15
+- [x] ~~**D2** Who can use chat at launch~~ Decided 18 Dec 2026: every signed-in user of the v2 site. The daily limit starts at 20 questions each and can be changed in settings
+- [x] ~~**D4** Restart AG1 and deploy Qdrant~~ Approved 18 Dec 2026: one restart, for C.02 and C.03 together
+- [ ] **D1** 30 real questions from officers or consultants, with the right GR for each if known. Moved to a later stage (18 Dec 2026): needed for C.21, no longer blocks C.12
 - [ ] **D3** Monthly budget for AI use, and approval of the full-archive cost worked out in C.09. Blocks C.18
 
 ### Step 1: Foundation
@@ -81,22 +82,29 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   Done when: the right GR is in the top 5 for at least 80% of the C.12 questions whose GR is indexed.
 - [ ] **C.11 Cited answers** (§2.5, was 2.14). Answers in the language of the question. Every claim cites a GR and page, citations are checked before the answer is shown, and "no evidence found" is said plainly. Text inside documents is never treated as an instruction.
   Done when: every citation in the C.12 answers points to a real passage, and questions with no evidence get no invented answer.
-- [ ] **C.12 First test set** (§2.8, start of 2.15). The 30 questions from D1 plus 10 that our sources cannot answer, with a script that scores search, citations and refusals.
+- [ ] **C.12 First test set** (§2.8, start of 2.15). 30 questions we write ourselves from indexed GRs, in both languages, plus 10 that our sources cannot answer, with a script that scores search, citations and refusals. Real officer questions come later (D1, C.21).
   Done when: one command prints the scores, and they are kept for comparison.
 
 ### Step 4: Web chat (first usable version)
 
+- [ ] **C.28 Sign in with mobile number and password** (added 18 Dec 2026), beside the WhatsApp code, so people can sign in when codes can't be sent. Do it before C.14: chat needs sign-in.
+  - Sign up with a mobile number and password, or add a password in My alerts. Someone signed in can change it.
+  - Passwords are stored only as salted hashes, in a new column (`003_password.sql`); the old plain `password` column is cleared and dropped.
+  - A number that already has a profile needs a WhatsApp code once before a password can be set, so nobody can take over another person's profile. "Forgot password" works the same way.
+  - A number that was never confirmed by code can use chat, but gets no WhatsApp alerts until it is confirmed.
+  - Repeated wrong passwords lock the number for a while, and the message never says whether a number is registered.
+  Done when: a new user signs up, signs out and signs in with no code; taking over an existing number is refused; and tests cover the lock.
 - [ ] **C.13 Chat storage and audit** (§2.6, was 2.16). Conversations, messages with citations, and a log of what was searched, the model, time and cost. Users can delete their own conversations.
   Done when: a conversation can be reopened later, and every answer can be traced to its passages.
 - [ ] **C.14 Chat page** (§2.6, was 2.18). New chat, history and follow-up questions. The answer appears as it is written. A citation opens the GR at that page. Each answer says "check before official use", and warns that newer GRs may have changed it until C.19 is done.
   Done when: a question, a follow-up and opening a citation all work on phone and desktop, in both languages.
-- [ ] **C.15 Access and limits** (§2.6, part of 2.16). Applies D2. Sign-in needed; daily limits per person and for total spend.
-  Done when: someone without access or over the limit gets a clear message and no AI call is made.
+- [ ] **C.15 Access and limits** (§2.6, part of 2.16). Applies D2: every signed-in user, 20 questions a day each to start with, plus a daily limit on total spend.
+  Done when: someone not signed in or over a limit gets a clear message and no AI call is made.
 - [ ] **C.16 Answer feedback** (new). Helpful / Wrong / Missing something, with a comment, listed in admin beside the question and its sources.
   Done when: a "Wrong" answer appears in admin and can be added to the test set.
 - [ ] **C.17 Admin: Knowledge page** (new). What is indexed, waiting or failed, by source. Upload a document with its type and licence, re-index, or remove.
   Done when: an uploaded circular can be cited in chat, and after removal it no longer can.
-- [ ] **Gate C1:** you and 3 to 5 officers or consultants try it and accept the answers before it opens wider.
+- [ ] **Gate C1:** you try it on the v2 site and accept the answers. It is open to every signed-in user from launch (D2); officers' real questions are tested in C.21.
 
 ### Step 5: Whole archive
 
@@ -106,7 +114,7 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   Done when: for 20 known chains, chat never presents a replaced GR as current.
 - [ ] **C.20 Archive search and GR page** (§2.7, was 2.19 and 2.20). Search by meaning as well as words. The GR page shows its version chain and related GRs. Needs 1.16 and 1.17.
   Done when: a question in plain words finds the right GR, and its page shows what replaced it.
-- [ ] **C.21 Full test set in CI** (§2.8, was 2.15). 100 questions; a prompt or model change that lowers the score is blocked.
+- [ ] **C.21 Full test set in CI** (§2.8, was 2.15). Adds the real questions from D1, up to 100 in all; a prompt or model change that lowers the score is blocked.
   Done when: a deliberately bad prompt fails the run.
 
 ### Step 6: More sources and WhatsApp
