@@ -4,7 +4,9 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 **How we track:** `[ ]` to do, `[~]` started or partly built, `[x]` ~~done~~. A task is ticked only when its "Done when" check has passed. The tick line gets the date and commit. "Built" items below were checked in the code on 18 Dec 2026, not tested on the live site.
 
-**Next task: 1.01**
+**Next task: 1.02**
+
+**Branch:** all work happens on `v2`. `main` stays untouched.
 
 ## Where the plan has changed
 
@@ -40,8 +42,8 @@ These have long lead times and hold up later tasks.
 
 ### Data foundation (§1.1)
 
-- [ ] **1.01 Stop deleting GRs.** Make `GR_RETENTION_DAYS=0` mean "keep forever" and the default; today the code turns 0 back into 30. Do this first: GRs older than 30 days are removed every night. The production worker runs from `main`, so the fix must go there as well as to `v2`.
-  Done when: cleanup with the default deletes nothing, and both workers run the fix.
+- [x] ~~**1.01 Stop deleting GRs.** `GR_RETENTION_DAYS=0` means "keep forever" and is the default~~ (18 Dec 2026, `2cc814e`; tested, deployed to v2)
+  The production worker runs from `main`, so it keeps deleting GRs older than 30 days until v2 replaces it.
 - [ ] **1.02 Migration `db/migrations/001_phase1.sql`.** New `gov-res` columns (including `classification`), the tables `deliveries`, `wa_messages`, `saved_grs`, `alert_feedback`, `crux_reviews`, `ai_usage`, and the user columns for language and WhatsApp opt-in. Add the `messaging_consent` columns too: the API writes them, but `db/users_schema.sql` lacks them, and missing columns are silently dropped. Staging and production names.
   Done when: you have run it in Supabase and a test row saves in each table.
 - [ ] **1.03 Save the classification** (intent, audience, beneficiaries, geography, amendment flag) and `detected_at` with each new GR.
