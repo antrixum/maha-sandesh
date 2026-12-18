@@ -11,7 +11,7 @@ export interface WorkerStatus {
   environment: string;
   timeZone: string;
   whatsapp: string;
-  senders?: { alerts: { provider: string }; codes: { provider: string; state: string } };
+  senders?: { alerts: { provider: string; enabled?: boolean }; codes: { provider: string; state: string } };
   tables?: { resolutions?: string; users?: string } | null;
   jobs: { scrape: Job; cleanup: Job };
 }
@@ -110,10 +110,12 @@ function senderReport(w: WorkerStatus | null): Report {
     const [status, detail] = PHONE[w.whatsapp] ?? ["Unknown", w.whatsapp];
     return { status, detail, meta: w.whatsapp === "ready" ? "Alerts and sign-in codes go out" : "No alerts or sign-in codes go out" };
   }
-  const [status, detail] = TWILIO[w.whatsapp] ?? ["Starting", "Checking the Twilio account"];
+  const alertsOff = w.senders.alerts.enabled === false;
+  const [status, sending] = TWILIO[w.whatsapp] ?? ["Starting", "Checking the Twilio account"];
+  const detail = alertsOff && status === "Working" ? "GR alerts are turned off" : sending;
   const { codes } = w.senders;
-  if (codes.provider === "twilio") return { status, detail, meta: "Sign-in codes through Twilio too" };
+  if (codes.provider === "twilio") return { status, detail, meta: alertsOff ? "Sign-in codes go out through Twilio" : "Sign-in codes through Twilio too" };
   if (codes.state === "ready") return { status, detail, meta: "Sign-in codes by the linked phone" };
   const meta = "Sign-in codes: no phone linked";
-  return status === "Working" ? { status: "Problem", detail: "GR alerts go out, but sign-in codes don't", meta } : { status, detail, meta };
+  return status === "Working" ? { status: "Problem", detail: alertsOff ? "GR alerts are turned off, and sign-in codes can't go out" : "GR alerts go out, but sign-in codes don't", meta } : { status, detail, meta };
 }

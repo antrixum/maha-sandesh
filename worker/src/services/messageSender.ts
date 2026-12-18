@@ -38,6 +38,11 @@ export function getAlertProvider(): SenderProvider {
   return whatsappProvider === "twilio" && twilio.missing.length === 0 ? "twilio" : "webjs";
 }
 
+/** GR_ALERTS_ENABLED=false stops alerts only; sign-in codes still go out. */
+export function areAlertsEnabled(): boolean {
+  return loadConfig().grAlertsEnabled;
+}
+
 export function getCodeProvider(): SenderProvider {
   return getAlertProvider() === "twilio" && loadConfig().twilio.codeContentSid
     ? "twilio"
@@ -49,7 +54,7 @@ export async function initSenders(): Promise<void> {
   if (whatsappProvider === "twilio" && twilio.missing.length) {
     log.error(`Twilio is not set up (missing ${twilio.missing.join(", ")}): using the linked phone instead`);
   }
-  log.info(`GR alerts via ${getAlertProvider()}, sign-in codes via ${getCodeProvider()}`);
+  log.info(`GR alerts ${areAlertsEnabled() ? `via ${getAlertProvider()}` : "turned off"}, sign-in codes via ${getCodeProvider()}`);
 
   const starting: Promise<void>[] = [];
   if (getAlertProvider() === "twilio") starting.push(ensureTwilioReady());
@@ -61,11 +66,15 @@ export async function initSenders(): Promise<void> {
 
 // ---------------------------------------------------------------- GR alerts
 
+/** New GRs are only saved while this is true, so that none goes unannounced. */
 export function isAlertSenderReady(): boolean {
+  if (!areAlertsEnabled()) return true;
   return getAlertProvider() === "twilio" ? getTwilioState() === "ready" : isWhatsAppReady();
 }
 
 export async function ensureAlertSenderReady(): Promise<void> {
+  // Twilio is still checked with alerts off, because the codes may need it.
+  if (!areAlertsEnabled() && getAlertProvider() === "webjs") return;
   await (getAlertProvider() === "twilio" ? ensureTwilioReady() : ensureWhatsAppReady());
 }
 
@@ -88,6 +97,7 @@ export async function sendGrAlert(
   phone: string,
   alert: GrAlert
 ): Promise<{ sent: boolean; sid?: string }> {
+  if (!areAlertsEnabled()) return { sent: false };
   if (getAlertProvider() === "webjs") {
     return { sent: await sendWhatsAppMessage(phone, alert.text) };
   }
@@ -143,13 +153,18 @@ export function getSenderStates() {
   const stateOf = (provider: SenderProvider) =>
     provider === "twilio" ? getTwilioState() : getWhatsAppState();
   return {
-    alerts: { provider: getAlertProvider(), state: stateOf(getAlertProvider()) },
+    alerts: {
+      enabled: areAlertsEnabled(),
+      provider: getAlertProvider(),
+      state: stateOf(getAlertProvider()),
+    },
     codes: { provider: getCodeProvider(), state: stateOf(getCodeProvider()) },
   };
 }
 
 export type SenderStatus = WhatsAppStatus & {
   provider: SenderProvider;
+  alertsEnabled: boolean;
   codes: { provider: SenderProvider; state: SenderState; linkedNumber: string | null };
 };
 
@@ -172,6 +187,7 @@ export async function getSenderStatus(): Promise<SenderStatus> {
   return {
     ...alerts,
     provider,
+    alertsEnabled: areAlertsEnabled(),
     qrSvg: web?.qrSvg ?? null,
     qrIssuedAt: web?.qrIssuedAt ?? null,
     codes: { provider: codeProvider, state: codes.state, linkedNumber: codes.linkedNumber },

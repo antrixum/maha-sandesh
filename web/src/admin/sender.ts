@@ -6,6 +6,8 @@ import { SessionExpired, type AdminApi } from "./session";
 export interface SenderStatus {
   state: string;
   provider?: string;
+  /** false: the worker saves new GRs but alerts nobody. */
+  alertsEnabled?: boolean;
   linkedNumber?: string | null;
   qrSvg?: string | null;
   qrIssuedAt?: string | null;
@@ -47,15 +49,22 @@ export function senderView(wa: SenderStatus): SenderView {
   if (wa.state === "failed") {
     return {
       pill: "Twilio failed", tone: "bad", text: "Twilio rejected the worker's credentials. Check the TWILIO_ settings in the worker's env file.",
-      banner: { title: "Twilio rejected the worker's credentials.", text: "No GR alerts can go out.", link: false },
+      banner: { title: "Twilio rejected the worker's credentials.", text: "No GR alerts or sign-in codes can go out.", link: false },
     };
   }
   if (wa.state !== "ready") {
     return { pill: "Starting", tone: "neutral", text: "The worker has not confirmed its Twilio account yet. It tries again at each check for new GRs.", banner: null };
   }
   const codes = wa.codes ?? { provider: "webjs", state: wa.state, linkedNumber: wa.linkedNumber };
-  const alerts = `GR alerts are sent through Twilio from ${e164(wa.linkedNumber)}.`;
-  if (codes.provider === "twilio") return { pill: "Working", tone: "ok", text: `${alerts} Sign-in codes too.`, banner: null };
+  const alertsOff = wa.alertsEnabled === false;
+  const alerts = alertsOff ? "GR alerts are turned off." : `GR alerts are sent through Twilio from ${e164(wa.linkedNumber)}.`;
+  if (codes.provider === "twilio") {
+    return {
+      pill: alertsOff ? "Codes only" : "Working", tone: "ok",
+      text: alertsOff ? `Sign-in codes are sent through Twilio from ${e164(wa.linkedNumber)}. ${alerts}` : `${alerts} Sign-in codes too.`,
+      banner: null,
+    };
+  }
   if (codes.state === "ready") {
     return { pill: "Working", tone: "ok", text: `${alerts} Sign-in codes are sent by the linked phone${codes.linkedNumber ? ` (${e164(codes.linkedNumber)})` : ""}.`, banner: null };
   }
@@ -63,7 +72,7 @@ export function senderView(wa: SenderStatus): SenderView {
   return {
     pill: down ? "Codes not working" : "Codes starting", tone: "warn",
     text: `${alerts} Sign-in codes still use a linked phone, and ${down ? "none is linked, so nobody can sign up or sign in" : "it is starting"}.`,
-    banner: down ? { title: "Sign-in codes can't be sent.", text: "GR alerts still go out, but nobody can sign up or sign in until a phone is linked.", link: true } : null,
+    banner: down ? { title: "Sign-in codes can't be sent.", text: `${alertsOff ? "Nobody" : "GR alerts still go out, but nobody"} can sign up or sign in until a phone is linked.`, link: true } : null,
   };
 }
 

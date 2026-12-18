@@ -14,6 +14,7 @@ import {
   type GovernmentUserRecord,
 } from "../repositories/resolutionRepository.js";
 import {
+  areAlertsEnabled,
   ensureAlertSenderReady,
   logDeliveryFailures,
   sendGrAlert,
@@ -376,7 +377,7 @@ function getDepartmentLabel(resolution: GovernmentResolutionRecord): string {
 const MAX_TEMPLATE_SUMMARY_LENGTH = 350;
 
 /**
- * Variables of the Twilio template mahasandesh_gr_alert: 1 summary, 2 title,
+ * Variables of the Twilio template mahasandesh_gr_update: 1 summary, 2 title,
  * 3 department, 4 date, 5 PDF link. WhatsApp rejects empty values and line
  * breaks. The header is fixed, so a corrigendum is marked in the summary.
  */
@@ -447,12 +448,16 @@ export async function notifyUsersOfNewResolutions(
   if (!newResolutions.length) return;
 
   let isWhatsAppAvailable = false;
-  try {
-    await ensureAlertSenderReady();
-    isWhatsAppAvailable = true;
-    log.info("WhatsApp confirmed ready for notifications");
-  } catch (err) {
-    log.warn(`WhatsApp not ready — matches will be logged only: ${err instanceof Error ? err.message : String(err)}`);
+  if (!areAlertsEnabled()) {
+    log.info("GR alerts are turned off (GR_ALERTS_ENABLED): matches will be logged only");
+  } else {
+    try {
+      await ensureAlertSenderReady();
+      isWhatsAppAvailable = true;
+      log.info("WhatsApp confirmed ready for notifications");
+    } catch (err) {
+      log.warn(`WhatsApp not ready — matches will be logged only: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   log.info(

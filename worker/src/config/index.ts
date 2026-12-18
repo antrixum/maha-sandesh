@@ -46,6 +46,8 @@ export type AppConfig = {
     maxPages: number;
   };
   whatsappProvider: "twilio" | "webjs";
+  /** Off: GRs are still saved and matched, but nobody is alerted. Codes are unaffected. */
+  grAlertsEnabled: boolean;
   twilio: TwilioConfig;
   whatsapp: {
     sessionDirectory: string;
@@ -199,6 +201,7 @@ export function loadConfig(): AppConfig {
       ),
     },
     whatsappProvider: parseWhatsAppProvider(process.env.WHATSAPP_PROVIDER),
+    grAlertsEnabled: readEnvFlag("GR_ALERTS_ENABLED", true),
     twilio: loadTwilioConfig(),
     whatsapp: {
       sessionDirectory:
