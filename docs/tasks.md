@@ -1,10 +1,10 @@
 # Task list: governance intelligence platform
 
-Built from [implementation-plan.md](implementation-plan.md); the section numbers (§) point there for detail. Work from top to bottom within a phase unless a task says otherwise.
+Built from [implementation-plan.md](implementation-plan.md); the section numbers (§) point there for detail. The chat track comes first, then Phase 1. Work from top to bottom within each unless a task says otherwise.
 
 **How we track:** `[ ]` to do, `[~]` started or partly built, `[x]` ~~done~~. A task is ticked only when its "Done when" check has passed. The tick line gets the date and commit. "Built" items below were checked in the code on 18 Dec 2026, not tested on the live site.
 
-**Next task: 1.02**
+**Next task: C.01**
 
 **Branch:** all work happens on `v2`. `main` stays untouched.
 
@@ -12,6 +12,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 - **WhatsApp goes through Twilio**, not the Meta Cloud API directly (commit `293fa77`). §1.4 is adapted: Twilio templates, Twilio status callbacks and Twilio signature checks.
 - **The redesign is already built** on `v2`, so §1.6 is reduced to the screens that were waiting for data.
+- **Chat comes first** (decided 18 Dec 2026). The plan puts it after all of Phase 1; it now has its own track, with tasks for embedding, managing the knowledge base and answer feedback that the plan lacked.
 - **Added: save the GR classification.** The plan omits it, but intent, audience and geography are never stored, and match reasons, the intent breakdown and the alerts-a-week estimate all need them (1.03).
 
 ## Already built (v2 branch)
@@ -31,31 +32,118 @@ These have long lead times and hold up later tasks.
 - [~] **X1** WhatsApp sign-in code template `mahasandesh_signin_code`: confirm approval, then set `TWILIO_CODE_CONTENT_SID` on the server
 - [ ] **X2** SMS DLT registration: sender ID and templates. Takes weeks; blocks 1.14
 - [ ] **X3** Name the pilot district and nodal officer. Blocks Gate 1
-- [ ] **X4** GCS bucket in `asia-south1` for source documents. Blocks 2.03
+- [ ] **X4** GCS bucket in `asia-south1` for source documents. C.04 uses a volume until then; blocks C.18
 - [ ] **X5** News feed licence, Marathi and English district editions. Blocks Gate 2 and 3.05
 - [ ] **X6** Access terms for research sources and journals. Blocks Gate 3 and 4.01
 - [ ] **X7** Fill the Terms page placeholders (contact email, phone) and set the Pro price
 
 ---
 
-## Phase 1: GR alert service and pilot
+## Chat first (now)
+
+The goal: citizens, officers and consultants ask a question in Marathi or English and get an answer based on GRs and other trusted sources, with the page cited. This track replaces most of Phase 2; "was" gives the old task number.
+
+### Decisions and inputs (owner: you)
+
+- [ ] **D1** 30 real questions from officers or consultants, with the right GR for each if known. Blocks C.12; C.21 grows it to 100
+- [ ] **D2** Who can use chat at launch: everyone signed in, chosen testers, or Pro only; and the daily question limit for each. Blocks C.15
+- [ ] **D3** Monthly budget for AI use, and approval of the full-archive cost worked out in C.09. Blocks C.18
+
+### Step 1: Foundation
+
+- [ ] **C.01 Migration `db/migrations/001_knowledge.sql`** (§2.1, was 2.03). Tables `kb_sources`, `kb_documents`, `kb_chunks`, `kb_relations`, `ai_usage`, with staging and production names.
+  Done when: you have run it in Supabase and a test row saves in each table.
+- [ ] **C.02 Knowledge service** (§2.1, was 2.01). `knowledge/`: FastAPI, Dockerfile, internal key, `/health`, CI build and hub entry, for v2 only. Every Gemini call is logged to `ai_usage` with tokens and cost.
+  Done when: it runs on AG1, the API can reach it, the public cannot, and System health shows it.
+- [ ] **C.03 Qdrant on AG1** (§2.1, was 2.02) with its own volume, not public. Collection `kb_chunks` with meaning and keyword vectors, and filters for department, district, date, source type and status.
+  Done when: a test passage is found by both kinds of search and survives a restart.
+
+### Step 2: Small index (about 500 recent GRs)
+
+- [ ] **C.04 Full text** (§1.2, was 1.05). Download the GR PDF, extract text page by page, OCR the scans, and detect PDFs whose old Marathi fonts extract as garbage so they go to OCR too. Keep the original file: a volume on AG1 until X4 is ready.
+  Done when: a text PDF, a scanned PDF and an old-font PDF (if one is found) all give readable Marathi with correct page numbers.
+- [ ] **C.05 Passages** (§2.2, part of 2.04). Split by clause and paragraph. Each passage keeps its page, section, GR number, department and date.
+  Done when: 10 GRs checked by hand have no passage cut mid-clause or with a wrong page.
+- [ ] **C.06 Embedding** (new). Test `gemini-embedding-001` on our own data: do English questions find Marathi GRs? Choose the vector size, and store model and size with each passage. Add a command that re-indexes everything into a new collection and switches over when ready.
+  Done when: results for each option are written down, one is chosen, and a re-index runs without search going down.
+- [ ] **C.07 Indexing pipeline** (§2.2, rest of 2.04). Fetch, extract, split, embed, store. Skips unchanged files, retries failures, and can be stopped and resumed.
+  Done when: running it twice adds nothing the second time, and a broken PDF is recorded as failed without stopping the rest.
+- [ ] **C.08 New GRs indexed as they arrive** (§2.3, was 2.06).
+  Done when: a GR from a v2 scrape can be searched within 15 minutes.
+- [ ] **C.09 Load about 500 recent GRs** and measure the cost and time per GR, with an estimate for the full archive.
+  Done when: at least 95% are indexed, every failure has a reason, and you have the estimate (D3).
+
+### Step 3: Answers
+
+- [ ] **C.10 Search** (§2.5, was 2.13). Understand the question (language, department, district, dates, GR number), search by meaning and keywords, then rerank. An exact GR number always finds that GR.
+  Done when: the right GR is in the top 5 for at least 80% of the C.12 questions whose GR is indexed.
+- [ ] **C.11 Cited answers** (§2.5, was 2.14). Answers in the language of the question. Every claim cites a GR and page, citations are checked before the answer is shown, and "no evidence found" is said plainly. Text inside documents is never treated as an instruction.
+  Done when: every citation in the C.12 answers points to a real passage, and questions with no evidence get no invented answer.
+- [ ] **C.12 First test set** (§2.8, start of 2.15). The 30 questions from D1 plus 10 that our sources cannot answer, with a script that scores search, citations and refusals.
+  Done when: one command prints the scores, and they are kept for comparison.
+
+### Step 4: Web chat (first usable version)
+
+- [ ] **C.13 Chat storage and audit** (§2.6, was 2.16). Conversations, messages with citations, and a log of what was searched, the model, time and cost. Users can delete their own conversations.
+  Done when: a conversation can be reopened later, and every answer can be traced to its passages.
+- [ ] **C.14 Chat page** (§2.6, was 2.18). New chat, history and follow-up questions. The answer appears as it is written. A citation opens the GR at that page. Each answer says "check before official use", and warns that newer GRs may have changed it until C.19 is done.
+  Done when: a question, a follow-up and opening a citation all work on phone and desktop, in both languages.
+- [ ] **C.15 Access and limits** (§2.6, part of 2.16). Applies D2. Sign-in needed; daily limits per person and for total spend.
+  Done when: someone without access or over the limit gets a clear message and no AI call is made.
+- [ ] **C.16 Answer feedback** (new). Helpful / Wrong / Missing something, with a comment, listed in admin beside the question and its sources.
+  Done when: a "Wrong" answer appears in admin and can be added to the test set.
+- [ ] **C.17 Admin: Knowledge page** (new). What is indexed, waiting or failed, by source. Upload a document with its type and licence, re-index, or remove.
+  Done when: an uploaded circular can be cited in chat, and after removal it no longer can.
+- [ ] **Gate C1:** you and 3 to 5 officers or consultants try it and accept the answers before it opens wider.
+
+### Step 5: Whole archive
+
+- [ ] **C.18 Load the full GR archive** (§2.3, was 2.05) by date range, slowly, without sending alerts. Needs D3 and X4.
+  Done when: one month's count matches the official site and at least 95% are indexed.
+- [ ] **C.19 Which GR is current** (§2.4, was 2.12). Links for amended, superseded and withdrawn GRs; admin confirms doubtful ones. Answers prefer the current GR and say when an older one was replaced.
+  Done when: for 20 known chains, chat never presents a replaced GR as current.
+- [ ] **C.20 Archive search and GR page** (§2.7, was 2.19 and 2.20). Search by meaning as well as words. The GR page shows its version chain and related GRs. Needs 1.16 and 1.17.
+  Done when: a question in plain words finds the right GR, and its page shows what replaced it.
+- [ ] **C.21 Full test set in CI** (§2.8, was 2.15). 100 questions; a prompt or model change that lowers the score is blocked.
+  Done when: a deliberately bad prompt fails the run.
+
+### Step 6: More sources and WhatsApp
+
+- [ ] **C.22 Access terms** for each legal source, checked and recorded (§2.4, was 2.07).
+  Done when: every source below has a recorded yes or no.
+- [ ] **C.23 Department circulars** (§2.4, was 2.11).
+  Done when: new circulars are indexed on a schedule and cited in chat.
+- [ ] **C.24 Maharashtra and India eGazette** (§2.4, was 2.08).
+  Done when: as C.23, for gazette notifications.
+- [ ] **C.25 India Code: Acts and rules** (§2.4, was 2.09).
+  Done when: a question about an Act cites the section.
+- [ ] **C.26 Supreme Court and Bombay High Court** (§2.4, was 2.10).
+  Done when: a judgment is cited with its paragraph or page.
+- [ ] **C.27 WhatsApp chat** (§2.6, was 2.17): a short answer plus a link to the full one. Needs 1.07, 1.08 and 1.11.
+  Done when: a question from a test phone gets a cited answer and a working link.
+- [ ] **Gate 2:** citation completeness meets the agreed target; news licences cleared (X5).
+
+Statistics, best practice and news (Phase 3), then research and officers' own files (Phase 4), plug into the same index and chat.
+
+---
+
+## Phase 1: GR alert service and pilot (after chat, or alongside it)
 
 ### Data foundation (§1.1)
 
 - [x] ~~**1.01 Stop deleting GRs.** `GR_RETENTION_DAYS=0` means "keep forever" and is the default~~ (18 Dec 2026, `2cc814e`; tested, deployed to v2)
   The production worker runs from `main`, so it keeps deleting GRs older than 30 days until v2 replaces it.
-- [ ] **1.02 Migration `db/migrations/001_phase1.sql`.** New `gov-res` columns (including `classification`), the tables `deliveries`, `wa_messages`, `saved_grs`, `alert_feedback`, `crux_reviews`, `ai_usage`, and the user columns for language and WhatsApp opt-in. Add the `messaging_consent` columns too: the API writes them, but `db/users_schema.sql` lacks them, and missing columns are silently dropped. Staging and production names.
+- [ ] **1.02 Migration `db/migrations/002_phase1.sql`.** New `gov-res` columns (including `classification`), the tables `deliveries`, `wa_messages`, `saved_grs`, `alert_feedback`, `crux_reviews`, and the user columns for language and WhatsApp opt-in. Add the `messaging_consent` columns too: the API writes them, but `db/users_schema.sql` lacks them, and missing columns are silently dropped. Staging and production names.
   Done when: you have run it in Supabase and a test row saves in each table.
 - [ ] **1.03 Save the classification** (intent, audience, beneficiaries, geography, amendment flag) and `detected_at` with each new GR.
   Done when: a staging scrape stores them.
-- [ ] **1.04 Record AI use.** Log every Gemini call in the worker and translator to `ai_usage`: model, tokens, cost, purpose.
+- [ ] **1.04 Record AI use.** Log every Gemini call in the worker and translator to `ai_usage` (created in C.01): model, tokens, cost, purpose.
   Done when: one scrape and one translation both appear with a cost.
 
 ### Full text and crux (§1.2)
 
-- [ ] **1.05 Extract full text.** Download each new GR PDF; add `pdf_text.py` with text extraction and OCR for scans; save text, page count and method.
-  Done when: one text PDF and one scanned PDF both give readable Marathi.
-- [ ] **1.06 Generate the crux** in English and Marathi from title plus full text, with glossary terms and a stored prompt version. Keep the regex shortcut and `summary_en`.
+- **1.05** moved to C.04.
+- [ ] **1.06 Generate the crux** in English and Marathi from title plus the full text from C.04, with glossary terms and a stored prompt version. Keep the regex shortcut and `summary_en`.
   Done when: new staging GRs have a complete crux in both languages, and matching tests pass.
 
 ### Delivery (§1.3, §1.4)
@@ -112,27 +200,7 @@ These have long lead times and hold up later tasks.
 
 ## Phase 2: GR archive, Legal pillar and cited chat
 
-- [ ] **2.01** `knowledge/` service: FastAPI, Dockerfile, internal key, CI build, hub entry (§2.1)
-- [ ] **2.02** Qdrant on AG1 with a volume; `kb_chunks` collection with dense and keyword vectors (§2.1)
-- [ ] **2.03** Migration `002_knowledge.sql` and raw file storage. Needs X4 (§2.1)
-- [ ] **2.04** Ingestion framework: connector steps, dedupe, page-aware chunks, schedule, "Run now" in admin (§2.2)
-- [ ] **2.05** Backfill old GRs by date range, without sending alerts; check one month's count against the official site (§2.3)
-- [ ] **2.06** Send new GRs to the knowledge service as they arrive (§2.3)
-- [ ] **2.07** Check access terms for each legal source and record them (§2.4)
-- [ ] **2.08** Connector: Maharashtra and India eGazette (§2.4)
-- [ ] **2.09** Connector: India Code (§2.4)
-- [ ] **2.10** Connector: Supreme Court and Bombay High Court (§2.4)
-- [ ] **2.11** Connector: department circulars (§2.4)
-- [ ] **2.12** Version chains: amended, superseded, withdrawn; admin confirms doubtful links (§2.4)
-- [ ] **2.13** Retrieval: query understanding, hybrid search, reranking (§2.5)
-- [ ] **2.14** Answers with citations, a citation check, and a plain "no evidence found" (§2.5)
-- [ ] **2.15** Gold set of about 100 officer questions and the eval run in CI. Start alongside 2.13 (§2.8)
-- [ ] **2.16** Chat storage, audit log and per-user limits (§2.6)
-- [ ] **2.17** WhatsApp chat: short answer plus link to the full one (§2.6)
-- [ ] **2.18** Web chat with a source viewer that opens the cited page (§2.6)
-- [ ] **2.19** Archive search by meaning as well as words (§2.7)
-- [ ] **2.20** GR page: version chain and related GRs; Detail includes earlier GRs (§2.7)
-- [ ] **Gate 2:** citation completeness meets the target; news licences cleared (X5)
+All of it (2.01 to 2.20 and Gate 2) moved to the chat track above.
 
 ## Phase 3: Evidence, Practice and News
 

@@ -1,5 +1,7 @@
 # Maha-Sandesh → Governance Intelligence Platform: phase-wise implementation plan
 
+> **Order changed on 18 Dec 2026:** the cited chat (Phase 2) is built before the rest of Phase 1. [tasks.md](tasks.md) has the current order; migrations are numbered `001_knowledge.sql`, then `002_phase1.sql`.
+
 ## Context
 
 `docs/governance-intelligence-platform-project-document.pdf` (Dec 2026), the deck `docs/governance-intelligence-presentation.pptx` and `docs/maha-sandesh-vs-chatgpt-and-claude.pdf` describe where the product goes next:
