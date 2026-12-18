@@ -248,7 +248,9 @@ async function runCleanupJob(source: "cron" | "manual"): Promise<{
       `Cleanup finished (${source}): scanned ${result.scanned}, deleted ${result.deleted}`
     );
     run.ok = true;
-    run.summary = `${result.deleted} old GR${result.deleted === 1 ? "" : "s"} removed of ${result.scanned} checked`;
+    run.summary = config.resolutionRetentionDays === 0
+      ? "Nothing removed: every GR is kept"
+      : `${result.deleted} old GR${result.deleted === 1 ? "" : "s"} removed of ${result.scanned} checked`;
     return result;
   } catch (error) {
     log.error(`Cleanup failed (${source})`, error);

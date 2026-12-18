@@ -359,6 +359,12 @@ async function syncResolutionRecords(
 export async function deleteExpiredResolutions(
   retentionDays: number = loadConfig().resolutionRetentionDays
 ): Promise<RetentionCleanupResult> {
+  // Anything that is not a positive number of days keeps every GR.
+  if (!(retentionDays > 0)) {
+    log.info("GR retention is off (GR_RETENTION_DAYS=0): every GR is kept");
+    return { scanned: 0, deleted: 0, unparseable: 0 };
+  }
+
   const connection = getSupabaseConnection();
   if (!connection) {
     log.warn("Supabase not configured — skipping resolution cleanup");

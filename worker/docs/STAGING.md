@@ -59,7 +59,7 @@ curl -s http://localhost:3000/health | jq
 
 ## 4. Retention cleanup
 
-Daily cron (`CLEANUP_CRON`, default `0 2 * * *`) deletes GR rows whose `gr_date` is older than `GR_RETENTION_DAYS` (default 30).
+Daily cron (`CLEANUP_CRON`, default `0 2 * * *`) deletes GR rows whose `gr_date` is older than `GR_RETENTION_DAYS`. The default, 0, keeps every GR.
 
 `gr_date` is stored as `DD-MM-YYYY` text; cleanup parses that format in app code.
 

@@ -36,6 +36,7 @@ export type AppConfig = {
   logLevel: LogLevel;
   scrapeCronExpression: string;
   cleanupCronExpression: string;
+  /** GRs older than this many days are deleted; 0 (the default) keeps every GR. */
   resolutionRetentionDays: number;
   scrapeOutputFile: string;
   supabase: SupabaseConfig | null;
@@ -163,8 +164,7 @@ export function loadConfig(): AppConfig {
     scrapeCronExpression:
       process.env.SCRAPE_CRON?.trim() || "*/10 * * * *",
     cleanupCronExpression: process.env.CLEANUP_CRON?.trim() || "0 2 * * *",
-    resolutionRetentionDays:
-      readEnvInteger("GR_RETENTION_DAYS", 30) || 30,
+    resolutionRetentionDays: readEnvInteger("GR_RETENTION_DAYS", 0),
     scrapeOutputFile:
       process.env.OUTPUT_FILE?.trim() || "government-resolutions.json",
     supabase:

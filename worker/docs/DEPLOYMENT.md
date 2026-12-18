@@ -20,7 +20,7 @@ Guide for running this app on a small GCP VM. Covers VM setup, Git auth, build, 
 - **Express** listens on port 3000 (`/` and `/health`)
 - **WhatsApp Web** stays connected via Puppeteer/Chromium (session cached in `.wwebjs_auth/`)
 - **Scrape cron** (default every 10 min) scrapes Maharashtra GR website with Playwright, syncs to Supabase, and sends WhatsApp alerts
-- **Daily cleanup cron** deletes GR rows older than 30 days (`gr_date`)
+- **Daily cleanup cron** deletes nothing by default; set `GR_RETENTION_DAYS=N` to delete GR rows older than N days (`gr_date`)
 - `APP_ENV` selects staging vs production tables (see [STAGING.md](./STAGING.md))
 
 Both WhatsApp (Puppeteer) and the scraper (Playwright) need Chromium and system libraries on the VM.
@@ -465,7 +465,7 @@ While the service is running (`systemd` or foreground), trigger jobs with a plai
 # Full scrape + Supabase sync + WhatsApp notifications
 curl -X POST http://localhost:3000/admin/scrape
 
-# Delete GRs older than GR_RETENTION_DAYS (default 30)
+# Delete GRs older than GR_RETENTION_DAYS (default 0: delete nothing)
 curl -X POST http://localhost:3000/admin/cleanup
 ```
 

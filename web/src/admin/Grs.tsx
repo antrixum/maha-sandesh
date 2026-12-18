@@ -68,7 +68,7 @@ export function Grs() {
         {grs
           ? rows.length ? <Table rows={shown} followers={followers} />
             : grs.length ? <EmptyState title="No GRs match" text="Try another department or search." onClear={() => setGrFilter(NO_GR_FILTER)} />
-            : <EmptyState title={`No GRs in the last ${days} days`} text="The table is empty for this period. Older GRs are removed by the clean-up job." />
+            : <EmptyState title={`No GRs in the last ${days} days`} text="The table is empty for this period." />
           : error ? <ErrorState title="GRs could not be loaded" text={error} onRetry={() => reloadGrs()} />
           : <Skeleton label="Loading GRs…" />}
         <div className="table-foot tiny muted row-wrap gap-12">
