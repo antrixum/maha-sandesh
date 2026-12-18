@@ -57,7 +57,6 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   Done when: you have run it in Supabase and `001_knowledge_check.sql` shows 12 rows, all ok.
 - [~] **C.02 Knowledge service** (§2.1, was 2.01). `knowledge/`: FastAPI, Dockerfile, internal key, `/health`, CI build and hub entry, for v2 only. Every Gemini call is logged to `ai_usage` with tokens and cost.
   Running on AG1 since 18 Dec 2026; key checks, the API connection and real Gemini calls work. Still to do: run C.01, then `docker exec mahasandesh2-knowledge python check_ai.py` must say `logged: True` twice.
-  The hub branch `mahasandesh2-knowledge` must be merged to the hub's `main` before anyone runs Deploy App Group 1, or that deploy removes both new containers.
   Done when: it runs on AG1, the API can reach it, the public cannot, and System health shows it.
 - [x] ~~**C.03 Qdrant on AG1** (§2.1, was 2.02) with its own volume, not public. Collection `kb_chunks` with meaning and keyword vectors, and filters for department, district, date, source type and status~~ (18 Dec 2026, `a98855d`; a test passage was found both ways on the server, also after a restart)
 
