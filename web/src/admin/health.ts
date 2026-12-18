@@ -16,12 +16,22 @@ export interface WorkerStatus {
   jobs: { scrape: Job; cleanup: Job };
 }
 
+/** The knowledge service's GET /internal/status. */
+export interface KnowledgeStatus {
+  version: string | null;
+  uptime: number;
+  database: { ok: true; table: string; documents: Record<"waiting" | "processing" | "indexed" | "failed", number> } | { ok: false; error: string };
+  ai: { ok: boolean };
+}
+
 /** GET /api/admin/health. */
 export interface Health {
   api: { uptime: number; version: string | null; node: string };
   worker: { ok: true; status: WorkerStatus } | { ok: false; error: string };
   translator: { ok: boolean; ms: number; error?: string };
   database: { ok: true; users: number; grs: number; usersTable: string; grTable: string } | { ok: false; error: string };
+  /** null until the service is set up on the API. */
+  knowledge?: { ok: true; status: KnowledgeStatus } | { ok: false; error: string } | null;
 }
 
 export type ServiceStatus = "Working" | "Down" | "Problem" | "Starting" | "Unknown";
@@ -53,7 +63,18 @@ export function describeServices(h: Health): Service[] {
         ? { status: "Working", detail: `${plural(h.database.users, "subscriber")}, ${plural(h.database.grs, "GR")} stored`, meta: `Supabase · ${h.database.usersTable}, ${h.database.grTable}` }
         : { status: "Down", detail: h.database.error, meta: "" }),
     },
+    ...(h.knowledge ? [{ name: "Knowledge base", what: "Search index behind the chat", icon: "search" as const, ...knowledgeReport(h.knowledge) }] : []),
   ];
+}
+
+function knowledgeReport(k: NonNullable<Health["knowledge"]>): Report {
+  if (!k.ok) return { status: "Down", detail: k.error, meta: "" };
+  const { database, ai, uptime } = k.status;
+  if (!database.ok) return { status: "Problem", detail: database.error, meta: "" };
+  if (!ai.ok) return { status: "Problem", detail: "Gemini is not configured (GOOGLE_CLOUD_PROJECT)", meta: "" };
+  const { indexed, waiting, processing, failed } = database.documents;
+  const rest = [waiting + processing && `${waiting + processing} waiting`, failed && `${failed} failed`].filter(Boolean).join(", ");
+  return { status: "Working", detail: `${plural(indexed, "document")} indexed${rest ? `, ${rest}` : ""}`, meta: `Up ${fmtDuration(uptime)} · ${database.table}` };
 }
 
 /** The worker's job that looks for new GRs. */

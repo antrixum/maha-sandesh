@@ -1,0 +1,121 @@
+"""Every Gemini call this service makes goes through here, so each one is logged to
+ai_usage with its tokens and cost. Do not call the Gemini client anywhere else.
+"""
+import logging
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from functools import lru_cache
+
+import db
+from config import EMBED_MODEL
+from genai_client import embedding_location, make_genai_client, vertex_location
+
+log = logging.getLogger("knowledge.ai")
+
+# USD per 1M tokens: (input, cached input, output). Vertex AI standard rates on the
+# global endpoint, https://cloud.google.com/vertex-ai/generative-ai/pricing, read
+# 18 Dec 2026. A model that is not listed is logged without a cost.
+PRICES = {
+    "gemini-3.1-flash-lite": (0.25, 0.025, 1.50),
+    "gemini-3.5-flash-lite": (0.30, 0.03, 2.50),
+    "gemini-3.5-flash": (1.50, 0.15, 9.00),
+    "gemini-embedding-001": (0.15, 0.15, 0.0),
+}
+REGIONAL_SURCHARGE = 1.1  # Gemini 3 text models outside "global"; embeddings have one price
+
+# Logging runs on its own thread: it must never slow down or break an answer.
+_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-usage")
+
+
+@lru_cache(maxsize=2)
+def _client(for_embeddings: bool):
+    return make_genai_client(for_embeddings=for_embeddings)
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int = 0, cached_tokens: int = 0, location: str = "global") -> float | None:
+    price = PRICES.get(model)
+    if price is None:
+        return None
+    per_input, per_cached, per_output = price
+    total = (input_tokens - cached_tokens) * per_input + cached_tokens * per_cached + output_tokens * per_output
+    if location != "global" and model != EMBED_MODEL:
+        total *= REGIONAL_SURCHARGE
+    return round(total / 1_000_000, 6)
+
+
+def _save(row: dict) -> bool:
+    try:
+        db.rows("ai_usage").insert(row).execute()
+        return True
+    except Exception as err:  # noqa: BLE001
+        log.error("AI call not logged to ai_usage (%s, %s): %s", row["purpose"], row["model"], err)
+        return False
+
+
+class Usage:
+    """Times one call and logs it, whether it succeeds or fails. `saved` is done when the row is."""
+
+    def __init__(self, purpose: str, model: str, location: str, prompt_version: str | None, ref: str | None):
+        self.purpose, self.model, self.location = purpose, model, location
+        self.prompt_version, self.ref = prompt_version, ref
+        self.input_tokens = self.output_tokens = self.cached_tokens = 0
+        self.counted = False
+        self.cost: float | None = None
+        self.saved: Future[bool] | None = None
+
+    def count(self, input_tokens: int | None, output_tokens: int | None = 0, cached_tokens: int | None = 0) -> None:
+        self.input_tokens += int(input_tokens or 0)
+        self.output_tokens += int(output_tokens or 0)
+        self.cached_tokens += int(cached_tokens or 0)
+        self.counted = True
+
+    def __enter__(self) -> "Usage":
+        self._start = time.monotonic()
+        return self
+
+    def __exit__(self, _type, err, _tb) -> None:
+        if self.counted:
+            self.cost = cost_usd(self.model, self.input_tokens, self.output_tokens, self.cached_tokens, self.location)
+        self.saved = _writer.submit(_save, {
+            "service": "knowledge",
+            "purpose": self.purpose,
+            "model": self.model,
+            "prompt_version": self.prompt_version,
+            "input_tokens": self.input_tokens if self.counted else None,
+            "output_tokens": self.output_tokens if self.counted else None,
+            "cost_usd": self.cost,
+            "latency_ms": round((time.monotonic() - self._start) * 1000),
+            "ok": err is None,
+            "error": str(err)[:500] if err else None,
+            "ref": self.ref,
+        })
+
+
+def generate(contents, *, purpose: str, model: str, config=None, prompt_version: str | None = None, ref: str | None = None):
+    """One Gemini text call. Returns (response, usage). `ref` says what it was for (never a phone number)."""
+    with Usage(purpose, model, vertex_location(), prompt_version, ref) as usage:
+        response = _client(False).models.generate_content(model=model, contents=contents, config=config)
+        meta = response.usage_metadata
+        if meta:
+            usage.count(
+                (meta.prompt_token_count or 0) + (meta.tool_use_prompt_token_count or 0),
+                (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0),  # reasoning is billed as output
+                meta.cached_content_token_count,
+            )
+    return response, usage
+
+
+def embed(texts: list[str], *, purpose: str, task_type: str, dims: int | None = None, ref: str | None = None) -> tuple[list[list[float]], Usage]:
+    """Vectors for the texts, in order, logged as one row. task_type: RETRIEVAL_DOCUMENT or RETRIEVAL_QUERY."""
+    config: dict = {"task_type": task_type}
+    if dims:
+        config["output_dimensionality"] = dims
+    vectors: list[list[float]] = []
+    with Usage(purpose, EMBED_MODEL, embedding_location(), None, ref) as usage:
+        for text in texts:  # gemini-embedding-001 on Vertex takes one text per request
+            result = _client(True).models.embed_content(model=EMBED_MODEL, contents=text, config=config)
+            item = result.embeddings[0]
+            vectors.append(list(item.values))
+            if item.statistics and item.statistics.token_count is not None:
+                usage.count(item.statistics.token_count)
+    return vectors, usage

@@ -4,13 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsing/subscribing to GRs (with WhatsApp alert preferences), an admin console, and a Marathi→English GR translation engine powered by Gemini. Four separately deployable components, plus `db/` (the Supabase users-table schema shared by `api/` and `worker/`, and numbered `migrations/` that are run by hand in the Supabase SQL Editor; each has a `_check.sql`):
+Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsing/subscribing to GRs (with WhatsApp alert preferences), an admin console, and a Marathi→English GR translation engine powered by Gemini. Five separately deployable components, plus `db/` (the Supabase users-table schema shared by `api/` and `worker/`, and numbered `migrations/` that are run by hand in the Supabase SQL Editor; each has a `_check.sql`):
 
 | Folder | Component | Runtime |
 |---|---|---|
 | `api/` | Express API (`server.js`); also serves the built `web/` app same-origin by default | Node ≥ 18 |
 | `translator/` | Python HTTP service (`server.py`) wrapping `gr_translator.py`; owns translation output files | Python 3 |
 | `web/` | One React 19 + TypeScript app (Vite, react-router): public portal at `/`, admin console at `/admin` | Node ≥ 22.22 to build, static output |
+| `knowledge/` | FastAPI service for the cited chat (`server.py`): search index and answers. Internal only; v2 stack only for now | Python 3.12 |
 | `worker/` | GR scraper + classifier + WhatsApp notifier (TypeScript, with a Python `python_service/`). Formerly the standalone `gov-server` repo, merged in with its history; runtime names (npm package, PM2 app, systemd unit, `/health` service) are still `gov-server` | Node + Python 3 |
 
 ## Commands
@@ -22,6 +23,11 @@ cd api && npm install && npm start
 # Translator service (http://localhost:8001; needs GOOGLE_CLOUD_PROJECT + `gcloud auth application-default login`)
 pip install -r translator/requirements.txt
 python translator/server.py
+
+# Knowledge service (http://localhost:8002) and its tests; see knowledge/.env.example
+cd knowledge && pip install -r requirements.txt && uvicorn server:app --port 8002
+python -m unittest discover tests        # also needs httpx; no network or keys
+python check_ai.py                       # one real call of each kind, checks they were logged
 
 # Translator CLI (bypasses HTTP)
 python translator/gr_translator.py --code <GR_CODE> [--user-id <uuid>] [output_dir]
@@ -66,6 +72,8 @@ For `worker/`, see its own section below. Apart from the worker's matching test,
 
 `server.py` serializes work per GR code and only serves plain file names from `OUTPUT_DIR`. `gr_translator.py` self-installs missing pip packages at import (`_ensure_dependency`).
 
+**knowledge/** (built task by task from the chat track in `docs/tasks.md`): every Gemini call must go through `ai.py` (`generate`, `embed`), which logs tokens and cost to `ai_usage` on a background thread; add new models to its `PRICES`. `config.table()` adds the `-staging` suffix outside production. All routes except `/health` need `X-Knowledge-Key` (`KNOWLEDGE_API_KEY`, same value in the API). The API reaches it at `KNOWLEDGE_URL`; System health leaves it out while that is unset.
+
 ## worker/
 
 Its own npm project (ESM, strict TS, `src/` → `dist/`). Run commands from `worker/`:
@@ -100,7 +108,7 @@ Per-service env templates for local dev: `api/.env.example`, `translator/.env.ex
 - Three images, each built from the repo root: `api/Dockerfile` (builds `web/` in a first stage and copies `web/dist` to `/app/web/dist`), `translator/Dockerfile` (`OUTPUT_DIR=/data/translations`; `docker-entrypoint.sh` seeds the committed samples into the volume with `cp -n`), and `worker/Dockerfile` (Playwright base image with the tag pinned to `playwright` in `worker/package-lock.json`, plus a Python venv at `python_service/.venv` for the uvicorn scraper). Keep the worker's base image tag in step when bumping Playwright. `.dockerignore` keeps `node_modules`, venvs, `.env*` and `.wwebjs_*` out of the context.
 - `.github/workflows/build-deploy.yml`: on push to `main` it builds only the changed services (api = `api/`+`web/`), pushes `ghcr.io/antrixum/mahasandesh-<svc>:main` and `:sha-<sha>`, then SSHes to AG1 and runs `docker compose pull` + `up -d --no-deps` for `mahasandesh-{translator,api,worker}`, waits for health, and curls `/health` and `/api/health` through nginx. It skips the deploy if AG1's compose file doesn't define the services yet.
 - The compose services, nginx vhost and TLS domain list live in `antrixum/central-deployment-hub` (`app-group-1/`). Server-side secrets are `/root/mahasandesh-{api,translator,worker}.env` (templates in `deploy/env/`). In the stack, `TRANSLATOR_URL=http://mahasandesh-translator:8001`. Only the API is reachable through nginx; the worker's unauthenticated `/admin/*` routes must stay unpublished.
-- Gemini runs on Vertex AI only (AI Studio keys are not supported; project `mahasandesh-prod`, service-account key `/root/mahasandesh-gcp-sa.json` mounted at `/run/secrets/gcp-sa.json`). Every Gemini client must come from `genai_client.make_genai_client()` (identical copies in `translator/` and `worker/python_service/`); embeddings pass `for_embeddings=True`, because `gemini-embedding-001` is not served from Vertex `global` and `gemini-3.1-flash-lite` is only served from `global`.
+- Gemini runs on Vertex AI only (AI Studio keys are not supported; project `mahasandesh-prod`, service-account key `/root/mahasandesh-gcp-sa.json` mounted at `/run/secrets/gcp-sa.json`). Every Gemini client must come from `genai_client.make_genai_client()` (identical copies in `translator/`, `worker/python_service/` and `knowledge/`; CI compares them); embeddings pass `for_embeddings=True`, because `gemini-embedding-001` is not served from Vertex `global` and `gemini-3.1-flash-lite` is only served from `global`.
 - The worker must run as exactly one container (WhatsApp session in the `mahasandesh-wwebjs` volume, data in `mahasandesh-worker-data`).
 
 **v2 stack: branch `v2` → https://mahasandesh2.antrixum.com.** New planned changes go to the `v2` branch. The same workflow builds `:v2` images and deploys them to a separate set of containers, `mahasandesh2-{api,translator,worker}` (main keeps deploying `mahasandesh-*`). Everything is the prod setup with a `2` suffix: env files `/root/mahasandesh2-{api,translator,worker}.env`, volumes `mahasandesh2-{translations,wwebjs,worker-data}`, and its own nginx vhost and cert domain in the hub. It shares the prod Supabase project (same `gov-users-v2` users table), but its worker runs with `APP_ENV=staging`, so it scrapes into `gov-res-staging` and never competes with the prod worker for `gov-res`. It has its own WhatsApp session: once you link a number (`docker logs -f mahasandesh2-worker`), it messages the **real** subscribers in the shared users table. Its Discord webhooks are left empty.

@@ -5,7 +5,8 @@ Credentials come from Application Default Credentials: in production the
 service-account key named by GOOGLE_APPLICATION_CREDENTIALS, locally
 `gcloud auth application-default login`.
 
-The same file lives in translator/ and worker/python_service/; keep them in step.
+The same file lives in translator/, worker/python_service/ and knowledge/; CI checks
+that the copies are identical.
 """
 import os
 

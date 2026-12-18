@@ -24,6 +24,7 @@ Each folder deploys on its own:
 | `api/` | Express API (auth, preferences, admin, translation proxy). By default it also serves the built `web/` app | Node ≥ 18 |
 | `translator/` | Gemini Marathi→English GR translation service (HTTP) and its output files | Python 3 |
 | `web/` | React + TypeScript app (Vite): public portal at `/`, admin console at `/admin` | Node ≥ 22.22 to build; static output |
+| `knowledge/` | Search index and cited answers behind the chat (HTTP, internal only; v2 only for now) | Python 3.12 |
 | `worker/` | Background worker: scrapes new GRs, classifies them with Gemini, stores them in Supabase and sends WhatsApp alerts. Runs as a single container on AG1 | Node + Python 3 |
 | `db/` | Supabase users-table schema shared by `api/` and `worker/` | SQL |
 

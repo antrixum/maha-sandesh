@@ -2,10 +2,10 @@ name: Build & deploy to AG1
 
 # Two independent stacks on AG1, picked by branch:
 #   main -> mahasandesh.antrixum.com   containers mahasandesh-{api,translator,worker}   images :main
-#   v2   -> mahasandesh2.antrixum.com  containers mahasandesh2-{api,translator,worker}  images :v2
+#   v2   -> mahasandesh2.antrixum.com  containers mahasandesh2-{api,translator,worker,knowledge}  images :v2
 #
 # On every push to one of those branches:
-#   1. work out which services changed (api = api/ + web/, translator/, worker/)
+#   1. work out which services changed (api = api/ + web/, translator/, worker/, knowledge/)
 #   2. run the checks
 #   3. build and push only the changed images to
 #      ghcr.io/antrixum/mahasandesh-<service>:<branch> (and :sha-<commit>)
@@ -17,7 +17,7 @@ name: Build & deploy to AG1
 # The AG1 compose/nginx definitions live in antrixum/central-deployment-hub
 # (app-group-1/). Until those include the mahasandesh services the deploy step skips.
 #
-# Manual run (pick the branch): "Run workflow" rebuilds all three images and deploys;
+# Manual run (pick the branch): "Run workflow" rebuilds all the images and deploys;
 # tick "deploy_only" to just redeploy the branch's current images.
 
 on:
@@ -75,6 +75,8 @@ jobs:
               - 'translator/**'
             worker:
               - 'worker/**'
+            knowledge:
+              - 'knowledge/**'
 
       - name: Pick the services to build
         id: pick
@@ -85,16 +87,18 @@ jobs:
           API: ${{ steps.filter.outputs.api }}
           TRANSLATOR: ${{ steps.filter.outputs.translator }}
           WORKER: ${{ steps.filter.outputs.worker }}
+          KNOWLEDGE: ${{ steps.filter.outputs.knowledge }}
         run: |
           if [ "${EVENT}" = workflow_dispatch ]; then
-            if [ "${DEPLOY_ONLY}" = true ]; then services='[]'; else services='["api","translator","worker"]'; fi
+            if [ "${DEPLOY_ONLY}" = true ]; then services='[]'; else services='["api","translator","worker","knowledge"]'; fi
           elif [ "${ALL}" = true ]; then
-            services='["api","translator","worker"]'
+            services='["api","translator","worker","knowledge"]'
           else
             list=()
             [ "${API}" = true ] && list+=('"api"')
             [ "${TRANSLATOR}" = true ] && list+=('"translator"')
             [ "${WORKER}" = true ] && list+=('"worker"')
+            [ "${KNOWLEDGE}" = true ] && list+=('"knowledge"')
             services="[$(IFS=,; echo "${list[*]}")]"
           fi
           echo "Services to build: ${services}"
@@ -134,6 +138,17 @@ jobs:
 
       - name: Translator compile check
         run: python -m py_compile translator/*.py
+
+      - name: Gemini client copies are identical
+        run: |
+          cmp translator/genai_client.py worker/python_service/genai_client.py
+          cmp translator/genai_client.py knowledge/genai_client.py
+
+      - name: Knowledge service tests
+        working-directory: knowledge
+        run: |
+          pip install -q -r requirements.txt httpx
+          python -m unittest discover tests
 
       - name: Worker typecheck, build and matching tests
         working-directory: worker
@@ -221,6 +236,10 @@ jobs:
             fi
 
             cd "${DEPLOY_DIR}"
+            # Only the v2 stack has it, once the hub's compose file does
+            if docker compose config --services | grep -x "${STACK}-knowledge" >/dev/null; then
+              SERVICES="${SERVICES} ${STACK}-knowledge"
+            fi
             docker compose pull ${SERVICES}
             docker compose up -d --no-deps ${SERVICES}
 

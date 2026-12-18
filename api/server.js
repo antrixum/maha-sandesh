@@ -904,6 +904,11 @@ let TRANSLATOR_URL = (process.env.TRANSLATOR_URL || "http://localhost:8001")
   .replace(/^['"]+|['"]+$/g, "").trim().replace(/\/+$/, "");
 if (!/^https?:\/\//i.test(TRANSLATOR_URL)) TRANSLATOR_URL = "http://" + TRANSLATOR_URL;
 const TRANSLATOR_API_KEY = (process.env.TRANSLATOR_API_KEY || "").trim();
+
+// Knowledge service (knowledge/): search index and cited answers. Optional until it
+// is deployed: without KNOWLEDGE_URL, System health leaves it out.
+const KNOWLEDGE_URL = (process.env.KNOWLEDGE_URL || "").trim().replace(/\/+$/, "");
+const KNOWLEDGE_API_KEY = (process.env.KNOWLEDGE_API_KEY || "").trim();
 // Translations can take minutes; node:http has no default headers timeout (unlike global fetch).
 const TRANSLATOR_TIMEOUT_MS = Number(process.env.TRANSLATOR_TIMEOUT_MS) || 10 * 60 * 1000;
 const SAMPLE_GR_CODE = "202608071854394103";
@@ -1020,10 +1025,10 @@ async function timed(fn) {
 }
 
 // One status for each service: this API, the worker (scraper and WhatsApp
-// sender), the translator and the database.
+// sender), the translator, the database and, once set up, the knowledge service.
 app.get("/api/admin/health", verifyAdminSession, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const [worker, translator, database] = await Promise.all([
+  const [worker, translator, database, knowledge] = await Promise.all([
     timed(async () => {
       if (!WORKER_URL || !WORKER_API_KEY) throw new Error("WORKER_URL / WORKER_API_KEY are not set on the API.");
       const upstream = await fetch(`${WORKER_URL}/internal/status`, {
@@ -1050,6 +1055,17 @@ app.get("/api/admin/health", verifyAdminSession, async (req, res) => {
       if (grs.error) throw grs.error;
       return { users: users.count ?? 0, grs: grs.count ?? 0, usersTable: USERS_TABLE, grTable: GR_TABLE };
     }),
+    KNOWLEDGE_URL && timed(async () => {
+      if (!KNOWLEDGE_API_KEY) throw new Error("KNOWLEDGE_API_KEY is not set on the API.");
+      const upstream = await fetch(`${KNOWLEDGE_URL}/internal/status`, {
+        headers: { "X-Knowledge-Key": KNOWLEDGE_API_KEY },
+        signal: AbortSignal.timeout(8000),
+      });
+      const data = await upstream.json().catch(() => ({}));
+      if (upstream.status === 401) throw new Error("KNOWLEDGE_API_KEY differs between the API and the knowledge service.");
+      if (!upstream.ok) throw new Error(data.detail || `The knowledge service answered ${upstream.status}.`);
+      return { status: data };
+    }),
   ]);
   res.json({
     success: true,
@@ -1062,6 +1078,7 @@ app.get("/api/admin/health", verifyAdminSession, async (req, res) => {
     worker,
     translator,
     database,
+    knowledge: knowledge || null,
     timestamp: new Date().toISOString(),
   });
 });
