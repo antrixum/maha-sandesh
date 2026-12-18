@@ -4,14 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsing/subscribing to GRs (with WhatsApp alert preferences), an admin console, and a Marathi→English GR translation engine powered by Gemini. Five separately deployable components, plus `db/` (the Supabase users-table schema shared by `api/` and `worker/`):
+Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsing/subscribing to GRs (with WhatsApp alert preferences), an admin console, and a Marathi→English GR translation engine powered by Gemini. Four separately deployable components, plus `db/` (the Supabase users-table schema shared by `api/` and `worker/`):
 
 | Folder | Component | Runtime |
 |---|---|---|
-| `api/` | Express API (`server.js`); also serves `web/` + `admin/` same-origin by default | Node ≥ 18 |
+| `api/` | Express API (`server.js`); also serves the built `web/` app same-origin by default | Node ≥ 18 |
 | `translator/` | Python HTTP service (`server.py`) wrapping `gr_translator.py`; owns translation output files | Python 3 |
-| `web/` | Public portal (vanilla JS, no framework/bundler) + `algorithm.html` | static |
-| `admin/` | Admin console (vanilla JS) | static |
+| `web/` | One React 19 + TypeScript app (Vite, react-router): public portal at `/`, admin console at `/admin` | Node ≥ 22.22 to build, static output |
 | `worker/` | GR scraper + classifier + WhatsApp notifier (TypeScript, with a Python `python_service/`). Formerly the standalone `gov-server` repo, merged in with its history; runtime names (npm package, PM2 app, systemd unit, `/health` service) are still `gov-server` | Node + Python 3 |
 
 ## Commands
@@ -31,16 +30,18 @@ python translator/gr_translator.py <input.pdf> [output.pdf]
 # Rebuild glossary embeddings (translator/data/glossary_vector_index.json)
 python translator/build_glossary_vectors.py
 
-# Build a frontend as a standalone static site -> dist/<name>/
-API_BASE=https://api.example.com node scripts/build-static.mjs web|admin
+# Web app: live reload on http://localhost:5173 (proxies /api and /translations to localhost:3000, or API_PROXY)
+cd web && npm install && npm run dev
+npm run typecheck
+npm run build        # typecheck + web/dist, which the API serves; VITE_API_BASE=https://... for a separate host
 ```
 
-For `worker/`, see its own section below. Apart from the worker's matching test, there is no test suite and no lint script. `.oxlintrc.json` exists but oxlint is not a dependency (and its React rules don't apply — there is no React).
+For `worker/`, see its own section below. Apart from the worker's matching test, there is no test suite and no lint script. `.oxlintrc.json` exists but oxlint is not a dependency.
 
 ## Architecture
 
 **How the pieces connect**
-- Browser → API: frontends call `apiUrl("/api/...")`. `apiUrl` prefixes `window.__API_BASE__`, which is empty (same origin) unless set in `web/config.js` / `admin/admin-config.js`. `scripts/build-static.mjs` regenerates those files from env. On a standalone host, `app.js` also rewrites static `/translations/*` and `/admin` links, and `admin.js` rewrites `/` links (`__ADMIN_URL__`, `__PORTAL_URL__`). New fetch calls or cross-service links must go through `apiUrl`.
+- Browser → API: all calls go through `request()` / `apiUrl()` in `web/src/lib/api.ts`. The base is empty (same origin) unless `VITE_API_BASE` is set at build time. Links to `/translations/*` must use `apiUrl` too.
 - API → translator: over HTTP at `TRANSLATOR_URL`, with an optional shared `TRANSLATOR_API_KEY` sent as `X-Translator-Key`. This uses `node:http`/`https` with a long timeout, not `fetch`, because translations can exceed undici's 300s headers timeout. The API proxies `GET /translations/:file` → translator `GET /files/:file`, so the browser keeps using same-origin `/translations/...` URLs.
 - The translator owns every translation file in `translator/translations/` (`OUTPUT_DIR`), both the committed sample GR `202608071854394103` and generated output. The API has no translation files of its own.
 
@@ -49,11 +50,11 @@ For `worker/`, see its own section below. Apart from the worker's matching test,
 - Users live in a Supabase table (default `gov-users-v2`) accessed with the service-role key, keyed by `phone`; lookups normalize phone variants (`getPhoneVariants`).
 - `upsertUserRecord` is deliberately schema-tolerant: on Supabase "Could not find the 'X' column" / `PGRST204` errors it strips the column and retries. If the `pro_sub` column is missing, the value is folded into the `interests` JSON. Keep this pattern when adding columns, since the live table schema may lag the code.
 - Admin API (`/api/admin/*`): in-memory session tokens (`ADMIN_ACTIVE_SESSIONS`, lost on restart), with `ADMIN_USER`/`ADMIN_PASS`. Besides users/whatsapp: `GET /api/admin/grs?days=N` (GRs filtered by `ref_id` date prefix), `GET /api/admin/health` (rolls up the worker's `GET /internal/status`, the translator's `/health` and a Supabase count; version from `GIT_SHA`, set by CI as a build arg), `POST /api/admin/jobs/scrape|cleanup` (→ worker `POST /internal/jobs/:name`, returns 202 at once).
-- Frontend serving: `WEB_DIR`/`ADMIN_DIR` (default `../web`, `../admin`) are served as static files. `/admin` → `admin/index.html`. Unknown non-`/api` paths fall back to `web/index.html`. `SERVE_FRONTENDS=false` turns the API into API-only. Admin assets are mounted at the root too, so file names in `web/` and `admin/` must not collide (hence `admin-config.js`).
+- Web app serving: `WEB_DIR` (default `../web/dist`, so build `web/` first; without a build the API runs API-only). Page addresses without a file extension get `index.html`; missing files and unknown `/api` paths are a 404. `/assets/*` is cached for good (hashed names). `/admin*` is sent with `noindex`. `SERVE_FRONTENDS=false` turns the API into API-only.
 
-**web/** (redesign, v2 branch): one page with hash routes (`#/`, `#/choose`, `#/sign-in`, `#/my-alerts`, `#/translate`, `#/how`) in `index.html` + `app.js` + `style.css`; tokens from the design canvas (navy `#1E3A6E` only, IBM Plex Sans). Per-department action types are saved in `department_intents` only when narrowed; otherwise the department follows the global topics (`preferred_intents`), which is how the worker's matching falls back. The alerts-a-week estimate is illustrative, not from real match counts. `algorithm.html` now redirects to `#/how`.
-
-**admin/** (redesign, v2 branch): hash routes `#/subscribers`, `#/subscribers/<10-digit phone>`, `#/grs`, `#/health` in `index.html` + `admin.js` + `admin.css`, same tokens as `web/`. It shows only data that exists: GR classification (intent, audience, geography) is never saved to `gov-res` (only `ref_id,title,gr_date,pdf_link,department_name`), and no delivery log exists, so there are no per-GR match explanations, delivery figures or intent breakdown. Worker job last-runs are in memory and reset on restart. Session token in `localStorage` `mahasandesh_admin_session`.
+**web/** (React app, v2 branch): `src/App.tsx` routes `/` to `src/portal/` and `/admin/*` to `src/admin/`, which is loaded as its own chunk. Shared code: `src/components`, `src/lib`, and `src/data/reference.ts` (departments, topics, roles, divisions: the one copy for both sides). `main.tsx` turns the older hash links (`/#/how`, `/admin#/grs`) into real addresses. Styles: `base.css` (tokens, navy `#1E3A6E` only, IBM Plex Sans), then `portal.css` and `admin.css`, nested under `:where(.portal)` / `:where(.admin)` because they reuse class names; toasts and dialogs must render inside those wrappers. `public/` holds the images and the legal pages (`privacy`, `terms`, `sms-consent`), which stay plain HTML so messaging carriers can read them without JavaScript.
+- Portal: `/`, `/latest`, `/choose`, `/sign-in`, `/my-alerts`, `/translate?code=`, `/how`. Per-department action types are saved in `department_intents` only when narrowed; otherwise the department follows the global topics (`preferred_intents`), which is how the worker's matching falls back. The alerts-a-week estimate is illustrative, not from real match counts.
+- Admin: `/admin/subscribers`, `/admin/subscribers/<10-digit phone>`, `/admin/grs`, `/admin/health`. It shows only data that exists: GR classification (intent, audience, geography) is never saved to `gov-res` (only `ref_id,title,gr_date,pdf_link,department_name`), and no delivery log exists, so there are no per-GR match explanations, delivery figures or intent breakdown. Worker job last-runs are in memory and reset on restart. Session token in `localStorage` `mahasandesh_admin_session`.
 
 **translator/** pipeline (`fetch_and_process_gr` / `GRTranslator` in `gr_translator.py`)
 1. Download the GR PDF from `gr.maharashtra.gov.in` (English path, then Marathi). Cached outputs are reused if present.
@@ -96,8 +97,8 @@ npm run sync-only                          # sync the existing OUTPUT_FILE JSON 
 Per-service env templates for local dev: `api/.env.example`, `translator/.env.example`, `worker/.env.example`. The API and translator also load a repo-root `.env`. Generated translation files (`translated_*`, `original_*_page_*.png`, numeric `*.pdf`) are gitignored. The committed files in `translator/translations/` are the fixed sample.
 
 **Production: Docker on AG1, https://mahasandesh.antrixum.com.**
-- Three images, each built from the repo root: `api/Dockerfile` (bundles `web/` + `admin/` at `/app/{web,admin}`), `translator/Dockerfile` (`OUTPUT_DIR=/data/translations`; `docker-entrypoint.sh` seeds the committed samples into the volume with `cp -n`), and `worker/Dockerfile` (Playwright base image with the tag pinned to `playwright` in `worker/package-lock.json`, plus a Python venv at `python_service/.venv` for the uvicorn scraper). Keep the worker's base image tag in step when bumping Playwright. `.dockerignore` keeps `node_modules`, venvs, `.env*` and `.wwebjs_*` out of the context.
-- `.github/workflows/build-deploy.yml`: on push to `main` it builds only the changed services (api = `api/`+`web/`+`admin/`), pushes `ghcr.io/antrixum/mahasandesh-<svc>:main` and `:sha-<sha>`, then SSHes to AG1 and runs `docker compose pull` + `up -d --no-deps` for `mahasandesh-{translator,api,worker}`, waits for health, and curls `/health` and `/api/health` through nginx. It skips the deploy if AG1's compose file doesn't define the services yet.
+- Three images, each built from the repo root: `api/Dockerfile` (builds `web/` in a first stage and copies `web/dist` to `/app/web/dist`), `translator/Dockerfile` (`OUTPUT_DIR=/data/translations`; `docker-entrypoint.sh` seeds the committed samples into the volume with `cp -n`), and `worker/Dockerfile` (Playwright base image with the tag pinned to `playwright` in `worker/package-lock.json`, plus a Python venv at `python_service/.venv` for the uvicorn scraper). Keep the worker's base image tag in step when bumping Playwright. `.dockerignore` keeps `node_modules`, venvs, `.env*` and `.wwebjs_*` out of the context.
+- `.github/workflows/build-deploy.yml`: on push to `main` it builds only the changed services (api = `api/`+`web/`), pushes `ghcr.io/antrixum/mahasandesh-<svc>:main` and `:sha-<sha>`, then SSHes to AG1 and runs `docker compose pull` + `up -d --no-deps` for `mahasandesh-{translator,api,worker}`, waits for health, and curls `/health` and `/api/health` through nginx. It skips the deploy if AG1's compose file doesn't define the services yet.
 - The compose services, nginx vhost and TLS domain list live in `antrixum/central-deployment-hub` (`app-group-1/`). Server-side secrets are `/root/mahasandesh-{api,translator,worker}.env` (templates in `deploy/env/`). In the stack, `TRANSLATOR_URL=http://mahasandesh-translator:8001`. Only the API is reachable through nginx; the worker's unauthenticated `/admin/*` routes must stay unpublished.
 - Gemini runs on Vertex AI only (AI Studio keys are not supported; project `mahasandesh-prod`, service-account key `/root/mahasandesh-gcp-sa.json` mounted at `/run/secrets/gcp-sa.json`). Every Gemini client must come from `genai_client.make_genai_client()` (identical copies in `translator/` and `worker/python_service/`); embeddings pass `for_embeddings=True`, because `gemini-embedding-001` is not served from Vertex `global` and `gemini-3.1-flash-lite` is only served from `global`.
 - The worker must run as exactly one container (WhatsApp session in the `mahasandesh-wwebjs` volume, data in `mahasandesh-worker-data`).

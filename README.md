@@ -21,14 +21,13 @@ Each folder deploys on its own:
 
 | Folder | What it is | Runtime |
 |---|---|---|
-| `api/` | Express API (auth, preferences, admin, translation proxy). By default it also serves `web/` and `admin/` | Node ≥ 18 |
+| `api/` | Express API (auth, preferences, admin, translation proxy). By default it also serves the built `web/` app | Node ≥ 18 |
 | `translator/` | Gemini Marathi→English GR translation service (HTTP) and its output files | Python 3 |
-| `web/` | Public portal (static) | any static host |
-| `admin/` | Admin console (static) | any static host |
+| `web/` | React + TypeScript app (Vite): public portal at `/`, admin console at `/admin` | Node ≥ 22.22 to build; static output |
 | `worker/` | Background worker: scrapes new GRs, classifies them with Gemini, stores them in Supabase and sends WhatsApp alerts. Runs as a single container on AG1 | Node + Python 3 |
 | `db/` | Supabase users-table schema shared by `api/` and `worker/` | SQL |
 
-`scripts/build-static.mjs` builds `web/` or `admin/` into `dist/<name>/` for standalone static hosting.
+`npm run build` in `web/` writes `web/dist/`. To host it apart from the API, build with `VITE_API_BASE=https://api.example.com` and send unknown paths to `index.html`.
 
 ---
 
@@ -39,8 +38,11 @@ Each folder deploys on its own:
 pip install -r translator/requirements.txt
 python translator/server.py
 
-# API + frontends (http://localhost:3000); see api/.env.example
+# API (http://localhost:3000); see api/.env.example. Also serves the web app if web/dist is built
 cd api && npm install && npm start
+
+# Web app with live reload (http://localhost:5173, admin at /admin); sends /api to localhost:3000
+cd web && npm install && npm run dev
 
 # Worker (http://localhost:3000 by default; set PORT to run it next to the API); see worker/.env.example
 cd worker && npm install && npm run install:browsers && npm run python:install && npm run dev
@@ -54,7 +56,7 @@ Production runs as three containers on **app-group-1 (AG1)**. The stack definiti
 
 | Container | Image | Built from | Notes |
 |---|---|---|---|
-| `mahasandesh-api` | `ghcr.io/antrixum/mahasandesh-api` | `api/Dockerfile` (+ `web/`, `admin/`) | :3000. nginx sends `mahasandesh.antrixum.com` here |
+| `mahasandesh-api` | `ghcr.io/antrixum/mahasandesh-api` | `api/Dockerfile` (+ `web/`) | :3000. nginx sends `mahasandesh.antrixum.com` here |
 | `mahasandesh-translator` | `ghcr.io/antrixum/mahasandesh-translator` | `translator/Dockerfile` | :8001, internal only. Output in the `mahasandesh-translations` volume |
 | `mahasandesh-worker` | `ghcr.io/antrixum/mahasandesh-worker` | `worker/Dockerfile` | internal only. **Exactly one instance.** WhatsApp session in the `mahasandesh-wwebjs` volume, data in `mahasandesh-worker-data` |
 
@@ -64,7 +66,7 @@ All Dockerfiles build from the repo root, e.g. `docker build -f worker/Dockerfil
 
 Every push to `main`:
 
-1. detects which services changed (`api/`, `web/`, `admin/` → api; `translator/`; `worker/`)
+1. detects which services changed (`api/`, `web/` → api; `translator/`; `worker/`)
 2. runs the checks (API syntax, translator compile, worker typecheck + build + matching tests)
 3. builds and pushes only the changed images as `:main` and `:sha-<commit>`
 4. SSHes to AG1 and runs `docker compose pull` + `up -d --no-deps` for the three mahasandesh containers. Only containers whose image changed are recreated; nginx and the other AG1 apps aren't touched. It then waits for the health checks and calls `https://mahasandesh.antrixum.com/health` and `/api/health` through nginx.

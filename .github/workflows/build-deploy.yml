@@ -5,7 +5,7 @@ name: Build & deploy to AG1
 #   v2   -> mahasandesh2.antrixum.com  containers mahasandesh2-{api,translator,worker}  images :v2
 #
 # On every push to one of those branches:
-#   1. work out which services changed (api = api/ + web/ + admin/, translator/, worker/)
+#   1. work out which services changed (api = api/ + web/, translator/, worker/)
 #   2. run the checks
 #   3. build and push only the changed images to
 #      ghcr.io/antrixum/mahasandesh-<service>:<branch> (and :sha-<commit>)
@@ -71,7 +71,6 @@ jobs:
             api:
               - 'api/**'
               - 'web/**'
-              - 'admin/**'
             translator:
               - 'translator/**'
             worker:
@@ -117,6 +116,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             api/package-lock.json
+            web/package-lock.json
             worker/package-lock.json
 
       - uses: actions/setup-python@v7
@@ -125,6 +125,12 @@ jobs:
 
       - name: API syntax check
         run: node --check api/server.js
+
+      - name: Web app typecheck and build
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
 
       - name: Translator compile check
         run: python -m py_compile translator/*.py

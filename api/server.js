@@ -1229,59 +1229,49 @@ app.post("/api/translation/run", async (req, res) => {
 });
 
 // =========================================================================
-// FRONTENDS (optional) — the portal and admin console are standalone static
-// sites, but the API serves them same-origin by default so one deploy works.
+// WEB APP (optional): one React app (web/) with the portal at / and the admin
+// console at /admin. Served same-origin from its build by default.
 // =========================================================================
 
 const SERVE_FRONTENDS = process.env.SERVE_FRONTENDS !== "false";
-const WEB_DIR = path.resolve(process.env.WEB_DIR || path.join(__dirname, "..", "web"));
-const ADMIN_DIR = path.resolve(process.env.ADMIN_DIR || path.join(__dirname, "..", "admin"));
-const ONE_WEEK = 7 * 24 * 60 * 60 * 1000;
-
-const staticOptions = (extra = {}) => ({
-  ...extra,
-  setHeaders(res, filePath) {
-    if (/\.(png|jpg|jpeg|svg|gif|ico|webp|woff|woff2|ttf|eot)$/i.test(filePath)) {
-      res.setHeader("Cache-Control", `public, max-age=${ONE_WEEK / 1000}, immutable`);
-    } else {
-      res.setHeader("Cache-Control", "no-cache, must-revalidate");
-    }
-  },
-});
-
-if (SERVE_FRONTENDS && fs.existsSync(ADMIN_DIR)) {
-  app.get(["/admin", "/admin.html"], (req, res) => {
-    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    res.sendFile(path.join(ADMIN_DIR, "index.html"));
-  });
+const WEB_DIR = path.resolve(process.env.WEB_DIR || path.join(__dirname, "..", "web", "dist"));
+const WEB_INDEX = path.join(WEB_DIR, "index.html");
+const SERVE_WEB = SERVE_FRONTENDS && fs.existsSync(WEB_INDEX);
+if (SERVE_FRONTENDS && !SERVE_WEB) {
+  console.warn(`No web build in ${WEB_DIR}: serving the API only. Run "npm ci && npm run build" in web/.`);
 }
 
-if (SERVE_FRONTENDS && fs.existsSync(WEB_DIR)) {
-  app.get(["/algorithm", "/algorithm.html"], (req, res) => {
-    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    res.sendFile(path.join(WEB_DIR, "algorithm.html"));
-  });
-  // Legal pages (privacy, terms, SMS consent) at clean URLs, e.g. /privacy -> web/privacy.html
+if (SERVE_WEB) {
+  app.get(["/algorithm", "/algorithm.html"], (req, res) => res.redirect(301, "/how"));
+  app.get("/admin.html", (req, res) => res.redirect(301, "/admin"));
+  // Legal pages are plain HTML, readable without JavaScript, e.g. /privacy -> privacy.html
   for (const page of ["privacy", "terms", "sms-consent"]) {
     app.get([`/${page}`, `/${page}.html`], (req, res) => {
       res.setHeader("Cache-Control", "no-cache, must-revalidate");
       res.sendFile(path.join(WEB_DIR, `${page}.html`));
     });
   }
-  app.use(express.static(WEB_DIR, staticOptions()));
+  app.use(express.static(WEB_DIR, {
+    index: false,
+    setHeaders(res, filePath) {
+      if (path.relative(WEB_DIR, filePath).startsWith(`assets${path.sep}`)) {
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable"); // file names carry a content hash
+      } else if (/\.(png|jpg|jpeg|svg|ico|webp)$/i.test(filePath)) {
+        res.setHeader("Cache-Control", "public, max-age=604800");
+      } else {
+        res.setHeader("Cache-Control", "no-cache, must-revalidate");
+      }
+    },
+  }));
 }
 
-if (SERVE_FRONTENDS && fs.existsSync(ADMIN_DIR)) {
-  // Admin assets (admin.js, admin.css, admin-config.js) at the root; its index.html only via /admin.
-  app.use(express.static(ADMIN_DIR, staticOptions({ index: false })));
-}
-
-// Fallback to the portal's index.html for Single-Page Navigation (or 404 in API-only mode)
+// Every other page address is handled by the React app. Missing files (with an
+// extension) and unknown API paths are a 404, not the app.
 app.use((req, res) => {
-  const indexFile = path.join(WEB_DIR, "index.html");
-  if (SERVE_FRONTENDS && !req.path.startsWith("/api/") && fs.existsSync(indexFile)) {
+  if (SERVE_WEB && !req.path.startsWith("/api/") && !path.extname(req.path)) {
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    return res.sendFile(indexFile);
+    if (/^\/admin(\/|$)/.test(req.path)) res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    return res.sendFile(WEB_INDEX);
   }
   res.status(404).json({ error: "Not found" });
 });
@@ -1293,6 +1283,6 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log(`  Running on: http://0.0.0.0:${PORT}`);
   console.log(`  Supabase Target: ${USERS_TABLE}`);
   console.log(`  Translator: ${TRANSLATOR_URL}`);
-  console.log(`  Frontends: ${SERVE_FRONTENDS ? `${WEB_DIR}, ${ADMIN_DIR}` : "disabled (API only)"}`);
+  console.log(`  Web app: ${SERVE_WEB ? WEB_DIR : "not served (API only)"}`);
   console.log(`====================================================`);
 });

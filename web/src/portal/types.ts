@@ -1,0 +1,37 @@
+/** Profile as GET /api/me returns it (toPublicUser in api/server.js). */
+export interface PortalUser {
+  phone: string;
+  first_name?: string;
+  last_name?: string;
+  role_preset?: string | null;
+  selected_presets?: string[] | null;
+  preferred_departments?: (number | string)[];
+  preferred_intents?: string[];
+  preferred_districts?: string[];
+  department_intents?: Record<string, string[]>;
+  exclude_amendments?: boolean;
+  is_active?: boolean;
+  pro_sub?: number | string | null;
+}
+
+export interface Session { token: string; user: PortalUser }
+
+/** Sign-up details kept between step 1 and confirming the code. */
+export interface PendingSignup {
+  phone: string;
+  first_name: string;
+  last_name: string;
+  sent_to: string;
+  sent_at: number;
+  resend_in: number;
+}
+
+export interface Gr {
+  code: string;
+  title: string;
+  date: string | null;
+  pdf: string | null;
+  department: number | null;
+}
+
+export interface CodeSent { sent_to?: string; resend_in?: number }

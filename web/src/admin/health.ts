@@ -1,0 +1,96 @@
+import type { IconName } from "../components/Icon";
+import { fmtDuration, fmtTime, plural } from "./format";
+import type { Tone } from "./sender";
+
+export interface JobRun { ok?: boolean; startedAt: string; finishedAt?: string | null; source?: string; summary?: string | null; error?: string | null }
+export interface Job { schedule: string; running?: boolean; last?: JobRun | null; retentionDays?: number }
+
+/** The worker's GET /internal/status. */
+export interface WorkerStatus {
+  uptime: number;
+  environment: string;
+  timeZone: string;
+  whatsapp: string;
+  senders?: { alerts: { provider: string }; codes: { provider: string; state: string } };
+  tables?: { resolutions?: string; users?: string } | null;
+  jobs: { scrape: Job; cleanup: Job };
+}
+
+/** GET /api/admin/health. */
+export interface Health {
+  api: { uptime: number; version: string | null; node: string };
+  worker: { ok: true; status: WorkerStatus } | { ok: false; error: string };
+  translator: { ok: boolean; ms: number; error?: string };
+  database: { ok: true; users: number; grs: number; usersTable: string; grTable: string } | { ok: false; error: string };
+}
+
+export type ServiceStatus = "Working" | "Down" | "Problem" | "Starting" | "Unknown";
+export const STATUS_TONE: Record<ServiceStatus, Tone> = { Working: "ok", Down: "bad", Problem: "bad", Starting: "warn", Unknown: "warn" };
+
+interface Report { status: ServiceStatus; detail: string; meta: string }
+export interface Service extends Report { name: string; what: string; icon: IconName }
+
+export const workerOf = (h: Health): WorkerStatus | null => (h.worker.ok ? h.worker.status : null);
+export const SENDER = "WhatsApp sender";
+
+export function describeServices(h: Health): Service[] {
+  const w = workerOf(h);
+  return [
+    {
+      name: "Website and API", what: "Public portal, sign-in, admin", icon: "globe", status: "Working",
+      detail: `Up ${fmtDuration(h.api.uptime)}`, meta: h.api.version ? `Version ${h.api.version}` : "",
+    },
+    { name: "GR checker", what: "Reads gr.maharashtra.gov.in", icon: "scan", ...checkerReport(h, w) },
+    { name: SENDER, what: "Sends alerts and sign-in codes", icon: "phone", ...senderReport(w) },
+    {
+      name: "Translator", what: "GR to English", icon: "translate",
+      status: h.translator.ok ? "Working" : "Down",
+      detail: h.translator.ok ? `Answered in ${h.translator.ms} ms` : h.translator.error ?? "", meta: "",
+    },
+    {
+      name: "Database", what: "Subscribers and GRs", icon: "database",
+      ...(h.database.ok
+        ? { status: "Working", detail: `${plural(h.database.users, "subscriber")}, ${plural(h.database.grs, "GR")} stored`, meta: `Supabase · ${h.database.usersTable}, ${h.database.grTable}` }
+        : { status: "Down", detail: h.database.error, meta: "" }),
+    },
+  ];
+}
+
+/** The worker's job that looks for new GRs. */
+function checkerReport(h: Health, w: WorkerStatus | null): Report {
+  if (!w) return { status: "Down", detail: (!h.worker.ok && h.worker.error) || "The worker did not answer.", meta: "" };
+  const table = `Table ${w.tables?.resolutions || "not set"}`;
+  const { running, last } = w.jobs.scrape;
+  if (running) return { status: "Working", detail: "Checking the GR site now", meta: table };
+  if (!last) return { status: "Working", detail: "No check since the worker started", meta: `Worker up ${fmtDuration(w.uptime)}` };
+  const when = fmtTime(last.finishedAt || last.startedAt);
+  return last.ok === false
+    ? { status: "Problem", detail: `Last check failed at ${when}`, meta: last.error || table }
+    : { status: "Working", detail: `Last check ${when}: ${last.summary || "done"}`, meta: table };
+}
+
+const PHONE: Record<string, [ServiceStatus, string] | undefined> = {
+  ready: ["Working", "Linked and sending"],
+  awaiting_scan: ["Down", "Not linked: waiting for a phone to scan the code"],
+  logged_out: ["Down", "The phone logged out of WhatsApp"],
+  failed: ["Down", "WhatsApp could not start"],
+  initialising: ["Starting", "WhatsApp is starting"],
+};
+const TWILIO: Record<string, [ServiceStatus, string] | undefined> = {
+  ready: ["Working", "GR alerts go out through Twilio"],
+  failed: ["Down", "Twilio rejected the credentials"],
+};
+
+function senderReport(w: WorkerStatus | null): Report {
+  if (!w) return { status: "Unknown", detail: "The worker did not answer, so its WhatsApp state is unknown.", meta: "" };
+  if (w.senders?.alerts.provider !== "twilio") {
+    const [status, detail] = PHONE[w.whatsapp] ?? ["Unknown", w.whatsapp];
+    return { status, detail, meta: w.whatsapp === "ready" ? "Alerts and sign-in codes go out" : "No alerts or sign-in codes go out" };
+  }
+  const [status, detail] = TWILIO[w.whatsapp] ?? ["Starting", "Checking the Twilio account"];
+  const { codes } = w.senders;
+  if (codes.provider === "twilio") return { status, detail, meta: "Sign-in codes through Twilio too" };
+  if (codes.state === "ready") return { status, detail, meta: "Sign-in codes by the linked phone" };
+  const meta = "Sign-in codes: no phone linked";
+  return status === "Working" ? { status: "Problem", detail: "GR alerts go out, but sign-in codes don't", meta } : { status, detail, meta };
+}

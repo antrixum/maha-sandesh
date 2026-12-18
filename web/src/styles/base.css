@@ -1,0 +1,55 @@
+/* Shared by the portal and the admin console: design tokens, reset and helpers.
+   portal.css and admin.css are scoped with :where(.portal) / :where(.admin), so the two can
+   use the same class names. :where() adds no specificity: rules rank as if unscoped. */
+:root {
+  --navy: #1E3A6E;
+  --navy-hover: #162B52;
+  --navy-tint: #E8EEF7;
+  --navy-wash: #F2F7FF;
+  --page: #F8F7F4;
+  --panel: #FFFFFF;
+  --ink: #1B1F27;
+  --muted: #5A6170;
+  --line: #E3E1DB;
+  --line-soft: #EEF0F3;
+  --field: #8F95A1;
+  --chip: #EEF0F3;
+  --chip-ink: #4A5160;
+  --head-row: #F4F3EF;
+  --ok-bg: #E6F4EA;
+  --ok-ink: #1E6B3A;
+  --warn-bg: #FFF4E0;
+  --warn-ink: #8A4B00;
+  --bad-bg: #FDECEC;
+  --bad-ink: #A12A2A;
+  --font: "IBM Plex Sans", "IBM Plex Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+}
+a { color: var(--navy); }
+a:hover { color: var(--navy-hover); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+input:focus-visible, select:focus-visible { outline: 0; border-color: var(--navy); box-shadow: 0 0 0 1px var(--navy); }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.ic { flex: 0 0 auto; display: inline-block; vertical-align: middle; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.tiny { font-size: 12px; }
+.num { font-variant-numeric: tabular-nums; }
+.stack { display: flex; flex-direction: column; }
+
+/* ---------- Animations ---------- */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }

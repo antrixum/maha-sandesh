@@ -1,13 +1,13 @@
 # LEGACY: not used in production. maha-sandesh runs as Docker containers on AG1
 # (https://mahasandesh.antrixum.com); see README.md and .github/workflows/build-deploy.yml.
 services:
-  # API (api/) — also serves web/ and admin/ same-origin unless SERVE_FRONTENDS=false
+  # API (api/) — also serves the React app (web/) same-origin unless SERVE_FRONTENDS=false
   - type: web
     name: gr-portal
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm install --prefix api
+    buildCommand: npm install --prefix api && npm ci --prefix web --include=dev && npm run build --prefix web
     startCommand: node api/server.js
     healthCheckPath: /health
     envVars:
@@ -80,29 +80,17 @@ services:
   #     - key: SCRAPE_CRON
   #       value: "*/10 * * * *"
 
-  # Optional: host the frontends as standalone static sites instead of via the API.
-  # Set API_BASE to the gr-portal URL, then set SERVE_FRONTENDS=false on gr-portal if desired.
+  # Optional: host the web app as a standalone static site instead of via the API.
+  # Set VITE_API_BASE to the gr-portal URL, then set SERVE_FRONTENDS=false on gr-portal if desired.
   # - type: web
   #   name: gr-portal-web
   #   runtime: static
-  #   buildCommand: node scripts/build-static.mjs web
-  #   staticPublishPath: dist/web
+  #   buildCommand: npm ci --prefix web && npm run build --prefix web
+  #   staticPublishPath: web/dist
   #   routes:
   #     - type: rewrite
   #       source: /*
   #       destination: /index.html
   #   envVars:
-  #     - key: API_BASE
-  #       sync: false
-  #     - key: ADMIN_URL
-  #       sync: false
-  # - type: web
-  #   name: gr-portal-admin
-  #   runtime: static
-  #   buildCommand: node scripts/build-static.mjs admin
-  #   staticPublishPath: dist/admin
-  #   envVars:
-  #     - key: API_BASE
-  #       sync: false
-  #     - key: PORTAL_URL
+  #     - key: VITE_API_BASE
   #       sync: false
