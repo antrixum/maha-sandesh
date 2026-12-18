@@ -20,7 +20,11 @@ SUPABASE_URL = env("SUPABASE_URL")
 SUPABASE_KEY = env("SUPABASE_SERVICE_ROLE_KEY")
 VERSION = env("GIT_SHA")[:7]
 
+QDRANT_URL = env("QDRANT_URL")
+QDRANT_API_KEY = env("QDRANT_API_KEY")
+
 EMBED_MODEL = "gemini-embedding-001"
+EMBED_DIMS = 1536  # vector size for a new collection; to be confirmed by the C.06 tests
 FAST_MODEL = "gemini-3.1-flash-lite"
 
 

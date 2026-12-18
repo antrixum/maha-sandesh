@@ -21,6 +21,7 @@ export interface KnowledgeStatus {
   version: string | null;
   uptime: number;
   database: { ok: true; table: string; documents: Record<"waiting" | "processing" | "indexed" | "failed", number> } | { ok: false; error: string };
+  index: { ok: true; passages: number } | { ok: false; error: string };
   ai: { ok: boolean };
 }
 
@@ -69,12 +70,13 @@ export function describeServices(h: Health): Service[] {
 
 function knowledgeReport(k: NonNullable<Health["knowledge"]>): Report {
   if (!k.ok) return { status: "Down", detail: k.error, meta: "" };
-  const { database, ai, uptime } = k.status;
+  const { database, index, ai, uptime } = k.status;
   if (!database.ok) return { status: "Problem", detail: database.error, meta: "" };
+  if (!index.ok) return { status: "Problem", detail: index.error, meta: "" };
   if (!ai.ok) return { status: "Problem", detail: "Gemini is not configured (GOOGLE_CLOUD_PROJECT)", meta: "" };
   const { indexed, waiting, processing, failed } = database.documents;
   const rest = [waiting + processing && `${waiting + processing} waiting`, failed && `${failed} failed`].filter(Boolean).join(", ");
-  return { status: "Working", detail: `${plural(indexed, "document")} indexed${rest ? `, ${rest}` : ""}`, meta: `Up ${fmtDuration(uptime)} · ${database.table}` };
+  return { status: "Working", detail: `${plural(indexed, "document")} indexed${rest ? `, ${rest}` : ""}`, meta: `${plural(index.passages, "passage")} · up ${fmtDuration(uptime)} · ${database.table}` };
 }
 
 /** The worker's job that looks for new GRs. */

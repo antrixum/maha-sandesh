@@ -1,16 +1,10 @@
 """Run from knowledge/:  python -m unittest discover tests     (no network, no keys needed)"""
-import os
-import sys
 import time
 import unittest
-from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import MagicMock, patch
 
-os.environ.update(APP_ENV="staging", KNOWLEDGE_API_KEY="secret", GOOGLE_CLOUD_PROJECT="test",
-                  GOOGLE_CLOUD_LOCATION="global", SUPABASE_URL="", SUPABASE_SERVICE_ROLE_KEY="")
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
+import setup_env  # noqa: F401
 from fastapi.testclient import TestClient  # noqa: E402
 
 import ai  # noqa: E402
@@ -40,11 +34,17 @@ class Access(unittest.TestCase):
 
 
 class Status(unittest.TestCase):
+    def setUp(self):
+        patcher = patch("index.passage_count", return_value=40)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_reports_counts(self):
         with patch("db.document_counts", return_value={"waiting": 0, "processing": 0, "indexed": 3, "failed": 1}):
             body = http.get("/internal/status", headers=KEY).json()
         self.assertEqual(body["database"], {"ok": True, "table": "kb_documents-staging",
                                             "documents": {"waiting": 0, "processing": 0, "indexed": 3, "failed": 1}})
+        self.assertEqual(body["index"], {"ok": True, "passages": 40})
         self.assertTrue(body["ai"]["ok"])
 
     def test_says_when_the_migration_was_not_run(self):
@@ -54,9 +54,16 @@ class Status(unittest.TestCase):
         self.assertIn("001_knowledge.sql", response.json()["database"]["error"])
 
     def test_a_slow_database_does_not_hold_up_the_answer(self):
-        with patch.object(server, "DB_ANSWER_SECONDS", 0.05), patch("db.document_counts", side_effect=lambda: time.sleep(0.3)):
+        with patch.object(server, "CHECK_SECONDS", 0.05), patch("db.document_counts", side_effect=lambda: time.sleep(0.3)):
             body = http.get("/internal/status", headers=KEY).json()
         self.assertEqual(body["database"], {"ok": False, "error": "The database did not answer."})
+
+    def test_says_when_the_search_index_is_down(self):
+        with patch("db.document_counts", return_value={}), patch("index.passage_count", side_effect=ConnectionError("refused")), \
+                patch.object(config, "QDRANT_URL", "http://qdrant"):
+            body = http.get("/internal/status", headers=KEY).json()
+        self.assertEqual(body["index"], {"ok": False, "error": "The search index (Qdrant) did not answer."})
+        self.assertTrue(body["database"]["ok"])
 
 
 class UsageLog(unittest.TestCase):

@@ -72,7 +72,7 @@ For `worker/`, see its own section below. Apart from the worker's matching test,
 
 `server.py` serializes work per GR code and only serves plain file names from `OUTPUT_DIR`. `gr_translator.py` self-installs missing pip packages at import (`_ensure_dependency`).
 
-**knowledge/** (built task by task from the chat track in `docs/tasks.md`): every Gemini call must go through `ai.py` (`generate`, `embed`), which logs tokens and cost to `ai_usage` on a background thread; add new models to its `PRICES`. `config.table()` adds the `-staging` suffix outside production. All routes except `/health` need `X-Knowledge-Key` (`KNOWLEDGE_API_KEY`, same value in the API). The API reaches it at `KNOWLEDGE_URL`; System health leaves it out while that is unset.
+**knowledge/** (built task by task from the chat track in `docs/tasks.md`): every Gemini call must go through `ai.py` (`generate`, `embed`), which logs tokens and cost to `ai_usage` on a background thread; add new models to its `PRICES`. `config.table()` adds the `-staging` suffix outside production. `index.py` is the only code that talks to Qdrant: each passage has a `meaning` vector (Gemini) and a `words` vector (our own BM25 weights, because Python's `\w` splits Marathi words), under the alias `kb_chunks`, so a re-index can fill a new collection and switch. Every test file imports `setup_env` first; set `TEST_QDRANT_URL` to run the index tests against a real server (use `127.0.0.1`, not `localhost`, on Windows). All routes except `/health` need `X-Knowledge-Key` (`KNOWLEDGE_API_KEY`, same value in the API). The API reaches it at `KNOWLEDGE_URL`; System health leaves it out while that is unset.
 
 ## worker/
 
