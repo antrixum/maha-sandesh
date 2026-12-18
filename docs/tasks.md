@@ -51,8 +51,9 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 
 ### Step 1: Foundation
 
-- [ ] **C.01 Migration `db/migrations/001_knowledge.sql`** (§2.1, was 2.03). Tables `kb_sources`, `kb_documents`, `kb_chunks`, `kb_relations`, `ai_usage`, with staging and production names.
-  Done when: you have run it in Supabase and a test row saves in each table.
+- [~] **C.01 Migration `db/migrations/001_knowledge.sql`** (§2.1, was 2.03). Tables `kb_sources`, `kb_documents`, `kb_pages`, `kb_chunks`, `kb_relations`, `ai_usage`, with staging and production names.
+  Written and tested on a local Postgres (18 Dec 2026); waiting for you to run it.
+  Done when: you have run it in Supabase and `001_knowledge_check.sql` shows 12 rows, all ok.
 - [ ] **C.02 Knowledge service** (§2.1, was 2.01). `knowledge/`: FastAPI, Dockerfile, internal key, `/health`, CI build and hub entry, for v2 only. Every Gemini call is logged to `ai_usage` with tokens and cost.
   Done when: it runs on AG1, the API can reach it, the public cannot, and System health shows it.
 - [ ] **C.03 Qdrant on AG1** (§2.1, was 2.02) with its own volume, not public. Collection `kb_chunks` with meaning and keyword vectors, and filters for department, district, date, source type and status.

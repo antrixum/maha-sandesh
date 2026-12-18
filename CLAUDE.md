@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsing/subscribing to GRs (with WhatsApp alert preferences), an admin console, and a Marathi→English GR translation engine powered by Gemini. Four separately deployable components, plus `db/` (the Supabase users-table schema shared by `api/` and `worker/`):
+Maharashtra Government Resolutions (GR) portal: a citizen-facing site for browsing/subscribing to GRs (with WhatsApp alert preferences), an admin console, and a Marathi→English GR translation engine powered by Gemini. Four separately deployable components, plus `db/` (the Supabase users-table schema shared by `api/` and `worker/`, and numbered `migrations/` that are run by hand in the Supabase SQL Editor; each has a `_check.sql`):
 
 | Folder | Component | Runtime |
 |---|---|---|
