@@ -67,8 +67,9 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 
 ### Step 2: Small index (about 500 recent GRs)
 
-- [ ] **C.04 Full text** (§1.2, was 1.05). Download the GR PDF, extract text page by page, OCR the scans, and detect PDFs whose old Marathi fonts extract as garbage so they go to OCR too. Keep the original file: a volume on AG2 until X4 is ready.
+- [x] **C.04 Full text** (§1.2, was 1.05). Download the GR PDF, extract text page by page, OCR the scans, and detect PDFs whose old Marathi fonts extract as garbage so they go to OCR too. Keep the original file: a volume on AG2 until X4 is ready.
   Done when: a text PDF, a scanned PDF and an old-font PDF (if one is found) all give readable Marathi with correct page numbers.
+  Done 21 Dec 2026 (`knowledge/extract.py`). Finding: almost every GR PDF is made in Word with fonts whose text layer maps letters wrongly ("निर्णय" comes out as "जनर्य", "ननर्णय", "वनणगय"...): only 3 of 124 December 2026 GRs and none of 11 from 2013-2017 had a usable one. So the text layer is used only when it passes a strict check, and otherwise every page is read by Gemini OCR (`gemini-3.1-flash-lite`), one call per page. Tested on GRs with good text, broken fonts and a 22-page scan: readable Marathi and English, page numbers exact. About $0.001 and 3 seconds a page. No Kruti Dev-style (Latin letter) font found yet; the check sends one to OCR. Pages often print Devanagari digits while the text layer stores 0-9: OCR copies the page, and search treats both the same. Originals are kept in the volume `mahasandesh2-knowledge-files`.
 - [ ] **C.05 Passages** (§2.2, part of 2.04). Split by clause and paragraph. Each passage keeps its page, section, GR number, department and date.
   Done when: 10 GRs checked by hand have no passage cut mid-clause or with a wrong page.
 - [ ] **C.06 Embedding** (new). Test `gemini-embedding-001` on our own data: do English questions find Marathi GRs? Choose the vector size, and store model and size with each passage. Add a command that re-indexes everything into a new collection and switches over when ready.
@@ -77,7 +78,7 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   Done when: running it twice adds nothing the second time, and a broken PDF is recorded as failed without stopping the rest.
 - [ ] **C.08 New GRs indexed as they arrive** (§2.3, was 2.06).
   Done when: a GR from a v2 scrape can be searched within 15 minutes.
-- [ ] **C.09 Load about 500 recent GRs** and measure the cost and time per GR, with an estimate for the full archive.
+- [ ] **C.09 Load about 500 recent GRs** and measure the cost and time per GR, with an estimate for the full archive. Expect OCR on nearly every page (C.04): about $0.001 a page, so roughly $2-3 for 500 GRs. v2's `grs` only goes back to 21 Dec 2026 and v1's Supabase holds 76 GRs, so the 500 must be scraped by date; the worker scraper returned today's list when asked for 2011 and 2016, so check its date filter first.
   Done when: at least 95% are indexed, every failure has a reason, and you have the estimate (D3).
 
 ### Step 3: Answers

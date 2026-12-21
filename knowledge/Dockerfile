@@ -14,6 +14,10 @@ RUN pip install -r requirements.txt
 
 COPY knowledge/*.py ./
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app
+# Our copies of the original documents (C.04): the volume mahasandesh2-knowledge-files
+# is mounted here, and takes this folder's owner when it is first created.
+RUN mkdir -p /data/originals && chown -R app:app /data
+ENV STORAGE_DIR=/data/originals
 
 # Commit shown on the admin System health page (set by CI).
 ARG GIT_SHA=""

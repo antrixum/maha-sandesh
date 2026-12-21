@@ -25,4 +25,8 @@ QDRANT_API_KEY = env("QDRANT_API_KEY")
 EMBED_MODEL = "gemini-embedding-001"
 EMBED_DIMS = 1536  # vector size for a new collection; to be confirmed by the C.06 tests
 FAST_MODEL = "gemini-3.1-flash-lite"
+OCR_MODEL = env("OCR_MODEL", FAST_MODEL)  # reads page images when a PDF's own text is unusable (C.04)
+
+# Our copy of each original file (C.04), until it moves to object storage (X4).
+STORAGE_DIR = env("STORAGE_DIR", str(HERE / "data" / "originals"))
 

@@ -1,7 +1,7 @@
-"""The search index: one Qdrant point per passage, with its Supabase kb_chunks id.
+"""The search index: one Qdrant point per passage, with its kb_chunks id.
 
 Each point has two vectors: "meaning" (the Gemini embedding) and "words" (BM25 keyword
-weights). Text is not stored here; Supabase is the source of truth for it.
+weights). Text is not stored here; Postgres (kb_chunks) is the source of truth for it.
 
 Code uses the alias COLLECTION. The real collections are kb_chunks_v1, _v2..., so a
 re-index can fill a new one and switch over without search going down (C.06).

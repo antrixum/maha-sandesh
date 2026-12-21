@@ -36,3 +36,6 @@ translated_*.png
 original_*_page_*.png
 [0-9]*.pdf
 
+
+# knowledge: local copies of original documents (C.04)
+knowledge/data/
