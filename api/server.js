@@ -1134,7 +1134,7 @@ app.post(/^\/api\/admin\/pipeline\/(pause|resume|queue|settings|documents\/[0-9a
   (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin/, "")));
 
 // The cited chat (C.13): api/chat.js.
-registerChat(app, { query, requireUser, knowledgeUrl: KNOWLEDGE_URL, knowledgeKey: KNOWLEDGE_API_KEY });
+registerChat(app, { query, requireUser, verifyAdminSession, knowledgeUrl: KNOWLEDGE_URL, knowledgeKey: KNOWLEDGE_API_KEY });
 
 // Starts a worker job now (scrape = check for new GRs, cleanup = remove old GRs).
 app.post("/api/admin/jobs/:name", verifyAdminSession, async (req, res) => {

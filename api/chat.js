@@ -9,6 +9,12 @@ const ANSWER_TIMEOUT_MS = 240_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const STATUSES = new Set(["answered", "partial", "no_evidence"]);
+// Access and limits (C.15): every signed-in user (decision D2), a number of questions a day
+// each and a cap on what all answers together may cost a day, both per IST day and both
+// changed on the admin Chat page (app_settings, migration 007). Checked before any AI call.
+export const DEFAULT_SETTINGS = { enabled: true, daily_questions: 20, daily_spend_usd: 5 };
+const SETTING_KEYS = { enabled: "chat.enabled", daily_questions: "chat.daily_questions", daily_spend_usd: "chat.daily_spend_usd" };
+const IST_TODAY = "date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'";
 const FAILED = "The answer could not be written just now. Please ask again in a minute.";
 
 /** What a stored answer keeps: its claims and a copy of each cited passage. */
@@ -58,8 +64,113 @@ async function readLines(body, onEvent) {
   if (buffer.trim()) await onEvent(JSON.parse(buffer));
 }
 
-export function registerChat(app, { query, requireUser, knowledgeUrl, knowledgeKey }) {
+/** The next IST midnight, when daily limits start again. */
+export function nextIstMidnight(now = Date.now()) {
+  const ist = now + 330 * 60_000;
+  return new Date(Math.floor(ist / 86_400_000 + 1) * 86_400_000 - 330 * 60_000);
+}
+
+export function registerChat(app, { query, requireUser, verifyAdminSession, knowledgeUrl, knowledgeKey }) {
   const knowledgeReady = () => Boolean(knowledgeUrl && knowledgeKey);
+  const busy = new Set(); // phones with a question being answered: one at a time each
+
+  async function settings() {
+    const rows = await query("SELECT key, value FROM app_settings WHERE key = ANY($1)", [Object.values(SETTING_KEYS)]);
+    const out = { ...DEFAULT_SETTINGS };
+    for (const [name, key] of Object.entries(SETTING_KEYS)) {
+      const row = rows.find((r) => r.key === key);
+      if (row) out[name] = row.value;
+    }
+    return out;
+  }
+
+  async function today(phone) {
+    const [row] = await query(
+      `SELECT count(*) FILTER (WHERE phone = $1 AND status <> 'error') AS used, coalesce(sum(cost_usd), 0)::float AS spent
+       FROM chat_audit WHERE created_at >= ${IST_TODAY}`, [phone]);
+    return row;
+  }
+
+  /** Whether this person may ask now: { ok, code, error, used, limit, left, resets_at }. */
+  async function access(phone) {
+    const [config, day] = await Promise.all([settings(), today(phone)]);
+    const limit = Math.max(0, Number(config.daily_questions) || 0);
+    const view = { used: day.used, limit, left: Math.max(0, limit - day.used), resets_at: nextIstMidnight().toISOString() };
+    if (!config.enabled || !knowledgeReady()) {
+      return { ...view, ok: false, code: "chat_off", error: "The chat is switched off for now. Please try again later." };
+    }
+    if (day.used >= limit) {
+      return { ...view, ok: false, code: "daily_limit", error: `You have asked ${limit} questions today, the most for one day. You can ask again after midnight.` };
+    }
+    if (day.spent >= Number(config.daily_spend_usd)) {
+      return { ...view, ok: false, code: "spend_limit", error: "The chat has answered as many questions as it can today. Please try again tomorrow." };
+    }
+    return { ...view, ok: true };
+  }
+
+  app.get("/api/chat/status", requireUser, async (req, res) => {
+    try {
+      const { ok, code, error, used, limit, left, resets_at } = await access(req.userPhone);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ available: ok, code: code || null, message: error || null, used, limit, left, resets_at });
+    } catch (err) {
+      console.error("chat status error:", err);
+      res.status(500).json({ error: "The chat could not be checked." });
+    }
+  });
+
+  // Admin: the settings and today's use.
+  app.get("/api/admin/chat", verifyAdminSession, async (req, res) => {
+    try {
+      const [config, [day], days] = await Promise.all([
+        settings(),
+        query(`SELECT count(*) FILTER (WHERE status <> 'error') AS questions, count(DISTINCT phone) FILTER (WHERE status <> 'error') AS people,
+                      count(*) FILTER (WHERE status = 'error') AS errors, count(*) FILTER (WHERE status = 'no_evidence') AS no_evidence,
+                      coalesce(sum(cost_usd), 0)::float AS spent, coalesce(avg(latency_ms) FILTER (WHERE status <> 'error'), 0)::float AS avg_ms
+               FROM chat_audit WHERE created_at >= ${IST_TODAY}`),
+        query(`SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day,
+                      count(*) FILTER (WHERE status <> 'error') AS questions, count(DISTINCT phone) AS people,
+                      count(*) FILTER (WHERE status = 'error') AS errors, coalesce(sum(cost_usd), 0)::float AS spent
+               FROM chat_audit WHERE created_at >= ${IST_TODAY} - interval '13 days' GROUP BY 1 ORDER BY 1 DESC`),
+      ]);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ settings: config, knowledge_ready: knowledgeReady(), today: day, days, resets_at: nextIstMidnight().toISOString() });
+    } catch (err) {
+      console.error("admin chat error:", err);
+      res.status(500).json({ error: "Chat figures could not be loaded." });
+    }
+  });
+
+  app.post("/api/admin/chat/settings", verifyAdminSession, async (req, res) => {
+    const body = req.body || {};
+    const changes = {};
+    if (body.enabled !== undefined) {
+      if (typeof body.enabled !== "boolean") return res.status(400).json({ error: "enabled must be true or false." });
+      changes.enabled = body.enabled;
+    }
+    if (body.daily_questions !== undefined) {
+      const n = Number(body.daily_questions);
+      if (!Number.isInteger(n) || n < 0 || n > 1000) return res.status(400).json({ error: "Questions a day must be a whole number from 0 to 1000." });
+      changes.daily_questions = n;
+    }
+    if (body.daily_spend_usd !== undefined) {
+      const n = Number(body.daily_spend_usd);
+      if (!Number.isFinite(n) || n < 0 || n > 1000) return res.status(400).json({ error: "The daily spend limit must be from $0 to $1000." });
+      changes.daily_spend_usd = Math.round(n * 100) / 100;
+    }
+    if (!Object.keys(changes).length) return res.status(400).json({ error: "Nothing to change." });
+    try {
+      for (const [name, value] of Object.entries(changes)) {
+        await query(
+          `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, now())
+           ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`, [SETTING_KEYS[name], JSON.stringify(value)]);
+      }
+      res.json({ settings: await settings() });
+    } catch (err) {
+      console.error("admin chat settings error:", err);
+      res.status(500).json({ error: "The settings could not be saved." });
+    }
+  });
 
   async function ownConversation(id, phone) {
     if (!UUID.test(String(id || ""))) return null;
@@ -119,9 +230,29 @@ export function registerChat(app, { query, requireUser, knowledgeUrl, knowledgeK
     const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
     if (question.length < 2) return res.status(400).json({ error: "Type a question first.", code: "empty" });
     if (question.length > QUESTION_MAX) return res.status(400).json({ error: `Questions can be up to ${QUESTION_MAX} characters.`, code: "too_long" });
-    if (!knowledgeReady()) return res.status(503).json({ error: "The chat is not available right now.", code: "chat_off" });
-
     const phone = req.userPhone;
+    if (busy.has(phone)) return res.status(409).json({ error: "Your last question is still being answered. Please wait for it.", code: "busy" });
+    let allowed;
+    try {
+      allowed = await access(phone);
+    } catch (err) {
+      console.error("chat access error:", err);
+      return res.status(500).json({ error: "The chat could not be checked. Please try again." });
+    }
+    if (!allowed.ok) {
+      return res.status(allowed.code === "chat_off" ? 503 : 429).json({
+        error: allowed.error, code: allowed.code, used: allowed.used, limit: allowed.limit, left: allowed.left, resets_at: allowed.resets_at,
+      });
+    }
+    busy.add(phone);
+    try {
+      await answerQuestion(req, res, phone, question, allowed);
+    } finally {
+      busy.delete(phone);
+    }
+  });
+
+  async function answerQuestion(req, res, phone, question, allowed) {
     let conversation;
     let history = [];
     let created = false;
@@ -163,7 +294,7 @@ export function registerChat(app, { query, requireUser, knowledgeUrl, knowledgeK
       res.write(`${JSON.stringify(event)}\n`);
       res.flush?.(); // compression would hold the lines back otherwise
     };
-    send({ type: "start", conversation, question: toMessage(asked) });
+    send({ type: "start", conversation, question: toMessage(asked), left: allowed.left - 1, limit: allowed.limit });
 
     const started = Date.now();
     let result = null;
@@ -223,5 +354,5 @@ export function registerChat(app, { query, requireUser, knowledgeUrl, knowledgeK
       send({ type: "error", error: "The answer could not be saved. Please ask again.", code: "failed" });
     }
     res.end();
-  });
+  }
 }

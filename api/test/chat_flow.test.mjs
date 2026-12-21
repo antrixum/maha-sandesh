@@ -30,6 +30,7 @@ const knowledge = http.createServer((req, res) => {
     const data = JSON.parse(body || "{}");
     asked.push(data);
     if (data.question.includes("crash")) { res.statusCode = 500; return res.end("{}"); }
+    if (data.question.includes("slow")) await new Promise((r) => setTimeout(r, 400));
     res.setHeader("Content-Type", "application/x-ndjson");
     for (const step of ["search", "write", "check"]) {
       res.write(`${JSON.stringify({ type: "step", step })}\n`);
@@ -47,7 +48,8 @@ before(async () => {
   if (skip) return;
   await freshSchema();
   await new Promise((r) => knowledge.listen(0, "127.0.0.1", r));
-  api = await startApi({ KNOWLEDGE_URL: `http://127.0.0.1:${knowledge.address().port}`, KNOWLEDGE_API_KEY: "kkey", WORKER_URL: "" });
+  api = await startApi({ KNOWLEDGE_URL: `http://127.0.0.1:${knowledge.address().port}`, KNOWLEDGE_API_KEY: "kkey", WORKER_URL: "",
+    ADMIN_USER: "admin", ADMIN_PASS: "admin-test-pass" });
 });
 
 after(() => {
@@ -140,4 +142,82 @@ test("the chat needs sign-in and a real question", { skip }, async () => {
   const { token } = await newUser();
   assert.equal((await call("POST", "/api/chat/ask", { token, body: { question: " " } })).status, 400);
   assert.equal((await call("POST", "/api/chat/ask", { token, body: { question: "x".repeat(1001) } })).status, 400);
+});
+
+// ---- access and limits (C.15) ----
+
+async function setting(key, value) {
+  await sql("UPDATE app_settings SET value = $2 WHERE key = $1", [key, JSON.stringify(value)]);
+}
+
+test("a person over the daily limit is told so, and no AI call is made", { skip }, async () => {
+  const { token } = await newUser();
+  await setting("chat.daily_questions", 2);
+  try {
+    let status = await call("GET", "/api/chat/status", { token });
+    assert.deepEqual([status.data.available, status.data.used, status.data.left, status.data.limit], [true, 0, 2, 2]);
+    const first = await call("POST", "/api/chat/ask", { token, body: { question: "Pension one?" } });
+    assert.equal(first.events[0].left, 1);
+    await call("POST", "/api/chat/ask", { token, body: { question: "this will fail" } }); // a failure does not count
+    await call("POST", "/api/chat/ask", { token, body: { question: "Pension two?" } });
+    const calls = asked.length;
+    const over = await call("POST", "/api/chat/ask", { token, body: { question: "Pension three?" } });
+    assert.equal(over.status, 429);
+    assert.equal(over.data.code, "daily_limit");
+    assert.match(over.data.error, /2 questions today/);
+    assert.equal(asked.length, calls);
+    status = await call("GET", "/api/chat/status", { token });
+    assert.deepEqual([status.data.available, status.data.code, status.data.left], [false, "daily_limit", 0]);
+    assert.ok(Date.parse(status.data.resets_at) > Date.now());
+  } finally {
+    await setting("chat.daily_questions", 20);
+  }
+});
+
+test("the daily spend limit stops everyone, and switching the chat off too", { skip }, async () => {
+  const { token } = await newUser();
+  const calls = asked.length;
+  await setting("chat.daily_spend_usd", 0.0001);
+  try {
+    const r = await call("POST", "/api/chat/ask", { token, body: { question: "Pension?" } });
+    assert.equal(r.status, 429);
+    assert.equal(r.data.code, "spend_limit");
+  } finally {
+    await setting("chat.daily_spend_usd", 5);
+  }
+  await setting("chat.enabled", false);
+  try {
+    const r = await call("POST", "/api/chat/ask", { token, body: { question: "Pension?" } });
+    assert.equal(r.status, 503);
+    assert.equal(r.data.code, "chat_off");
+  } finally {
+    await setting("chat.enabled", true);
+  }
+  assert.equal(asked.length, calls);
+});
+
+test("one question at a time per person", { skip }, async () => {
+  const { token } = await newUser();
+  const [a, b] = await Promise.all([
+    call("POST", "/api/chat/ask", { token, body: { question: "slow question?" } }),
+    new Promise((r) => setTimeout(r, 100)).then(() => call("POST", "/api/chat/ask", { token, body: { question: "Second?" } })),
+  ]);
+  assert.equal(a.events.at(-1).type, "answer");
+  assert.equal(b.status, 409);
+  assert.equal(b.data.code, "busy");
+});
+
+test("admins see today's use and change the limits", { skip }, async () => {
+  const login = await call("POST", "/api/admin/login", { body: { username: "admin", password: "admin-test-pass" } });
+  const admin = login.data.token;
+  assert.equal((await call("GET", "/api/admin/chat")).status, 401);
+  const view = await call("GET", "/api/admin/chat", { token: admin });
+  assert.deepEqual(view.data.settings, { enabled: true, daily_questions: 20, daily_spend_usd: 5 });
+  assert.ok(view.data.today.questions >= 1);
+  assert.ok(view.data.today.spent > 0);
+  assert.equal(view.data.days.length, 1);
+  assert.equal((await call("POST", "/api/admin/chat/settings", { token: admin, body: { daily_questions: -1 } })).status, 400);
+  const changed = await call("POST", "/api/admin/chat/settings", { token: admin, body: { daily_questions: 30, daily_spend_usd: 2.5 } });
+  assert.deepEqual(changed.data.settings, { enabled: true, daily_questions: 30, daily_spend_usd: 2.5 });
+  await call("POST", "/api/admin/chat/settings", { token: admin, body: { daily_questions: 20, daily_spend_usd: 5 } });
 });

@@ -4,6 +4,7 @@ import { Icon } from "../components/Icon";
 import { useToast } from "../components/Toast";
 import { errorText, request } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
+import { ChatPage } from "./Chat";
 import { ConsoleProvider, useConsole } from "./ConsoleContext";
 import { Grs } from "./Grs";
 import { HealthPage } from "./HealthPage";
@@ -43,6 +44,7 @@ export default function AdminApp() {
               <Route path="subscribers/:phone" element={<SubscriberPage />} />
               <Route path="grs" element={<Grs />} />
               <Route path="indexing" element={<IndexingPage />} />
+              <Route path="chat" element={<ChatPage />} />
               <Route path="health" element={<HealthPage />} />
               <Route path="*" element={<Navigate to="/admin/subscribers" replace />} />
             </Route>
@@ -112,6 +114,7 @@ function ConsoleLayout({ onSignOut }: { onSignOut: () => void }) {
           <NavLink className="nav-link" to="/admin/subscribers"><Icon name="users" size={18} />Subscribers</NavLink>
           <NavLink className="nav-link" to="/admin/grs"><Icon name="file" size={18} />GRs</NavLink>
           <NavLink className="nav-link" to="/admin/indexing"><Icon name="database" size={18} />Indexing</NavLink>
+          <NavLink className="nav-link" to="/admin/chat"><Icon name="msg" size={18} />Chat</NavLink>
           <NavLink className="nav-link" to="/admin/health"><Icon name="activity" size={18} />System health</NavLink>
         </nav>
         <div className="header-end">

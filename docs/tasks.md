@@ -4,7 +4,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 **How we track:** `[ ]` to do, `[~]` started or partly built, `[x]` ~~done~~. A task is ticked only when its "Done when" check has passed. The tick line gets the date and commit. "Built" items below were checked in the code on 18 Dec 2026, not tested on the live site.
 
-**Next task: C.15** (Step 4, web chat; C.28 and C.13 done 22 Dec 2026). Progress, benchmarks and findings so far: [v2-progress-report.md](v2-progress-report.md).
+**Next task: C.14** (Step 4, web chat; C.28, C.13 and C.15 done 22 Dec 2026). Progress, benchmarks and findings so far: [v2-progress-report.md](v2-progress-report.md).
 
 **Branch:** all work happens on `v2`. `main` stays untouched.
 
@@ -120,8 +120,9 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   Built 22 Dec 2026: migration `007_chat.sql` (`chat_conversations`, `chat_messages`, `chat_audit`), `api/chat.js`, and the knowledge service's `POST /chat`. An answer keeps a copy of each passage it cites, so it reads the same after a re-index; its audit row has the passage ids, the GRs found and cited, what search understood, the models and prompt versions, tokens, cost (added up as the calls are made, `ai.track`) and time. Follow-ups send the last 3 turns; one Flash-Lite call rewrites the question to stand alone before searching, and the answer keeps the language it was asked in. Deleting a conversation keeps its audit rows without the question (for limits and spend). Tests: `api/test/chat_flow.test.mjs` and `knowledge/tests` (follow-ups, the stream).
 - [ ] **C.14 Chat page** (§2.6, was 2.18). New chat, history and follow-up questions. The answer appears as it is written. A citation opens the GR at that page. Each answer says "check before official use", and warns that newer GRs may have changed it until C.19 is done.
   Done when: a question, a follow-up and opening a citation all work on phone and desktop, in both languages.
-- [ ] **C.15 Access and limits** (§2.6, part of 2.16). Applies D2: every signed-in user, 20 questions a day each to start with, plus a daily limit on total spend.
+- [x] **C.15 Access and limits** (§2.6, part of 2.16). Applies D2: every signed-in user, 20 questions a day each to start with, plus a daily limit on total spend.
   Done when: someone not signed in or over a limit gets a clear message and no AI call is made.
+  Built 22 Dec 2026 (`api/chat.js`; the settings are in `app_settings`, migration 007). Before any AI call the API checks: signed in; chat switched on; the person's questions today (IST) under `chat.daily_questions` (20); all answers' cost today under `chat.daily_spend_usd` (**$5 to start, my guess until D3 sets the budget**: about 300-400 answers); and no other question of theirs still being answered. Failed answers count toward the spend but not toward the person's 20. The admin Chat page shows today's questions, people, spend and failures, the last 14 days, and changes the limits or switches the chat off. Tests in `api/test/chat_flow.test.mjs` check that nothing reaches the knowledge service when a limit is hit.
 - [ ] **C.16 Answer feedback** (new). Helpful / Wrong / Missing something, with a comment, listed in admin beside the question and its sources.
   Done when: a "Wrong" answer appears in admin and can be added to the test set.
 - [ ] **C.17 Admin: Knowledge page** (new). What is indexed, waiting or failed, by source. Upload a document with its type and licence, re-index, or remove.
