@@ -10,11 +10,12 @@ exact. Scanned PDFs have no text layer and take the same OCR path.
 The result goes to kb_pages, so splitting again never repeats paid OCR.
 """
 import hashlib
-from concurrent.futures import ThreadPoolExecutor
 import re
+import threading
 import unicodedata
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -191,8 +192,9 @@ def open_pdf(data: bytes) -> fitz.Document:
     return pdf
 
 
-def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False) -> tuple[list[Page], str]:
-    """Every page's text: (pages, why that method). `ref` is logged with each OCR call."""
+def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, progress=None) -> tuple[list[Page], str]:
+    """Every page's text: (pages, why that method). `ref` is logged with each OCR call;
+    progress(done, total) is called as OCR'd pages come back."""
     pdf = open_pdf(data)
     layer = text_layer(pdf)
     usable, why = (False, "OCR forced") if force_ocr else judge_text_layer(layer)
@@ -201,6 +203,18 @@ def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False) -> 
     # Images are made here, one at a time (PyMuPDF is not thread-safe); only the calls run in parallel.
     images = [page_image(pdf, i) if (layer[i].strip() or pdf[i].get_images() or pdf[i].get_drawings()) else None
               for i in range(pdf.page_count)]
+    total, done, lock = sum(1 for image in images if image), [0], threading.Lock()
+
+    def read(image: bytes | None) -> str:
+        if not image:
+            return ""
+        text = ocr_page(image, ref=ref)
+        with lock:
+            done[0] += 1
+            if progress:
+                progress(done[0], total)
+        return text
+
     with ThreadPoolExecutor(max_workers=OCR_PARALLEL, thread_name_prefix="ocr") as pool:
-        texts = list(pool.map(lambda image: ocr_page(image, ref=ref) if image else "", images))
+        texts = list(pool.map(read, images))
     return [Page(i + 1, text, "ocr") for i, text in enumerate(texts)], why

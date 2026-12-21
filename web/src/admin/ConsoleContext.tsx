@@ -23,6 +23,8 @@ export const NO_GR_FILTER: GrFilter = { q: "", dept: "all", limit: GR_PAGE };
 export type JobName = "scrape" | "cleanup";
 
 interface ConsoleState {
+  /** Calls the admin API with the session; ends the session on 401/403. */
+  api: AdminApi;
   toast: (text: string) => void;
   sender: Sender;
   users: Resource<Subscriber[]>;
@@ -152,9 +154,9 @@ export function ConsoleProvider({ session, onExpired, toast, children }: {
   }, [api, toast]);
 
   const value = useMemo<ConsoleState>(() => ({
-    toast, sender, users, ensureUsers, reloadUsers, subscriberFilter, setSubscriberFilter, setActive, setPro, deleteUser,
+    api, toast, sender, users, ensureUsers, reloadUsers, subscriberFilter, setSubscriberFilter, setActive, setPro, deleteUser,
     grs, days, ensureGrs, reloadGrs, grFilter, setGrFilter, health, checkHealth, startJob,
-  }), [toast, sender, users, ensureUsers, reloadUsers, subscriberFilter, setActive, setPro, deleteUser,
+  }), [api, toast, sender, users, ensureUsers, reloadUsers, subscriberFilter, setActive, setPro, deleteUser,
     grs, days, ensureGrs, reloadGrs, grFilter, health, checkHealth, startJob]);
 
   return <ConsoleContext value={value}>{children}</ConsoleContext>;

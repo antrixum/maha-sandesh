@@ -20,6 +20,8 @@ DATABASE_URL = env("DATABASE_URL")  # v2's own Postgres
 VERSION = env("GIT_SHA")[:7]
 
 QDRANT_URL = env("QDRANT_URL")
+# The indexing worker (pipeline.py) runs inside the service unless INDEXER=off.
+INDEXER = env("INDEXER", "on").lower() not in ("off", "false", "0")
 QDRANT_API_KEY = env("QDRANT_API_KEY")
 
 EMBED_MODEL = "gemini-embedding-001"

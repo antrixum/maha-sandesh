@@ -916,6 +916,42 @@ app.get("/api/admin/health", verifyAdminSession, async (req, res) => {
   });
 });
 
+// Indexing pipeline (admin Indexing page): passed through to the knowledge service,
+// which runs it. Only these routes, and only these query fields, go through.
+async function knowledgeProxy(req, res, method, pathname) {
+  res.setHeader("Cache-Control", "no-store");
+  if (!KNOWLEDGE_URL || !KNOWLEDGE_API_KEY) {
+    return res.status(503).json({ error: "The knowledge service is not set up on the API (KNOWLEDGE_URL / KNOWLEDGE_API_KEY)." });
+  }
+  const url = new URL(KNOWLEDGE_URL + pathname);
+  for (const key of ["status", "before", "limit"]) {
+    if (typeof req.query[key] === "string" && req.query[key]) url.searchParams.set(key, req.query[key]);
+  }
+  try {
+    const upstream = await fetch(url, {
+      method,
+      headers: { "X-Knowledge-Key": KNOWLEDGE_API_KEY, "Content-Type": "application/json" },
+      body: method === "POST" ? JSON.stringify(req.body || {}) : undefined,
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      const detail = typeof data.detail === "string" ? data.detail : null;
+      return res.status(upstream.status === 401 ? 502 : upstream.status).json({
+        error: upstream.status === 401 ? "KNOWLEDGE_API_KEY differs between the API and the knowledge service." : detail || `The knowledge service answered ${upstream.status}.`,
+      });
+    }
+    res.json(data);
+  } catch (err) {
+    console.error("Knowledge proxy error:", err.message || err);
+    res.status(502).json({ error: "The knowledge service did not answer." });
+  }
+}
+
+app.get("/api/admin/pipeline", verifyAdminSession, (req, res) => knowledgeProxy(req, res, "GET", "/pipeline"));
+app.post(/^\/api\/admin\/pipeline\/(pause|resume|queue|documents\/[0-9a-f-]{36}\/run)$/, verifyAdminSession,
+  (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin/, "")));
+
 // Starts a worker job now (scrape = check for new GRs, cleanup = remove old GRs).
 app.post("/api/admin/jobs/:name", verifyAdminSession, async (req, res) => {
   const name = req.params.name;

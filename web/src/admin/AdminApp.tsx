@@ -7,6 +7,7 @@ import { useTitle } from "../lib/useTitle";
 import { ConsoleProvider, useConsole } from "./ConsoleContext";
 import { Grs } from "./Grs";
 import { HealthPage } from "./HealthPage";
+import { IndexingPage } from "./Indexing";
 import { senderView } from "./sender";
 import { loadAdminSession, OFFLINE, storeAdminSession, type AdminSession } from "./session";
 import { SubscriberPage } from "./SubscriberPage";
@@ -41,6 +42,7 @@ export default function AdminApp() {
               <Route path="subscribers" element={<Subscribers />} />
               <Route path="subscribers/:phone" element={<SubscriberPage />} />
               <Route path="grs" element={<Grs />} />
+              <Route path="indexing" element={<IndexingPage />} />
               <Route path="health" element={<HealthPage />} />
               <Route path="*" element={<Navigate to="/admin/subscribers" replace />} />
             </Route>
@@ -109,6 +111,7 @@ function ConsoleLayout({ onSignOut }: { onSignOut: () => void }) {
         <nav className="admin-nav" aria-label="Admin">
           <NavLink className="nav-link" to="/admin/subscribers"><Icon name="users" size={18} />Subscribers</NavLink>
           <NavLink className="nav-link" to="/admin/grs"><Icon name="file" size={18} />GRs</NavLink>
+          <NavLink className="nav-link" to="/admin/indexing"><Icon name="database" size={18} />Indexing</NavLink>
           <NavLink className="nav-link" to="/admin/health"><Icon name="activity" size={18} />System health</NavLink>
         </nav>
         <div className="header-end">

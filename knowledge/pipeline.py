@@ -1,0 +1,427 @@
+"""The indexing pipeline (C.07): turns a queued document into searchable, cited passages.
+
+Five stages. Each run is recorded in kb_runs, stage by stage, for the admin Indexing page:
+  download   fetch the PDF and keep our copy. If it has not changed since it was indexed,
+             the other stages are skipped
+  read       its text, page by page (extract.py: the PDF's own text, or OCR)
+  split      cited passages (passages.py)
+  embed      a meaning vector for each passage (embedding.py)
+  index      replace the document's pages and passages in Postgres and Qdrant, in one go,
+             under the index lock
+
+A failed document is tried again after 10 and then 20 minutes (MAX_ATTEMPTS in all), then
+waits for someone to press "Run again". Pausing, or stopping the service, cancels the run
+between stages, and the document goes back in the queue. On start, a run that a stop cut
+short is marked canceled. Only one worker runs at a time (a Postgres lock).
+
+  python pipeline.py queue <GR number>...   queue GRs from v2's grs table
+  python pipeline.py queue --latest 20      queue the newest 20 GRs
+  python pipeline.py run                    work through the queue, then stop
+                                            (only while the service's own worker is off)
+  python pipeline.py status
+"""
+import logging
+import sys
+import threading
+import time
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from urllib.parse import urlparse
+
+from psycopg.types.json import Jsonb
+
+import db
+import embedding
+import extract
+import index
+import passages
+
+log = logging.getLogger("knowledge.pipeline")
+
+GR_SOURCE = "maharashtra-gr"
+STAGES = ("download", "read", "split", "embed", "index")
+MAX_ATTEMPTS = 3
+RETRY_MINUTES = 10  # times the attempts made so far
+IDLE_SECONDS = 30
+WORKER_LOCK = 20_907  # held by the one process working through the queue
+SAVE_EVERY = 2.0  # seconds between progress saves while reading pages
+
+
+class Canceled(Exception):
+    pass
+
+
+class AlreadyRunning(Exception):
+    pass
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def describe(err: BaseException) -> str:
+    """The error as an operator should read it."""
+    text = str(err).strip()
+    if isinstance(err, (extract.ExtractError, ValueError)) and text:
+        return (text[0].upper() + text[1:])[:600]
+    return f"{type(err).__name__}: {text}"[:600] if text else type(err).__name__
+
+
+# ---- runs ----------------------------------------------------------------------
+
+class Run:
+    """One kb_runs row; saved after every change, so the admin page shows it live."""
+
+    def __init__(self, doc_id: str, trigger: str):
+        self.stages = [{"name": name, "status": "pending"} for name in STAGES]
+        self._lock = threading.Lock()
+        self._saved = 0.0
+        with db.connection() as conn:
+            self.id = conn.execute("INSERT INTO kb_runs (doc_id, trigger, stages) VALUES (%s, %s, %s) RETURNING id",
+                                   (doc_id, trigger, Jsonb(self.stages))).fetchone()[0]
+
+    def save(self, status: str | None = None, error: str | None = None) -> None:
+        with self._lock, db.connection() as conn:
+            self._saved = time.monotonic()
+            if status:
+                conn.execute("UPDATE kb_runs SET stages = %s, status = %s, error = %s, finished_at = now() WHERE id = %s",
+                             (Jsonb(self.stages), status, error, self.id))
+            else:
+                conn.execute("UPDATE kb_runs SET stages = %s WHERE id = %s", (Jsonb(self.stages), self.id))
+
+    def save_soon(self) -> None:
+        if time.monotonic() - self._saved >= SAVE_EVERY:
+            self.save()
+
+    @contextmanager
+    def stage(self, name: str, halt=lambda: False):
+        if halt():
+            raise Canceled()
+        stage = next(s for s in self.stages if s["name"] == name)
+        stage.update(status="running", started_at=_now())
+        self.save()
+        try:
+            yield stage
+        except Canceled:
+            stage.update(status="canceled", finished_at=_now())
+            raise
+        except BaseException as err:
+            stage.update(status="failed", finished_at=_now(), error=describe(err))
+            raise
+        stage.update(status="passed", finished_at=_now())
+        self.save()
+
+    def close(self, status: str, error: str | None = None, rest: str = "skipped") -> None:
+        """Ends the run; stages that never ran are marked `rest` (GitLab shows them skipped)."""
+        for stage in self.stages:
+            if stage["status"] in ("pending", "running"):
+                stage["status"] = "canceled" if stage["status"] == "running" else rest
+        self.save(status, error)
+
+
+# ---- the queue -----------------------------------------------------------------
+
+DOC_FIELDS = ("id::text AS id, source_id, external_id, title, title_en, url, checksum, indexed_at, index_attempts, "
+              "processing_meta, pillar, doc_type, status, lang, departments, districts, published_at")
+
+
+def claim() -> dict | None:
+    """Takes the next document to work on: waiting ones first, then failed ones due a retry."""
+    fields = ", ".join(f"d.{f}" for f in DOC_FIELDS.split(", "))
+    with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
+        return cur.execute(f"""
+            UPDATE kb_documents d SET index_status = 'processing', index_attempts = d.index_attempts + 1
+            FROM (SELECT k.id, k.index_status AS was FROM kb_documents k JOIN kb_sources s ON s.id = k.source_id
+                  WHERE s.enabled AND (k.index_status = 'waiting' OR (k.index_status = 'failed' AND k.index_attempts < %(max)s
+                        AND k.updated_at < now() - make_interval(mins => %(mins)s * k.index_attempts)))
+                  ORDER BY k.index_status = 'failed', k.published_at DESC NULLS LAST, k.created_at
+                  LIMIT 1 FOR UPDATE OF k SKIP LOCKED) pick
+            WHERE d.id = pick.id
+            RETURNING {fields}, pick.was""",
+            {"max": MAX_ATTEMPTS, "mins": RETRY_MINUTES}).fetchone()
+
+
+def _set_document(doc_id: str, status: str, error: str | None = None, undo_attempt: bool = False) -> None:
+    with db.connection() as conn:
+        conn.execute(
+            "UPDATE kb_documents SET index_status = %s, index_error = %s, processing_meta = processing_meta - 'trigger' - 'force', "
+            "index_attempts = CASE WHEN %s THEN greatest(index_attempts - 1, 0) ELSE index_attempts END WHERE id = %s",
+            (status, error, undo_attempt, doc_id))
+
+
+def recover() -> int:
+    """After a stop: runs still marked running are canceled, their documents queued again."""
+    with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
+        runs = cur.execute("SELECT id, stages FROM kb_runs WHERE status = 'running'").fetchall()
+        for run in runs:
+            for stage in run["stages"]:
+                if stage["status"] in ("pending", "running"):
+                    stage["status"] = "canceled"
+            cur.execute("UPDATE kb_runs SET status = 'canceled', stages = %s, finished_at = now(), "
+                        "error = 'The knowledge service stopped during this run; the document was queued again.' WHERE id = %s",
+                        (Jsonb(run["stages"]), run["id"]))
+        cur.execute("UPDATE kb_documents SET index_status = 'waiting', index_attempts = greatest(index_attempts - 1, 0) "
+                    "WHERE index_status = 'processing'")
+    return len(runs)
+
+
+def paused(source_id: str = GR_SOURCE) -> bool:
+    with db.connection() as conn:
+        row = conn.execute("SELECT enabled FROM kb_sources WHERE id = %s", (source_id,)).fetchone()
+    return bool(row) and not row[0]
+
+
+def set_paused(value: bool, source_id: str = GR_SOURCE) -> None:
+    _ensure_gr_source()
+    with db.connection() as conn:
+        conn.execute("UPDATE kb_sources SET enabled = %s WHERE id = %s", (not value, source_id))
+
+
+def _ensure_gr_source() -> None:
+    with db.connection() as conn:
+        conn.execute("""INSERT INTO kb_sources (id, name, pillar, base_url, enabled)
+                        VALUES (%s, 'Government Resolutions (GRs), Government of Maharashtra', 'legal', 'https://gr.maharashtra.gov.in', true)
+                        ON CONFLICT (id) DO NOTHING""", (GR_SOURCE,))
+
+
+def queue_grs(ref_ids: list[str] | None = None, latest: int | None = None) -> int:
+    """Adds GRs from v2's grs table to the queue; ones already there are left alone. Returns how many were added."""
+    _ensure_gr_source()
+    where, params = ("g.ref_id = ANY(%(ids)s)", {"ids": ref_ids}) if ref_ids else ("true", {})
+    params["limit"] = latest if latest else None
+    with db.connection() as conn:
+        added = conn.execute(f"""
+            INSERT INTO kb_documents (source_id, external_id, pillar, doc_type, title, title_en, lang, issuer, jurisdiction,
+                                      authority_level, departments, published_at, url)
+            SELECT %(source)s, g.ref_id, 'legal', 'gr', coalesce(nullif(g.title_mr, ''), nullif(g.title, ''), g.ref_id),
+                   nullif(g.title, ''), 'mr', 'Government of Maharashtra', 'Maharashtra', 2,
+                   CASE WHEN g.department_name IS NULL THEN '{{}}'::integer[] ELSE ARRAY[g.department_name] END,
+                   coalesce(g.gr_date_iso, CASE WHEN g.gr_date ~ '^\\d{{2}}-\\d{{2}}-\\d{{4}}$' THEN to_date(g.gr_date, 'DD-MM-YYYY') END),
+                   g.pdf_link
+            FROM (SELECT * FROM grs g WHERE {where} ORDER BY g.ref_id DESC LIMIT %(limit)s) g
+            ON CONFLICT (source_id, external_id) DO NOTHING""", {**params, "source": GR_SOURCE}).rowcount
+    return added
+
+
+def run_again(doc_id: str) -> bool:
+    """Queues a document for a full run, even if its file has not changed."""
+    with db.connection() as conn:
+        return conn.execute(
+            "UPDATE kb_documents SET index_status = 'waiting', index_attempts = 0, "
+            "processing_meta = processing_meta || '{\"trigger\": \"manual\", \"force\": true}' "
+            "WHERE id = %s AND index_status <> 'processing'", (doc_id,)).rowcount == 1
+
+
+# ---- one document ----------------------------------------------------------------
+
+def _size(n: int) -> str:
+    return f"{n / 1_048_576:.1f} MB" if n >= 1_048_576 else f"{max(1, round(n / 1024))} KB"
+
+
+def process(doc: dict, halt=lambda: False) -> str:
+    """Runs the stages for a claimed document. Returns the run's status."""
+    meta = doc.get("processing_meta") or {}
+    trigger = "manual" if meta.get("trigger") == "manual" else "retry" if doc.get("was") == "failed" else "new"
+    ref = doc["external_id"]
+    run = Run(doc["id"], trigger)
+    log.info("Run %s: %s (%s)", run.id, ref, trigger)
+    try:
+        with run.stage("download", halt) as s:
+            urls = extract.gr_pdf_urls(ref, doc["url"]) if doc["source_id"] == GR_SOURCE else [doc["url"]]
+            data, url = extract.download(urls)
+            path, checksum = extract.keep_original(data, doc["source_id"], ref)
+            unchanged = checksum == doc["checksum"] and doc["indexed_at"] is not None and not meta.get("force")
+            s["summary"] = f"{_size(len(data))} from {urlparse(url).netloc}" + (" · unchanged since it was indexed" if unchanged else "")
+            s["facts"] = {"url": url, "size": _size(len(data)), "sha256": checksum[:16], "copy": path}
+        if unchanged:
+            run.close("skipped")
+            _set_document(doc["id"], "indexed")
+            return "skipped"
+
+        with run.stage("read", halt) as s:
+            s["summary"] = "Reading the pages"
+            run.save()
+
+            def progress(done: int, total: int) -> None:
+                s["summary"] = f"Reading page {done} of {total} with OCR"
+                run.save_soon()
+            pages, why = extract.extract(data, ref=ref, progress=progress)
+            ocr = sum(p.method == "ocr" for p in pages)
+            blank = sum(not p.text.strip() for p in pages)
+            if blank == len(pages):
+                raise extract.ExtractError("No text was found on any page.")
+            how = "the PDF's own text" if not ocr else f"OCR of {ocr} page{'s' * (ocr != 1)}"
+            s["summary"] = f"{len(pages)} page{'s' * (len(pages) != 1)} · {how}"
+            s["facts"] = {"pages": len(pages), "method": "text layer" if not ocr else "OCR", "why": why,
+                          "blank pages": blank, "characters": sum(len(p.text) for p in pages)}
+
+        with run.stage("split", halt) as s:
+            parts = passages.split([(p.no, p.text) for p in pages])
+            if not parts:
+                raise ValueError("The text did not split into any passages.")
+            title = passages.title_of(parts) or doc["title"]
+            sections = list(dict.fromkeys(p.section for p in parts if p.section))
+            s["summary"] = f"{len(parts)} passages in {len(sections)} section{'s' * (len(sections) != 1)}"
+            s["facts"] = {"passages": len(parts), "sections": ", ".join(sections), "title": title[:200],
+                          "longest passage": f"{max(len(p.text) for p in parts)} characters"}
+
+        with run.stage("embed", halt) as s:
+            vectors = embedding.passages([embedding.passage_text(title, p.section, p.text) for p in parts], ref=ref)
+            s["summary"] = f"{len(vectors)} vectors · {embedding.MODEL}, {embedding.DIMS} dimensions"
+
+        with run.stage("index", halt) as s:
+            replaced = store(doc, pages, parts, vectors, title=title, url=url, path=path, checksum=checksum)
+            s["summary"] = f"{len(parts)} passages searchable" + (f" · {replaced} earlier ones replaced" if replaced else "")
+            s["facts"] = {"collection": index.live_collection() or index.COLLECTION}
+        run.close("passed")
+        return "passed"
+    except Canceled:
+        run.close("canceled", "Stopped between stages: indexing was paused or the service stopped. The document is queued again.", rest="canceled")
+        _set_document(doc["id"], "waiting", undo_attempt=True)
+        return "canceled"
+    except Exception as err:  # noqa: BLE001 - recorded on the run and the document
+        message = describe(err)
+        log.warning("Run %s: %s failed: %s", run.id, ref, message)
+        run.close("failed", message)
+        _set_document(doc["id"], "failed", message)
+        return "failed"
+
+
+def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url: str, path: str, checksum: str) -> int:
+    """Replaces the document's pages and passages, in Postgres and the index together. Returns how many passages it replaced."""
+    ids = [str(uuid.uuid4()) for _ in parts]  # new ids, so a re-index (reindex.py) sees the change
+    payload = index.payload({**doc, "doc_id": doc["id"]})
+    with db.index_lock(), db.connection() as conn, conn.transaction():
+        replaced = conn.execute("DELETE FROM kb_chunks WHERE doc_id = %s", (doc["id"],)).rowcount
+        conn.execute("DELETE FROM kb_pages WHERE doc_id = %s", (doc["id"],))
+        with conn.cursor() as cur:
+            cur.executemany("INSERT INTO kb_pages (doc_id, page_no, text, method) VALUES (%s, %s, %s, %s)",
+                            [(doc["id"], p.no, p.text, p.method) for p in pages])
+            cur.executemany(
+                "INSERT INTO kb_chunks (id, doc_id, chunk_no, page_from, page_to, section, para, text, token_count, "
+                "embed_model, embed_dims, embedded_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())",
+                [(i, doc["id"], p.chunk_no, p.page_from, p.page_to, p.section, p.para, p.text, None,
+                  embedding.MODEL, embedding.DIMS) for i, p in zip(ids, parts)])
+        conn.execute(
+            "UPDATE kb_documents SET title = %s, url = %s, storage_path = %s, checksum = %s, page_count = %s, "
+            "index_status = 'indexed', index_error = NULL, indexed_at = now(), retrieved_at = now(), "
+            "processing_meta = processing_meta - 'trigger' - 'force' WHERE id = %s",
+            (title, url, path, checksum, len(pages), doc["id"]))
+        # Qdrant last: if it fails, the transaction is rolled back and the old passages stay.
+        index.ensure_collection()
+        index.remove_document(doc["id"])
+        index.put([index.Passage(i, p.text, v, payload) for i, p, v in zip(ids, parts, vectors)])
+    return replaced
+
+
+# ---- the worker ------------------------------------------------------------------
+
+state = {"worker": "off", "run": None, "error": None}  # for the admin page
+
+
+def work(stop: threading.Event, wake: threading.Event | None = None, until_empty: bool = False) -> None:
+    """Works through the queue until `stop` (or, with until_empty, until nothing is due)."""
+    with db.connection() as lock:
+        if not lock.execute("SELECT pg_try_advisory_lock(%s)", (WORKER_LOCK,)).fetchone()[0]:
+            raise AlreadyRunning("Another process is working through the queue.")
+        if canceled := recover():
+            log.info("Canceled %s run(s) that a stop cut short", canceled)
+        state.update(worker="idle", error=None)
+        halt = lambda: stop.is_set() or paused()  # noqa: E731
+        while not stop.is_set():
+            doc = claim()
+            if doc is None:
+                if until_empty:
+                    return
+                state.update(worker="paused" if paused() else "idle", run=None)
+                (wake or stop).wait(IDLE_SECONDS)
+                if wake:
+                    wake.clear()
+                continue
+            state.update(worker="working", run=doc["external_id"])
+            process(doc, halt)
+        state.update(worker="off", run=None)
+
+
+class Worker:
+    """The service's background worker: keeps working through the queue, restarting after errors."""
+
+    def __init__(self):
+        self.stop, self.wake = threading.Event(), threading.Event()
+
+    def start(self) -> None:
+        threading.Thread(target=self._loop, name="pipeline", daemon=True).start()
+
+    def _loop(self) -> None:
+        while not self.stop.is_set():
+            try:
+                work(self.stop, self.wake)
+            except AlreadyRunning as err:
+                state.update(worker="waiting", error=str(err))
+            except Exception as err:  # noqa: BLE001 - e.g. Postgres restarting
+                log.exception("Indexing worker stopped; starting again in a minute")
+                state.update(worker="error", error=describe(err))
+            self.stop.wait(60)
+
+
+# ---- the admin page --------------------------------------------------------------
+
+RUN_STATUSES = ("running", "passed", "failed", "skipped", "canceled")
+
+
+def overview(status: str | None = None, before: int | None = None, limit: int = 50) -> dict:
+    with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
+        runs = cur.execute("""
+            SELECT r.id, r.trigger, r.status, r.stages, r.error, r.started_at, r.finished_at,
+                   d.id::text AS doc_id, d.external_id, d.title, d.title_en, d.url, d.index_status, d.index_attempts,
+                   -- calls are logged a moment after they end, so the window runs a minute past
+                   -- the run, but never into the document's next run
+                   (SELECT sum(u.cost_usd) FROM ai_usage u WHERE u.ref = d.external_id AND u.created_at >= r.started_at
+                      AND u.created_at < least(coalesce(r.finished_at, now()) + interval '1 minute',
+                          coalesce((SELECT min(n.started_at) FROM kb_runs n WHERE n.doc_id = r.doc_id AND n.id > r.id), 'infinity'))) AS cost_usd
+            FROM kb_runs r JOIN kb_documents d ON d.id = r.doc_id
+            WHERE (%(status)s::text IS NULL OR r.status = %(status)s) AND (%(before)s::bigint IS NULL OR r.id < %(before)s)
+            ORDER BY r.id DESC LIMIT %(limit)s""", {"status": status, "before": before, "limit": limit}).fetchall()
+        run_counts = {r["status"]: r["n"] for r in cur.execute("SELECT status, count(*) AS n FROM kb_runs GROUP BY status").fetchall()}
+        queue = cur.execute("""
+            SELECT d.id::text AS doc_id, d.external_id, d.title, d.title_en, d.index_status, d.index_attempts, d.index_error,
+                   CASE WHEN d.index_status = 'failed' THEN d.updated_at + make_interval(mins => %(mins)s * d.index_attempts) END AS next_try
+            FROM kb_documents d
+            WHERE d.index_status = 'waiting' OR (d.index_status = 'failed' AND d.index_attempts < %(max)s)
+            ORDER BY d.index_status = 'failed', d.published_at DESC NULLS LAST, d.created_at LIMIT 10""",
+            {"mins": RETRY_MINUTES, "max": MAX_ATTEMPTS}).fetchall()
+        gave_up = cur.execute("SELECT count(*) AS n FROM kb_documents WHERE index_status = 'failed' AND index_attempts >= %s",
+                              (MAX_ATTEMPTS,)).fetchone()["n"]
+    for run in runs:
+        run["cost_usd"] = float(run["cost_usd"]) if run["cost_usd"] is not None else None
+    return {
+        "paused": paused(), "worker": dict(state), "documents": db.document_counts(), "gave_up": gave_up,
+        "runs": runs, "run_counts": {s: run_counts.get(s, 0) for s in RUN_STATUSES}, "queue": queue,
+        "max_attempts": MAX_ATTEMPTS, "stages": list(STAGES),
+    }
+
+
+# ---- command line ----------------------------------------------------------------
+
+def main(args: list[str]) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if args[:1] == ["queue"] and len(args) > 1:
+        added = queue_grs(latest=int(args[2])) if args[1] == "--latest" and len(args) == 3 else queue_grs(ref_ids=args[1:])
+        print(f"Queued {added} new document(s)")
+    elif args == ["run"]:
+        try:
+            work(threading.Event(), until_empty=True)
+        except AlreadyRunning:
+            print("The knowledge service's worker is running: it works through the queue by itself.")
+            return 1
+    elif args == ["status"]:
+        print(db.document_counts(), "paused" if paused() else "")
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

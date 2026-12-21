@@ -285,3 +285,18 @@ def _join_blocks(blocks: list[Block]) -> list[str]:
             out.append("")
         out.extend(line.text for line in block.lines)
     return out
+
+
+_SUBJECT = re.compile(r"बाबत|संदर्भात|विषयी|विषय\s*[:-]|regarding|in respect of", re.I)
+_LETTERHEAD = re.compile(r"^(महाराष्ट्र\s+शासन|government\s+of\s+maharashtra|शासन\s+(निर्णय|परिपत्रक)\s+क्र|मंत्रालय|दिनांक|क्रमांक)", re.I)
+
+
+def title_of(passages: list[Passage]) -> str | None:
+    """The document's subject from its title block ("...बाबत."), as one line, or None."""
+    head = next((p for p in passages if p.section == "शीर्षक"), None)
+    if not head:
+        return None
+    paragraphs = [" ".join(par.split()) for par in head.text.split("\n\n") if par.strip()]
+    paragraphs = [par for par in paragraphs if not _LETTERHEAD.match(par)] or paragraphs
+    found = next((par for par in paragraphs if _SUBJECT.search(par)), None) or max(paragraphs, key=len, default=None)
+    return re.sub(r"^विषय\s*[:-]+\s*", "", found)[:300] if found else None
