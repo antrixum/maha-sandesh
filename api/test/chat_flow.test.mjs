@@ -237,3 +237,52 @@ test("a citation's document opens from our copy", { skip }, async () => {
   assert.equal((await fetch(`${api.base}/api/kb/documents/33333333-3333-4333-8333-333333333333/file`)).status, 404);
   assert.equal((await fetch(`${api.base}/api/kb/documents/..%2Fetc/file`)).status, 404);
 });
+
+// ---- answer feedback (C.16) ----
+
+test("a Wrong answer appears in admin with its question and sources, and can be added to the test set", { skip }, async () => {
+  const a = await newUser();
+  const b = await newUser();
+  const r = await call("POST", "/api/chat/ask", { token: a.token, body: { question: "Which fund is for hostel incinerators?" } });
+  const answerId = r.events.at(-1).message.id;
+  const questionId = r.events[0].question.id;
+  assert.equal(r.events.at(-1).message.feedback, null);
+
+  assert.equal((await call("POST", `/api/chat/messages/${answerId}/feedback`, { token: b.token, body: { rating: "wrong" } })).status, 404);
+  assert.equal((await call("POST", `/api/chat/messages/${questionId}/feedback`, { token: a.token, body: { rating: "wrong" } })).status, 404);
+  assert.equal((await call("POST", `/api/chat/messages/${answerId}/feedback`, { token: a.token, body: { rating: "bad" } })).status, 400);
+  const saved = await call("POST", `/api/chat/messages/${answerId}/feedback`, { token: a.token, body: { rating: "wrong", comment: "The amount is 60 lakh." } });
+  assert.deepEqual(saved.data.feedback, { rating: "wrong", comment: "The amount is 60 lakh." });
+  const reopened = await call("GET", `/api/chat/conversations/${r.events[0].conversation.id}`, { token: a.token });
+  assert.deepEqual(reopened.data.messages[1].feedback, { rating: "wrong", comment: "The amount is 60 lakh." });
+
+  const admin = (await call("POST", "/api/admin/login", { body: { username: "admin", password: "admin-test-pass" } })).data.token;
+  const list = await call("GET", "/api/admin/chat/feedback?rating=wrong&open=1", { token: admin });
+  const item = list.data.feedback.find((f) => f.message_id === answerId);
+  assert.equal(item.question, "Which fund is for hostel incinerators?");
+  assert.equal(item.comment, "The amount is 60 lakh.");
+  assert.equal(item.answer.sources[0].gr_number, "202612161845497922");
+  assert.deepEqual(item.found_grs, ["202612161845497922", "202612181505055725"]);
+  assert.equal(item.test_id, null);
+  assert.ok(list.data.counts.some((c) => c.rating === "wrong" && c.n >= 1));
+
+  assert.equal((await call("POST", `/api/admin/chat/feedback/${answerId}/test-set`, { token: admin, body: { question: "x?", lang: "en", gr: "123" } })).status, 400);
+  const added = await call("POST", `/api/admin/chat/feedback/${answerId}/test-set`, {
+    token: admin, body: { question: item.question, lang: "en", gr: "202612161845497922", facts: ["60", " "], note: "reported wrong" },
+  });
+  assert.equal(added.status, 200);
+  const [row] = await sql("SELECT question, lang, gr, facts, from_message FROM kb_eval_questions WHERE id = $1", [added.data.test_id]);
+  assert.deepEqual(row, { question: "Which fund is for hostel incinerators?", lang: "en", gr: "202612161845497922", facts: ["60"], from_message: answerId });
+  const after = await call("GET", "/api/admin/chat/feedback?rating=wrong", { token: admin });
+  const done = after.data.feedback.find((f) => f.message_id === answerId);
+  assert.equal(done.test_id, added.data.test_id);
+  assert.ok(done.reviewed_at);
+  assert.equal((await call("GET", "/api/admin/chat/feedback?rating=wrong&open=1", { token: admin })).data.feedback.some((f) => f.message_id === answerId), false);
+  assert.equal((await call("GET", "/api/admin/chat/test-set", { token: admin })).data.questions[0].id, added.data.test_id);
+
+  // A new rating opens it again; rating null removes it.
+  await call("POST", `/api/chat/messages/${answerId}/feedback`, { token: a.token, body: { rating: "missing" } });
+  assert.equal((await sql("SELECT reviewed_at FROM chat_feedback WHERE message_id = $1", [answerId]))[0].reviewed_at, null);
+  await call("POST", `/api/chat/messages/${answerId}/feedback`, { token: a.token, body: { rating: null } });
+  assert.equal((await sql("SELECT count(*)::int AS n FROM chat_feedback WHERE message_id = $1", [answerId]))[0].n, 0);
+});

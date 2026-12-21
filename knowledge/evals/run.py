@@ -3,6 +3,8 @@ service runs (it needs the index, Postgres and Gemini; it costs about $0.02 a qu
 
   docker exec mahasandesh2-knowledge python evals/run.py              prints the scores
   docker exec mahasandesh2-knowledge python evals/run.py --json       the same as JSON, to keep
+  docker exec mahasandesh2-knowledge python evals/run.py --with-added also the questions added on the
+                                                                     admin Chat page (kb_eval_questions, C.16)
 
 Keep each run in knowledge/evals/results/ and add its line to evals/scores.md, so later
 changes can be compared. Scores for an answerable question:
@@ -60,6 +62,14 @@ def score_answerable(item: dict, out: dict) -> dict:
         "language": bool(claims) and search.language(claims) == item["lang"],
         "citations real": real_citations(out["sources"]),
     }
+
+
+def added_questions() -> dict:
+    """Test questions added on the admin Chat page, in questions.json's shape."""
+    with db.connection() as conn:
+        rows = conn.execute("SELECT question, lang, gr, facts FROM kb_eval_questions ORDER BY id").fetchall()
+    return {"answerable": [{"q": q, "lang": lang, "gr": gr, "facts": list(facts or [])} for q, lang, gr, facts in rows if gr],
+            "unanswerable": [{"q": q, "lang": lang} for q, lang, gr, _ in rows if not gr]}
 
 
 def run(items: dict, log=print) -> dict:
@@ -122,8 +132,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--json", action="store_true", help="print the full result as JSON (progress goes to stderr)")
     parser.add_argument("--questions", default=str(HERE / "questions.json"))
+    parser.add_argument("--with-added", action="store_true", help="also the questions added on the admin Chat page")
     args = parser.parse_args()
     items = json.loads(Path(args.questions).read_text(encoding="utf-8"))
+    if args.with_added:
+        more = added_questions()
+        for kind in ("answerable", "unanswerable"):
+            items[kind] = items[kind] + more[kind]
     progress = (lambda line: print(line, file=sys.stderr, flush=True)) if args.json else (lambda line: print(line, flush=True))
     result = run(items, progress)
     if args.json:

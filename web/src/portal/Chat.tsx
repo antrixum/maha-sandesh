@@ -5,7 +5,7 @@ import { ApiError, errorText } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 import {
   ask, hasDevanagari, pagesText, sourceLabel, sourceLink, STEP_TEXT,
-  type ChatAnswer, type ChatMessage, type ChatSource, type ChatStatus, type Conversation, type Step,
+  type ChatAnswer, type ChatMessage, type ChatSource, type ChatStatus, type Conversation, type Rating, type Step,
 } from "./chatApi";
 import { usePortal } from "./PortalContext";
 
@@ -294,7 +294,65 @@ function Answer({ message, onCite }: { message: ChatMessage; onCite: (s: ChatSou
         </div>
       )}
       {a.status !== "no_evidence" && <p className="tiny muted caveat"><Icon name="alert" size={14} /><span>{CAVEAT[lang]}</span></p>}
+      <Feedback message={message} />
     </article>
+  );
+}
+
+const RATINGS: { id: Rating; label: string }[] = [
+  { id: "helpful", label: "Helpful" }, { id: "wrong", label: "Wrong" }, { id: "missing", label: "Missing something" },
+];
+
+/** Helpful / Wrong / Missing something, with a comment (C.16). Read by the team on the admin Chat page. */
+function Feedback({ message }: { message: ChatMessage }) {
+  const { authed, toast } = usePortal();
+  const [saved, setSaved] = useState(message.feedback ?? null);
+  const [choice, setChoice] = useState<Rating | null>(null); // chosen, comment not sent yet
+  const [comment, setComment] = useState(message.feedback?.comment ?? "");
+  const [busy, setBusy] = useState(false);
+
+  async function save(rating: Rating | null, text: string) {
+    setBusy(true);
+    try {
+      const data = await authed<{ feedback: ChatMessage["feedback"] }>(`/api/chat/messages/${message.id}/feedback`, { method: "POST", body: { rating, comment: text } });
+      setSaved(data.feedback ?? null);
+      setChoice(null);
+      toast(rating ? "Thank you. Your feedback helps us correct the chat." : "Feedback removed.");
+    } catch (err) {
+      toast(`Could not save it: ${errorText(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const pick = (r: Rating) => {
+    if (saved?.rating === r && !choice) return void save(null, "");
+    if (r === "helpful") return void save(r, "");
+    setChoice(r);
+  };
+  const shown = choice ?? saved?.rating ?? null;
+  return (
+    <div className="feedback" lang="en">
+      <div className="feedback-row">
+        <span className="tiny muted">Was this answer right?</span>
+        {RATINGS.map((r) => (
+          <button key={r.id} type="button" className={`btn btn-sm${shown === r.id ? " on" : ""}`} aria-pressed={shown === r.id} disabled={busy} onClick={() => pick(r.id)}>
+            {r.label}
+          </button>
+        ))}
+      </div>
+      {choice && (
+        <form className="feedback-form" onSubmit={(e) => { e.preventDefault(); void save(choice, comment.trim()); }}>
+          <label className="small" htmlFor={`fb-${message.id}`}>{choice === "wrong" ? "What is wrong? (optional)" : "What is missing? (optional)"}</label>
+          <textarea id={`fb-${message.id}`} className="input" rows={2} maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)}
+            placeholder={choice === "wrong" ? "For example: the GR says 60 lakh, not 50 lakh" : "For example: it does not say who can apply"} />
+          <div className="row-wrap gap-8">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy} aria-busy={busy}>Send feedback</button>
+            <button type="button" className="btn btn-sm" onClick={() => setChoice(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+      {!choice && saved?.comment && <p className="tiny muted">Your comment: “{saved.comment}”</p>}
+    </div>
   );
 }
 

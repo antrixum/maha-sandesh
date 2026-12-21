@@ -378,6 +378,13 @@
   .source-text { display: flex; flex-direction: column; min-width: 0; }
   .source-name { font-weight: 500; overflow-wrap: anywhere; }
   .caveat { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
+  .feedback { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .feedback p { margin: 0; }
+  .feedback-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .feedback-row .tiny { margin-right: 4px; }
+  .feedback-row .btn.on { background: var(--navy-tint); border-color: var(--navy); color: var(--navy); font-weight: 600; }
+  .feedback-form { display: flex; flex-direction: column; gap: 6px; }
+  .feedback-form .input { height: auto; padding: 8px 10px; font-size: 14px; }
   .chat-working { display: flex; gap: 10px; align-items: center; color: var(--muted); padding: 6px 2px; }
   .chat-compose { position: sticky; bottom: 0; background: var(--page); padding: 10px 0 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); }
   .chat-compose .notice { margin: 0; }

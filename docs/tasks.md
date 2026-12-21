@@ -4,7 +4,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 **How we track:** `[ ]` to do, `[~]` started or partly built, `[x]` ~~done~~. A task is ticked only when its "Done when" check has passed. The tick line gets the date and commit. "Built" items below were checked in the code on 18 Dec 2026, not tested on the live site.
 
-**Next task: C.16** (Step 4, web chat; C.28, C.13, C.15 and C.14 done 22 Dec 2026). Progress, benchmarks and findings so far: [v2-progress-report.md](v2-progress-report.md).
+**Next task: C.17** (Step 4, web chat; C.28, C.13, C.15, C.14 and C.16 done 22 Dec 2026). Progress, benchmarks and findings so far: [v2-progress-report.md](v2-progress-report.md).
 
 **Branch:** all work happens on `v2`. `main` stays untouched.
 
@@ -124,8 +124,9 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 - [x] **C.15 Access and limits** (§2.6, part of 2.16). Applies D2: every signed-in user, 20 questions a day each to start with, plus a daily limit on total spend.
   Done when: someone not signed in or over a limit gets a clear message and no AI call is made.
   Built 22 Dec 2026 (`api/chat.js`; the settings are in `app_settings`, migration 007). Before any AI call the API checks: signed in; chat switched on; the person's questions today (IST) under `chat.daily_questions` (20); all answers' cost today under `chat.daily_spend_usd` (**$5 to start, my guess until D3 sets the budget**: about 300-400 answers); and no other question of theirs still being answered. Failed answers count toward the spend but not toward the person's 20. The admin Chat page shows today's questions, people, spend and failures, the last 14 days, and changes the limits or switches the chat off. Tests in `api/test/chat_flow.test.mjs` check that nothing reaches the knowledge service when a limit is hit.
-- [ ] **C.16 Answer feedback** (new). Helpful / Wrong / Missing something, with a comment, listed in admin beside the question and its sources.
+- [x] **C.16 Answer feedback** (new). Helpful / Wrong / Missing something, with a comment, listed in admin beside the question and its sources.
   Done when: a "Wrong" answer appears in admin and can be added to the test set.
+  Built 22 Dec 2026 (migration `008_chat_feedback.sql`). Under each answer: Helpful, Wrong or Missing something; Wrong and Missing ask for an optional comment; pressing the chosen one again removes it. The admin Chat page lists feedback (to review, by rating) with the question, the comment, the answer and the full text of its sources, what was searched, the GRs found, models, cost and time. "Add to test set" saves the question with its language, the GR that answers it (or none, for a question that must get "no evidence") and key facts to `kb_eval_questions`; `docker exec mahasandesh2-knowledge python evals/run.py --with-added` scores them with `questions.json` (without the flag, scores stay comparable with earlier runs). Tried in Chrome with a stub knowledge service: a Wrong rating with a comment showed in admin and was added as test question #1.
 - [ ] **C.17 Admin: Knowledge page** (new). What is indexed, waiting or failed, by source. Upload a document with its type and licence, re-index, or remove.
   Done when: an uploaded circular can be cited in chat, and after removal it no longer can.
 - [ ] **Gate C1:** you try it on the v2 site and accept the answers. It is open to every signed-in user from launch (D2); officers' real questions are tested in C.21.

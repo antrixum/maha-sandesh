@@ -11,6 +11,8 @@ const ANSWER_TIMEOUT_MS = 240_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const STATUSES = new Set(["answered", "partial", "no_evidence"]);
+const RATINGS = new Set(["helpful", "wrong", "missing"]);
+const COMMENT_MAX = 2000;
 // Access and limits (C.15): every signed-in user (decision D2), a number of questions a day
 // each and a cap on what all answers together may cost a day, both per IST day and both
 // changed on the admin Chat page (app_settings, migration 007). Checked before any AI call.
@@ -38,7 +40,7 @@ export function storedAnswer(out) {
 function toMessage(row) {
   return {
     id: row.id, role: row.role, text: row.text, created_at: row.created_at,
-    ...(row.role === "assistant" ? { answer: row.answer } : {}),
+    ...(row.role === "assistant" ? { answer: row.answer, feedback: row.feedback ?? null } : {}),
   };
 }
 
@@ -222,7 +224,8 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
       const conversation = await ownConversation(req.params.id, req.userPhone);
       if (!conversation) return res.status(404).json({ error: "That conversation was not found. It may have been deleted." });
       const rows = await query(
-        `SELECT m.id, m.role, m.text, m.answer, m.created_at
+        `SELECT m.id, m.role, m.text, m.answer, m.created_at,
+                (SELECT jsonb_build_object('rating', f.rating, 'comment', f.comment) FROM chat_feedback f WHERE f.message_id = m.id) AS feedback
          FROM chat_messages m WHERE m.conversation_id = $1 ORDER BY m.created_at, m.role DESC`, [conversation.id]);
       res.setHeader("Cache-Control", "no-store");
       res.json({ conversation, messages: rows.map(toMessage) });
@@ -246,6 +249,105 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     } catch (err) {
       console.error("chat delete error:", err);
       res.status(500).json({ error: "The conversation could not be deleted." });
+    }
+  });
+
+  // Answer feedback (C.16): Helpful, Wrong or Missing something, with a comment; rating null removes it.
+  app.post("/api/chat/messages/:id/feedback", requireUser, async (req, res) => {
+    const rating = req.body?.rating ?? null;
+    const comment = typeof req.body?.comment === "string" ? req.body.comment.trim() : "";
+    if (rating !== null && !RATINGS.has(rating)) return res.status(400).json({ error: "Choose Helpful, Wrong or Missing something." });
+    if (comment.length > COMMENT_MAX) return res.status(400).json({ error: `Comments can be up to ${COMMENT_MAX} characters.` });
+    if (!UUID.test(req.params.id)) return res.status(404).json({ error: "That answer was not found." });
+    try {
+      const [own] = await query(
+        `SELECT m.id FROM chat_messages m JOIN chat_conversations c ON c.id = m.conversation_id
+         WHERE m.id = $1 AND m.role = 'assistant' AND c.phone = $2`, [req.params.id, req.userPhone]);
+      if (!own) return res.status(404).json({ error: "That answer was not found." });
+      if (rating === null) {
+        await query("DELETE FROM chat_feedback WHERE message_id = $1", [own.id]);
+        return res.json({ feedback: null });
+      }
+      await query(
+        `INSERT INTO chat_feedback (message_id, phone, rating, comment) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (message_id) DO UPDATE SET rating = excluded.rating, comment = excluded.comment, updated_at = now(), reviewed_at = NULL`,
+        [own.id, req.userPhone, rating, comment || null]);
+      res.json({ feedback: { rating, comment: comment || null } });
+    } catch (err) {
+      console.error("chat feedback error:", err);
+      res.status(500).json({ error: "Your feedback could not be saved." });
+    }
+  });
+
+  // Admin: feedback beside its question, answer, sources and audit row; newest first.
+  app.get("/api/admin/chat/feedback", verifyAdminSession, async (req, res) => {
+    const rating = RATINGS.has(req.query.rating) ? req.query.rating : null;
+    const open = req.query.open === "1";
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+    try {
+      const [rows, counts] = await Promise.all([
+        query(
+          `SELECT f.message_id, f.rating, f.comment, f.created_at, f.updated_at, f.reviewed_at,
+                  q.text AS question, m.answer, m.created_at AS answered_at,
+                  a.asked, a.searched, a.found_grs, a.status, a.models, a.prompts, a.cost_usd::float AS cost_usd, a.latency_ms, a.rewritten, a.dropped,
+                  (SELECT min(e.id) FROM kb_eval_questions e WHERE e.from_message = f.message_id) AS test_id
+           FROM chat_feedback f
+           JOIN chat_messages m ON m.id = f.message_id
+           LEFT JOIN chat_audit a ON a.answer_id = f.message_id
+           LEFT JOIN chat_messages q ON q.id = a.question_id
+           WHERE ($1::text IS NULL OR f.rating = $1) AND (NOT $2 OR f.reviewed_at IS NULL)
+           ORDER BY f.updated_at DESC LIMIT $3`, [rating, open, limit]),
+        query(`SELECT rating, count(*) AS n, count(*) FILTER (WHERE reviewed_at IS NULL) AS open FROM chat_feedback GROUP BY rating`),
+      ]);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ feedback: rows, counts });
+    } catch (err) {
+      console.error("admin feedback error:", err);
+      res.status(500).json({ error: "Feedback could not be loaded." });
+    }
+  });
+
+  app.post("/api/admin/chat/feedback/:id/reviewed", verifyAdminSession, async (req, res) => {
+    if (!UUID.test(req.params.id)) return res.status(404).json({ error: "Not found" });
+    const reviewed = req.body?.reviewed !== false;
+    const rows = await query(`UPDATE chat_feedback SET reviewed_at = ${reviewed ? "now()" : "NULL"} WHERE message_id = $1 RETURNING reviewed_at`, [req.params.id])
+      .catch((err) => { console.error("admin reviewed error:", err); return null; });
+    if (!rows) return res.status(500).json({ error: "Could not save that." });
+    if (!rows.length) return res.status(404).json({ error: "That feedback was not found." });
+    res.json({ reviewed_at: rows[0].reviewed_at });
+  });
+
+  // Adds the question to the test set (kb_eval_questions; knowledge/evals/run.py --with-added).
+  app.post("/api/admin/chat/feedback/:id/test-set", verifyAdminSession, async (req, res) => {
+    if (!UUID.test(req.params.id)) return res.status(404).json({ error: "Not found" });
+    const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
+    const lang = req.body?.lang === "mr" ? "mr" : req.body?.lang === "en" ? "en" : null;
+    const gr = req.body?.gr ? String(req.body.gr).trim() : null;
+    const facts = Array.isArray(req.body?.facts) ? req.body.facts.map((f) => String(f).trim()).filter(Boolean).slice(0, 10) : [];
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 500) || null : null;
+    if (question.length < 2 || question.length > 1000) return res.status(400).json({ error: "The question must be 2 to 1000 characters." });
+    if (!lang) return res.status(400).json({ error: "Choose the question's language." });
+    if (gr && !/^\d{18}$/.test(gr)) return res.status(400).json({ error: "The GR number has 18 digits. Leave it empty if no GR answers the question." });
+    try {
+      const [found] = await query("SELECT message_id FROM chat_feedback WHERE message_id = $1", [req.params.id]);
+      if (!found) return res.status(404).json({ error: "That feedback was not found." });
+      const [row] = await query(
+        "INSERT INTO kb_eval_questions (question, lang, gr, facts, note, from_message) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        [question, lang, gr, facts, note, req.params.id]);
+      await query("UPDATE chat_feedback SET reviewed_at = coalesce(reviewed_at, now()) WHERE message_id = $1", [req.params.id]);
+      res.json({ test_id: row.id });
+    } catch (err) {
+      console.error("admin test-set error:", err);
+      res.status(500).json({ error: "The question could not be added." });
+    }
+  });
+
+  app.get("/api/admin/chat/test-set", verifyAdminSession, async (req, res) => {
+    try {
+      res.json({ questions: await query("SELECT id, question, lang, gr, facts, note, from_message, created_at FROM kb_eval_questions ORDER BY id DESC") });
+    } catch (err) {
+      console.error("admin test-set list error:", err);
+      res.status(500).json({ error: "The test set could not be loaded." });
     }
   });
 
