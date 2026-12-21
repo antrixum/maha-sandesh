@@ -216,7 +216,7 @@ function UploadCard({ kinds, onDone, onCancel }: { kinds: string[]; onDone: () =
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!file) return setError("Choose a PDF file.");
-    if (file.size > 60 * 1024 * 1024) return setError("The file is larger than 60 MB.");
+    if (file.size > 50 * 1024 * 1024) return setError("The file is larger than 50 MB, the most the server accepts.");
     setBusy(true);
     setError("");
     const query = new URLSearchParams({ title, doc_type: kind, licence, lang });

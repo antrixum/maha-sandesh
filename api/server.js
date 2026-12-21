@@ -1137,7 +1137,7 @@ app.post(/^\/api\/admin\/knowledge\/documents\/[0-9a-f-]{36}\/remove$/, verifyAd
   (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin\/knowledge/, "")));
 // The body is the PDF itself; its details come in the query.
 const UPLOAD_FIELDS = ["title", "doc_type", "licence", "lang", "external_id", "published_at", "title_en", "issuer"];
-app.post("/api/admin/knowledge/upload", verifyAdminSession, express.raw({ type: "application/pdf", limit: "60mb" }), async (req, res) => {
+app.post("/api/admin/knowledge/upload", verifyAdminSession, express.raw({ type: "application/pdf", limit: "50mb" }) /* nginx on AG2 allows 50M */, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   if (!KNOWLEDGE_URL || !KNOWLEDGE_API_KEY) {
     return res.status(503).json({ error: "The knowledge service is not set up on the API (KNOWLEDGE_URL / KNOWLEDGE_API_KEY)." });
