@@ -45,6 +45,7 @@ import passages
 log = logging.getLogger("knowledge.pipeline")
 
 GR_SOURCE = "maharashtra-gr"
+UPLOAD_SOURCE = "admin-upload"  # documents uploaded on the admin Knowledge page (documents.py)
 STAGES = ("download", "read", "split", "embed", "index")
 MAX_ATTEMPTS = 3
 RETRY_MINUTES = 10  # times the attempts made so far
@@ -130,7 +131,7 @@ class Run:
 
 # ---- the queue -----------------------------------------------------------------
 
-DOC_FIELDS = ("id::text AS id, source_id, external_id, title, title_en, url, checksum, indexed_at, index_attempts, "
+DOC_FIELDS = ("id::text AS id, source_id, external_id, title, title_en, url, storage_path, checksum, indexed_at, index_attempts, "
               "processing_meta, pillar, doc_type, status, lang, departments, districts, published_at")
 
 
@@ -141,7 +142,7 @@ def claim() -> dict | None:
         return cur.execute(f"""
             UPDATE kb_documents d SET index_status = 'processing', index_attempts = d.index_attempts + 1
             FROM (SELECT k.id, k.index_status AS was FROM kb_documents k JOIN kb_sources s ON s.id = k.source_id
-                  WHERE s.enabled AND (k.index_status = 'waiting' OR (k.index_status = 'failed' AND k.index_attempts < %(max)s
+                  WHERE s.enabled AND k.removed_at IS NULL AND (k.index_status = 'waiting' OR (k.index_status = 'failed' AND k.index_attempts < %(max)s
                         AND k.updated_at < now() - make_interval(mins => %(mins)s * k.index_attempts)))
                   ORDER BY k.index_status = 'failed', k.published_at DESC NULLS LAST, k.created_at
                   LIMIT 1 FOR UPDATE OF k SKIP LOCKED) pick
@@ -235,7 +236,7 @@ def run_again(doc_id: str) -> bool:
     """Queues a document for a full run, even if its file has not changed."""
     with db.connection() as conn:
         return conn.execute(
-            "UPDATE kb_documents SET index_status = 'waiting', index_attempts = 0, "
+            "UPDATE kb_documents SET index_status = 'waiting', index_attempts = 0, removed_at = NULL, "
             "processing_meta = processing_meta || '{\"trigger\": \"manual\", \"force\": true}' "
             "WHERE id = %s AND index_status <> 'processing'", (doc_id,)).rowcount == 1
 
@@ -255,11 +256,16 @@ def process(doc: dict, halt=lambda: False) -> str:
     log.info("Run %s: %s (%s)", run.id, ref, trigger)
     try:
         with run.stage("download", halt) as s:
-            urls = extract.gr_pdf_urls(ref, doc["url"]) if doc["source_id"] == GR_SOURCE else [doc["url"]]
-            data, url = extract.download(urls)
+            if doc["source_id"] == UPLOAD_SOURCE:  # uploaded: our copy is the original
+                data, url = extract.read_original(doc.get("storage_path")), doc["url"]
+                where = "the upload"
+            else:
+                urls = extract.gr_pdf_urls(ref, doc["url"]) if doc["source_id"] == GR_SOURCE else [doc["url"]]
+                data, url = extract.download(urls)
+                where = urlparse(url).netloc
             path, checksum = extract.keep_original(data, doc["source_id"], ref)
             unchanged = checksum == doc["checksum"] and doc["indexed_at"] is not None and not meta.get("force")
-            s["summary"] = f"{_size(len(data))} from {urlparse(url).netloc}" + (" · unchanged since it was indexed" if unchanged else "")
+            s["summary"] = f"{_size(len(data))} from {where}" + (" · unchanged since it was indexed" if unchanged else "")
             s["facts"] = {"url": url, "size": _size(len(data)), "sha256": checksum[:16], "copy": path}
         if unchanged:
             run.close("skipped")
@@ -287,7 +293,8 @@ def process(doc: dict, halt=lambda: False) -> str:
             parts = passages.split([(p.no, p.text) for p in pages])
             if not parts:
                 raise ValueError("The text did not split into any passages.")
-            title = passages.title_of(parts) or doc["title"]
+            # An upload keeps the title it was given; a GR's comes from its text (its subject line).
+            title = doc["title"] if doc["source_id"] == UPLOAD_SOURCE else passages.title_of(parts) or doc["title"]
             sections = list(dict.fromkeys(p.section for p in parts if p.section))
             s["summary"] = f"{len(parts)} passages in {len(sections)} section{'s' * (len(sections) != 1)}"
             s["facts"] = {"passages": len(parts), "sections": ", ".join(sections), "title": title[:200],
@@ -500,10 +507,10 @@ def overview(status: str | None = None, before: int | None = None, limit: int = 
             SELECT d.id::text AS doc_id, d.external_id, d.title, d.title_en, d.index_status, d.index_attempts, d.index_error,
                    CASE WHEN d.index_status = 'failed' THEN d.updated_at + make_interval(mins => %(mins)s * d.index_attempts) END AS next_try
             FROM kb_documents d
-            WHERE d.index_status = 'waiting' OR (d.index_status = 'failed' AND d.index_attempts < %(max)s)
+            WHERE d.removed_at IS NULL AND (d.index_status = 'waiting' OR (d.index_status = 'failed' AND d.index_attempts < %(max)s))
             ORDER BY d.index_status = 'failed', d.published_at DESC NULLS LAST, d.created_at LIMIT 10""",
             {"mins": RETRY_MINUTES, "max": MAX_ATTEMPTS}).fetchall()
-        gave_up = cur.execute("SELECT count(*) AS n FROM kb_documents WHERE index_status = 'failed' AND index_attempts >= %s",
+        gave_up = cur.execute("SELECT count(*) AS n FROM kb_documents WHERE removed_at IS NULL AND index_status = 'failed' AND index_attempts >= %s",
                               (MAX_ATTEMPTS,)).fetchone()["n"]
     for run in runs:
         run["cost_usd"] = float(run["cost_usd"]) if run["cost_usd"] is not None else None

@@ -87,6 +87,17 @@ def download(urls: list[str], timeout: int = 60) -> tuple[bytes, str]:
     raise ExtractError("download failed: " + "; ".join(errors))
 
 
+def read_original(relative: str | None) -> bytes:
+    """Our copy of a file (a path keep_original returned)."""
+    if not relative:
+        raise ExtractError("no copy of the file was kept")
+    root = Path(STORAGE_DIR).resolve()
+    path = (root / relative).resolve()
+    if root not in path.parents or not path.is_file():
+        raise ExtractError(f"our copy of the file is missing ({relative})")
+    return path.read_bytes()
+
+
 def keep_original(data: bytes, source_id: str, external_id: str) -> tuple[str, str]:
     """Saves our copy under STORAGE_DIR: (path relative to it, sha256)."""
     checksum = hashlib.sha256(data).hexdigest()

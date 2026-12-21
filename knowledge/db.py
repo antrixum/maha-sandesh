@@ -47,5 +47,5 @@ def index_lock():
 def document_counts() -> dict[str, int]:
     """How many documents are waiting, processing, indexed and failed."""
     with connection() as conn:
-        found = dict(conn.execute("SELECT index_status, count(*) FROM kb_documents GROUP BY index_status").fetchall())
+        found = dict(conn.execute("SELECT index_status, count(*) FROM kb_documents WHERE removed_at IS NULL GROUP BY index_status").fetchall())
     return {status: found.get(status, 0) for status in INDEX_STATUSES}

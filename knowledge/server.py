@@ -9,6 +9,9 @@ Internal only: the API calls it, nginx never does.
        /pipeline/settings (auto_queue on or off)
   POST /search           {"question", "limit"}: the GRs and passages that answer it (search.py)
   POST /answer           {"question"}: a cited answer, checked before it is returned (answer.py)
+  GET /documents         what is indexed, waiting, failed or removed, by source (admin Knowledge page)
+  POST /documents        the body is a PDF, its details in the query: upload it and queue it (documents.py)
+  POST /documents/{id}/remove   take it out of the chat; /pipeline/documents/{id}/run brings it back
   GET /documents/{id}/file   our copy of a document's PDF (citations open it at the page)
   POST /chat             {"question", "history", "ref"}: the same for the chat (C.13), as lines of
                          JSON: {"type": "step", "step": "search|write|check|rewrite"} while it works,
@@ -26,13 +29,15 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 
 import ai
 import config
 import db
+import documents
+import extract
 import index
 import pipeline
 import answer
@@ -174,9 +179,55 @@ async def answer_route(question: str = Body(..., embed=True, min_length=2, max_l
 
 # ---- documents ----------------------------------------------------------------------
 
+def _uuid(doc_id: str) -> str:
+    try:
+        return str(uuid.UUID(doc_id))
+    except ValueError:
+        raise HTTPException(404, "no such document") from None
+
+
+@app.get("/documents", dependencies=[Depends(require_key)])
+async def documents_overview(source: str | None = None, status: str | None = None, q: str | None = None,
+                             limit: int = 50, offset: int = 0) -> dict:
+    if status and status not in documents.STATUSES:
+        raise HTTPException(400, "unknown status")
+    return await run_in_threadpool(documents.overview, source, status, (q or "").strip()[:100] or None,
+                                   max(1, min(limit, 200)), max(0, offset))
+
+
+@app.post("/documents", dependencies=[Depends(require_key)])
+async def documents_upload(request: Request, title: str = "", doc_type: str = "circular", licence: str = "", lang: str = "mr",
+                           external_id: str | None = None, published_at: str | None = None, title_en: str | None = None,
+                           issuer: str | None = None) -> dict:
+    data = await request.body()
+    if len(data) > extract.MAX_PDF_BYTES:
+        raise HTTPException(413, f"The file is larger than {extract.MAX_PDF_BYTES // 2**20} MB.")
+    try:
+        added = await run_in_threadpool(lambda: documents.upload(
+            data, title=title, doc_type=doc_type, licence=licence, lang=lang, external_id=external_id,
+            published_at=published_at, title_en=title_en, issuer=issuer))
+    except documents.Conflict as err:
+        raise HTTPException(409, str(err)) from None
+    except documents.Refused as err:
+        raise HTTPException(400, str(err)) from None
+    worker.wake.set()
+    return added
+
+
+@app.post("/documents/{doc_id}/remove", dependencies=[Depends(require_key)])
+async def documents_remove(doc_id: str) -> dict:
+    try:
+        return await run_in_threadpool(documents.remove, _uuid(doc_id))
+    except LookupError:
+        raise HTTPException(404, "no such document") from None
+    except documents.Conflict as err:
+        raise HTTPException(409, str(err)) from None
+
+
 def _document_file(doc_id: str) -> tuple[Path, str] | None:
     with db.connection() as conn:
-        row = conn.execute("SELECT storage_path, external_id FROM kb_documents WHERE id = %s", (doc_id,)).fetchone()
+        row = conn.execute("SELECT storage_path, external_id FROM kb_documents WHERE id = %s AND removed_at IS NULL",
+                           (doc_id,)).fetchone()
     if not row or not row[0]:
         return None
     root = Path(config.STORAGE_DIR).resolve()

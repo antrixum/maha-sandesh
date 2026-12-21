@@ -68,6 +68,17 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(kw["title"], "शिक्षकांसाठी शिक्षण परिषदांचे आयोजन करण्याबाबत.")  # the Marathi subject, not the English title
         self.assertEqual(self.runs[-1]["trigger"], "new")
 
+    def test_an_upload_is_read_from_our_copy_and_keeps_its_title(self):
+        read = []
+        with patch("extract.read_original", lambda path: read.append(path) or b"%PDF-1.7 upload"), \
+                patch("extract.download", side_effect=AssertionError("an upload is never downloaded")):
+            status = pipeline.process(doc(source_id="admin-upload", external_id="U-20261222-ab12cd", doc_type="circular",
+                                          title="Circular on hostel incinerators", storage_path="admin-upload/U-20261222-ab12cd.pdf"))
+        self.assertEqual(status, "passed")
+        self.assertEqual(read, ["admin-upload/U-20261222-ab12cd.pdf"])
+        self.assertIn("from the upload", self.runs[-1]["run"].stages[0]["summary"])
+        self.assertEqual(self.stored[0][1]["title"], "Circular on hostel incinerators")
+
     def test_a_broken_pdf_fails_at_its_stage_and_the_rest_are_skipped(self):
         def broken(data, ref=None, progress=None):
             raise extract.ExtractError("The file is not a PDF.")

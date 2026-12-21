@@ -197,7 +197,7 @@ def rerank(question: str, found: Understood, rows: list[dict]) -> list[float] | 
     if found.district:
         hint.append(f"The asker is interested in {found.district} district; statewide GRs apply there too.")
     blocks = "\n\n".join(
-        f"[{n}] GR {r['external_id']} ({r['published_at'] or 'date unknown'}; "
+        f"[{n}] {'GR' if (r.get('doc_type') or 'gr') == 'gr' else r['doc_type'].capitalize()} {r['external_id']} ({r['published_at'] or 'date unknown'}; "
         f"{', '.join(DEPARTMENTS.get(c, str(c)) for c in r['departments'] or []) or 'department unknown'})\n"
         f"Title: {(r['title_en'] or r['title'])[:200]}\n{r['section'] or ''}\n{r['text'][:RERANK_CHARS]}"
         for n, r in enumerate(rows, start=1))

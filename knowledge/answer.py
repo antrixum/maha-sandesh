@@ -73,9 +73,15 @@ def sources_of(found: dict) -> list[dict]:
     return out
 
 
+def label(source: dict) -> str:
+    """"GR 2026..." or, for an uploaded document (C.17), its kind and number: "Circular U-20261222-ab12cd"."""
+    kind = source.get("doc_type") or "gr"
+    return f"GR {source['gr_number']}" if kind == "gr" else f"{kind.capitalize()} {source['gr_number']}"
+
+
 def _passages_block(sources: list[dict]) -> str:
     return "\n\n".join(
-        f"[{s['n']}] GR {s['gr_number']}, issued {s['published_at'] or 'date unknown'}, "
+        f"[{s['n']}] {label(s)}, issued {s['published_at'] or 'date unknown'}, "
         f"page {s['page_from']}{'' if s['page_to'] == s['page_from'] else '-' + str(s['page_to'])}"
         f"{', ' + s['section'] if s['section'] else ''}{', ' + s['para'] if s['para'] else ''}\n"
         f"Title: {s['title_en'] or s['title']}\n{s['text'][:PASSAGE_CHARS]}"
@@ -320,7 +326,7 @@ def render(result: dict) -> str:
         for s in result["sources"]:
             pages = f"p. {s['page_from']}" + ("" if s["page_to"] == s["page_from"] else f"-{s['page_to']}")
             where = ", ".join(filter(None, [pages, s["section"], s["para"]]))
-            lines.append(f"[{s['n']}] GR {s['gr_number']}, {where}: {(s['title_en'] or s['title'])[:120]}")
+            lines.append(f"[{s['n']}] {label(s)}, {where}: {(s['title_en'] or s['title'])[:120]}")
     return "\n".join(lines)
 
 

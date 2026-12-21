@@ -2,6 +2,7 @@
 // its public schema is DROPPED), server.js started on a random port with the given env,
 // and small HTTP helpers. Run the tests one file at a time (npm test does).
 import { spawn } from "node:child_process";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
@@ -28,14 +29,27 @@ export async function sql(text, params) {
 }
 
 /** Starts the API; returns { base, stop }. */
+// A port the OS says is free: a random one can fall in a range Windows reserves (Hyper-V),
+// and then the API cannot listen and a whole test file fails.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer().once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
 export async function startApi(env) {
-  const port = 30000 + Math.floor(Math.random() * 20000);
+  const port = await freePort();
   const api = spawn(process.execPath, [path.join(here, "..", "server.js")], {
     env: { ...process.env, PORT: String(port), DATABASE_URL: DB, SERVE_FRONTENDS: "false", USER_SESSION_SECRET: "test-secret", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
   api.stderr.on("data", (d) => (log += d));
+  api.stdout.on("data", (d) => (log += d));
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`API did not start:\n${log}`)), 30000);
     api.stdout.on("data", (d) => {

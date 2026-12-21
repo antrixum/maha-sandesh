@@ -1105,7 +1105,7 @@ async function knowledgeProxy(req, res, method, pathname) {
     return res.status(503).json({ error: "The knowledge service is not set up on the API (KNOWLEDGE_URL / KNOWLEDGE_API_KEY)." });
   }
   const url = new URL(KNOWLEDGE_URL + pathname);
-  for (const key of ["status", "before", "limit"]) {
+  for (const key of ["status", "before", "limit", "source", "q", "offset"]) {
     if (typeof req.query[key] === "string" && req.query[key]) url.searchParams.set(key, req.query[key]);
   }
   try {
@@ -1130,6 +1130,40 @@ async function knowledgeProxy(req, res, method, pathname) {
 }
 
 app.get("/api/admin/pipeline", verifyAdminSession, (req, res) => knowledgeProxy(req, res, "GET", "/pipeline"));
+
+// Admin Knowledge page (C.17): documents by source and status, uploads, removal.
+app.get("/api/admin/knowledge", verifyAdminSession, (req, res) => knowledgeProxy(req, res, "GET", "/documents"));
+app.post(/^\/api\/admin\/knowledge\/documents\/[0-9a-f-]{36}\/remove$/, verifyAdminSession,
+  (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin\/knowledge/, "")));
+// The body is the PDF itself; its details come in the query.
+const UPLOAD_FIELDS = ["title", "doc_type", "licence", "lang", "external_id", "published_at", "title_en", "issuer"];
+app.post("/api/admin/knowledge/upload", verifyAdminSession, express.raw({ type: "application/pdf", limit: "60mb" }), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!KNOWLEDGE_URL || !KNOWLEDGE_API_KEY) {
+    return res.status(503).json({ error: "The knowledge service is not set up on the API (KNOWLEDGE_URL / KNOWLEDGE_API_KEY)." });
+  }
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "Choose a PDF file to upload." });
+  const url = new URL(`${KNOWLEDGE_URL}/documents`);
+  for (const key of UPLOAD_FIELDS) {
+    if (typeof req.query[key] === "string" && req.query[key].trim()) url.searchParams.set(key, req.query[key].trim().slice(0, 600));
+  }
+  try {
+    const upstream = await fetch(url, {
+      method: "POST", headers: { "X-Knowledge-Key": KNOWLEDGE_API_KEY, "Content-Type": "application/pdf" },
+      body: req.body, signal: AbortSignal.timeout(120000),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      return res.status(upstream.status === 401 ? 502 : upstream.status).json({
+        error: typeof data.detail === "string" ? data.detail : `The knowledge service answered ${upstream.status}.`,
+      });
+    }
+    res.json(data);
+  } catch (err) {
+    console.error("Knowledge upload error:", err.message || err);
+    res.status(502).json({ error: "The knowledge service did not answer." });
+  }
+});
 app.post(/^\/api\/admin\/pipeline\/(pause|resume|queue|settings|documents\/[0-9a-f-]{36}\/run)$/, verifyAdminSession,
   (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin/, "")));
 

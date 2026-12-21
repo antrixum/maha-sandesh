@@ -22,6 +22,7 @@ function answerFor(question) {
   };
 }
 
+const uploads = [];
 const knowledge = http.createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
@@ -32,6 +33,13 @@ const knowledge = http.createServer((req, res) => {
       res.setHeader("Content-Disposition", 'inline; filename="202612161845497922.pdf"');
       return res.end("%PDF-1.4 test");
     }
+    if (req.method === "POST" && req.url.startsWith("/documents?")) {  // an upload (C.17)
+      uploads.push({ query: Object.fromEntries(new URL(req.url, "http://x").searchParams), body, type: req.headers["content-type"] });
+      if (body.length < 5) { res.statusCode = 400; return res.end(JSON.stringify({ detail: "The file is not a PDF." })); }
+      return res.end(JSON.stringify({ id: "44444444-4444-4444-8444-444444444444", external_id: "WRD/2026/45", size: body.length }));
+    }
+    if (req.method === "POST" && /^\/documents\/[0-9a-f-]{36}\/remove$/.test(req.url)) return res.end(JSON.stringify({ removed: true, passages: 3 }));
+    if (req.method === "GET" && req.url.startsWith("/documents?")) return res.end(JSON.stringify({ sources: [], documents: [], total: 0, url: req.url }));
     if (req.method === "GET") { res.statusCode = 404; return res.end("{}"); }
     const data = JSON.parse(body || "{}");
     asked.push(data);
@@ -236,6 +244,34 @@ test("a citation's document opens from our copy", { skip }, async () => {
   assert.equal(await res.text(), "%PDF-1.4 test");
   assert.equal((await fetch(`${api.base}/api/kb/documents/33333333-3333-4333-8333-333333333333/file`)).status, 404);
   assert.equal((await fetch(`${api.base}/api/kb/documents/..%2Fetc/file`)).status, 404);
+});
+
+test("admins upload a PDF, list documents and remove one, through the knowledge service (C.17)", { skip }, async () => {
+  const admin = (await call("POST", "/api/admin/login", { body: { username: "admin", password: "admin-test-pass" } })).data.token;
+  const upload = (token, body = "%PDF-1.7 circular", query = "title=Desilting&doc_type=circular&licence=public&external_id=WRD/2026/45&bogus=x") =>
+    fetch(`${api.base}/api/admin/knowledge/upload?${query}`, {
+      method: "POST", body, headers: { "Content-Type": "application/pdf", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+  assert.equal((await upload(null)).status, 401);
+  const ok = await upload(admin);
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).external_id, "WRD/2026/45");
+  const sent = uploads.at(-1);
+  assert.equal(sent.body, "%PDF-1.7 circular");
+  assert.equal(sent.type, "application/pdf");
+  assert.deepEqual(sent.query, { title: "Desilting", doc_type: "circular", licence: "public", external_id: "WRD/2026/45" });
+  const refused = await upload(admin, "%PD");
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json()).error, "The file is not a PDF.");
+  assert.equal((await upload(admin, "")).status, 400);
+
+  const list = await call("GET", "/api/admin/knowledge?status=failed&source=admin-upload&q=tank", { token: admin });
+  assert.equal(list.status, 200);
+  assert.match(list.data.url, /status=failed/);
+  assert.match(list.data.url, /source=admin-upload/);
+  const removed = await call("POST", "/api/admin/knowledge/documents/44444444-4444-4444-8444-444444444444/remove", { token: admin, body: {} });
+  assert.deepEqual(removed.data, { removed: true, passages: 3 });
+  assert.equal((await call("POST", "/api/admin/knowledge/documents/44444444-4444-4444-8444-444444444444/remove", { body: {} })).status, 401);
 });
 
 // ---- answer feedback (C.16) ----
