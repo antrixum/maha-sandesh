@@ -349,8 +349,14 @@ async function prepareWhatsAppForNotifications(): Promise<void> {
   }
 }
 
+/** Which read of the GR list (worker/python_service/list_rules.py): the regular scrape, or a sweep of N pages. */
+export type ScrapeKind = { name: string; pages?: number };
+export const REGULAR_SCRAPE: ScrapeKind = { name: "scrape" };
+
 export type ScrapeSyncResult = {
   newCount: number;
+  /** Older new GRs saved without an alert. */
+  savedQuietly: number;
   totalScraped: number;
   pagesVisited: number;
   llmCallsCount: number;
@@ -359,9 +365,9 @@ export type ScrapeSyncResult = {
   modelsUsed?: Record<string, number>;
 };
 
-export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
+export async function scrapeAndSyncResolutions(kind: ScrapeKind = REGULAR_SCRAPE): Promise<ScrapeSyncResult> {
   const config = loadConfig();
-  log.info(`Starting full scrape run via Python Microservice (${config.environment})`);
+  log.info(`Starting ${kind.name} via Python Microservice (${config.environment})`);
 
   log.info(`Starting Python server...`);
   const pythonDir = resolve(process.cwd(), "python_service");
@@ -445,7 +451,8 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
     });
 
     log.info(`Fetching data from Python server...`);
-    const response = await fetch("http://127.0.0.1:8000/api/scrape/today");
+    const path = kind.pages ? `/api/scrape/sweep?pages=${kind.pages}` : "/api/scrape/today";
+    const response = await fetch(`http://127.0.0.1:8000${path}`);
     if (!response.ok) {
       throw new Error(`Python API failed with status ${response.status}`);
     }
@@ -456,6 +463,7 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
       new_count?: number;
       already_known_count?: number;
       pages_visited?: number;
+      saved_quietly?: number;
       llm_calls_count?: number;
       regex_bypass_count?: number;
       failed_calls_count?: number;
@@ -502,6 +510,7 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
     log.info("Run complete");
     return {
       newCount,
+      savedQuietly: stats?.saved_quietly ?? 0,
       totalScraped,
       pagesVisited,
       llmCallsCount,
@@ -531,6 +540,7 @@ export async function syncResolutionsFromFile(): Promise<ScrapeSyncResult> {
   log.info("Sync-only run complete");
   return {
     newCount,
+    savedQuietly: 0,
     totalScraped: resolutions.length,
     pagesVisited: 1,
     llmCallsCount: 0,

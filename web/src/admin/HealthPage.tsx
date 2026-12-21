@@ -88,7 +88,7 @@ function Jobs({ worker: w }: { worker: WorkerStatus | null }) {
       <table className="data" style={{ minWidth: 860 }}>
         <thead><tr><th scope="col">Job</th><th scope="col">Runs</th><th scope="col">Last run</th><th scope="col">Result</th><th scope="col">Next run</th><th scope="col" className="right">Run it</th></tr></thead>
         <tbody>
-          <JobRow id="scrape" name="Check for new GRs" what="Reads the GR site, stores new GRs, tags them and sends WhatsApp alerts to matching subscribers" job={w.jobs.scrape} timeZone={w.timeZone} />
+          <JobRow id="scrape" name="Check for new GRs" what={`Reads the GR site, stores new GRs, tags them and sends WhatsApp alerts to matching subscribers. Also reads deeper for GRs listed late: ${(w.jobs.scrape.sweeps ?? []).map((s) => `${s.name}, ${s.pages} pages`).join("; ") || "off"}`} job={w.jobs.scrape} timeZone={w.timeZone} />
           <JobRow id="cleanup" name="Clean up old GRs" what={keepDays ? `Removes GRs older than ${plural(keepDays, "day")}` : "Off: every GR is kept"} off={!keepDays} job={w.jobs.cleanup} timeZone={w.timeZone} />
         </tbody>
       </table>

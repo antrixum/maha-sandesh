@@ -2,10 +2,13 @@ from playwright.sync_api import sync_playwright
 import time
 import re
 import datetime
-from database import get_reference_ids_by_department, save_resolutions
+from database import save_resolutions
+from list_rules import FixedPages, TodayPages, split_for_alerts, today_ist
 
 GOVERNMENT_RESOLUTIONS_LIST_URL = "https://gr.maharashtra.gov.in/1145/Government-Resolutions"
 DOCUMENTS_TABLE_SELECTOR = "#SitePH_dgvDocuments"
+PAUSE_SECONDS = 2.0  # between list pages, to go easy on the GR site
+SWEEP_PAGES = 15
 
 def get_canonical_reference_id(reference_number: str):
     """
@@ -92,201 +95,127 @@ def switch_to_english_if_needed(page):
     else:
         print("Page already in English")
 
-def run_scraper(
-    early_stop_streak=3,
-    max_pages=999999,
-    from_date: datetime.date = None,
-    to_date: datetime.date = None,
-    sync_db: bool = False,
-    return_stats: bool = False
-):
-    with sync_playwright() as p:
-        browser = p.chromium.launch(
-            headless=True,
-            args=[
-                "--no-sandbox",
-                "--disable-setuid-sandbox",
-                "--disable-dev-shm-usage",
-                "--disable-gpu",
-                "--disable-software-rasterizer",
-                "--js-flags=--max-old-space-size=512",
-                "--no-zygote",
-                "--disable-background-networking",
-                "--disable-default-apps",
-                "--disable-extensions",
-            ]
-        )
-        page = browser.new_page()
-        page.set_default_timeout(120000)
-        page.set_viewport_size({"width": 1400, "height": 900})
-        
+def open_list(playwright):
+    """A browser on the GR list, in English, as a visitor sees it (no search, no date filter:
+    those need a captcha, which we never work around). Returns (browser, page)."""
+    browser = playwright.chromium.launch(
+        headless=True,
+        args=[
+            "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
+            "--disable-software-rasterizer", "--js-flags=--max-old-space-size=512", "--no-zygote",
+            "--disable-background-networking", "--disable-default-apps", "--disable-extensions",
+        ],
+    )
+    page = browser.new_page()
+    page.set_default_timeout(120000)
+    page.set_viewport_size({"width": 1400, "height": 900})
+    print("Navigating to list page...")
+    page.goto(GOVERNMENT_RESOLUTIONS_LIST_URL, wait_until="domcontentloaded")
+    switch_to_english_if_needed(page)
+    try:
+        page.wait_for_load_state("networkidle", timeout=120000)
+    except Exception:  # noqa: BLE001 - the table check below decides
+        pass
+    page.locator(DOCUMENTS_TABLE_SELECTOR).wait_for(state="visible", timeout=120000)
+    return browser, page
+
+
+def read_list(page, reader) -> tuple[list[dict], int]:
+    """Reads list pages while reader.read_another(rows of the page) says so.
+    Returns (rows, each GR once, in list order; pages read)."""
+    found: dict[str, dict] = {}
+    pages = 0
+    while True:
+        pages += 1
+        rows = []
+        for row in extract_resolutions_from_grid(page):
+            ref_id = get_canonical_reference_id(row["referenceNumber"])
+            if ref_id:
+                rows.append({"reference_id": ref_id, "title": row["title"], "department": row["departmentName"],
+                             "date": row["grDate"], "url": row["pdfLink"]})
+                found.setdefault(ref_id, rows[-1])
+        print(f"Page {pages}: {len(rows)} GRs ({', '.join(sorted({r['date'] for r in rows}))}), {len(found)} so far", flush=True)
+        if not reader.read_another(rows):
+            break
         try:
-            print("Navigating to list page...")
-            page.goto(GOVERNMENT_RESOLUTIONS_LIST_URL, wait_until="domcontentloaded")
-            switch_to_english_if_needed(page)
-            
+            if not go_to_next_page(page):
+                print(f"No next-page link after page {pages}")
+                break
             try:
-                page.wait_for_load_state("networkidle", timeout=120000)
-            except Exception:
+                page.wait_for_load_state("networkidle", timeout=30000)
+            except Exception:  # noqa: BLE001 - the table check below decides
                 pass
-                
-            if from_date and to_date:
-                print(f"Applying date filter: {from_date.strftime('%d/%m/%Y')} to {to_date.strftime('%d/%m/%Y')}")
-                page.evaluate(f'document.getElementById("SitePH_txtFromDate").value = "{from_date.strftime("%d/%m/%Y")}"')
-                page.evaluate(f'document.getElementById("SitePH_txtToDate").value = "{to_date.strftime("%d/%m/%Y")}"')
-                # 1 = GR Date, 2 = Upload Date
-                page.evaluate('document.getElementById("SitePH_rblDateFilter_1").checked = true')
-                page.locator("#SitePH_btnSearch").click()
-                try:
-                    page.wait_for_load_state("networkidle", timeout=120000)
-                    time.sleep(3)
-                except Exception:
-                    pass
-                
-            page.locator(DOCUMENTS_TABLE_SELECTOR).wait_for(state="visible", timeout=120000)
-            print("Document table ready — starting pagination")
-            
-            pages_visited = 0
-            
-            # Phase 1: Scrape blindly
-            all_scraped_rows = []
-            
-            while True:
-                pages_visited += 1
-                page_rows = extract_resolutions_from_grid(page)
-                
-                print(f"Scraping page {pages_visited}...")
-                
-                for row in page_rows:
-                    ref_id = get_canonical_reference_id(row['referenceNumber'])
-                    if not ref_id:
-                        continue
-                    
-                    all_scraped_rows.append({
-                        "reference_id": ref_id,
-                        "title": row["title"],
-                        "department": row["departmentName"],
-                        "date": row["grDate"],
-                        "url": row["pdfLink"]
-                    })
-                
-                if pages_visited >= max_pages:
-                    print(f"Reached max pages ({max_pages})")
-                    break
-                    
-                try:
-                    if not go_to_next_page(page):
-                        print(f"No next-page link — finished scraping after {pages_visited} page(s)")
-                        break
-                        
-                    try:
-                        page.wait_for_load_state("networkidle", timeout=25000)
-                    except Exception:
-                        pass
-                    page.locator(DOCUMENTS_TABLE_SELECTOR).wait_for(state="visible", timeout=25000)
-                    time.sleep(2)
-                except Exception as page_err:
-                    print(f"Pagination stopped after page {pages_visited}: {page_err}")
-                    break
-                
-            from classifier import ClassificationTelemetry
-            telemetry = ClassificationTelemetry()
+            page.locator(DOCUMENTS_TABLE_SELECTOR).wait_for(state="visible", timeout=30000)
+            time.sleep(PAUSE_SECONDS)
+        except Exception as page_err:  # noqa: BLE001 - keep what was read
+            print(f"Pagination stopped after page {pages}: {page_err}")
+            break
+    return list(found.values()), pages
 
-            if not sync_db:
-                print(f"Scraped {len(all_scraped_rows)} row(s) — checking for new records")
-                from database import is_database_configured
-                if not is_database_configured():
-                    print("[Classifier] DATABASE_URL NOT configured — skipping classification to prevent redundant token consumption.")
-                    all_new_resolutions = all_scraped_rows
-                else:
-                    try:
-                        from database import get_existing_reference_ids
-                        ref_ids = [r['reference_id'] for r in all_scraped_rows]
-                        existing = get_existing_reference_ids(ref_ids)
-                        new_rows = [r for r in all_scraped_rows if r['reference_id'] not in existing]
-                        print(f"Found {len(new_rows)} brand new resolution(s) among {len(all_scraped_rows)} scraped.")
-                    except Exception as e:
-                        print(f"[Classifier] Database check error ({e}) — skipping classification to prevent redundancy.")
-                        new_rows = []
-                    
-                    # Phase 6: 5D Waterfall Classifier & Discord Logging (Only for genuinely new rows)
-                    if new_rows:
-                        try:
-                            from classifier import process_resolution_batch
-                            new_rows = process_resolution_batch(new_rows, telemetry=telemetry)
-                        except Exception as e:
-                            print(f"Classifier/Discord broadcast error: {e}", flush=True)
-                    else:
-                        print("[Classifier] 0 new rows to classify — zero LLM tokens used.")
-                    all_new_resolutions = new_rows
-            else:
-                # Phase 2: Group by department
-                print("Grouping extracted GRs by department...")
-                grouped_grs = {}
-                for row in all_scraped_rows:
-                    dept = row['department']
-                    if dept not in grouped_grs:
-                        grouped_grs[dept] = []
-                    grouped_grs[dept].append(row)
-                    
-                # Phase 3 & 4: Check DB by department and extract completely new ones
-                final_new_grs = []
-                try:
-                    for dept, rows in grouped_grs.items():
-                        known_ids = get_reference_ids_by_department(dept)
-                        
-                        for row in rows:
-                            if row['reference_id'] not in known_ids:
-                                final_new_grs.append(row)
-                                known_ids.add(row['reference_id'])
-                                
-                    print(f"Found {len(final_new_grs)} completely new GR(s) after DB reconciliation.")
-                    
-                    # Phase 6: 5D Waterfall Classifier & Discord Logging
-                    if final_new_grs:
-                        try:
-                            from classifier import process_resolution_batch
-                            final_new_grs = process_resolution_batch(final_new_grs, telemetry=telemetry)
-                        except Exception as e:
-                            print(f"Classifier/Discord broadcast error: {e}", flush=True)
 
-                    # Phase 5: Save
-                    if final_new_grs:
-                        save_resolutions(final_new_grs)
-                    all_new_resolutions = final_new_grs
-                except Exception as e:
-                    print(f"Database check/sync skipped ({e}). Returning all scraped rows.")
-                    all_new_resolutions = all_scraped_rows
-                
+def run_scraper(mode: str = "today", pages: int = SWEEP_PAGES, return_stats: bool = False):
+    """mode "today": the regular scrape (until past today's GRs, plus a page); "sweep": `pages` pages.
+    Returns the new GRs to alert, classified; older new GRs are saved here without an alert."""
+    from classifier import ClassificationTelemetry
+    from database import get_existing_reference_ids, is_database_configured
+
+    today = today_ist()
+    reader = TodayPages(today) if mode == "today" else FixedPages(pages)
+    print(f"=== {mode}: reading the GR list (today is {today:%d-%m-%Y} IST) ===")
+    with sync_playwright() as p:
+        browser, page = open_list(p)
+        try:
+            scraped, pages_visited = read_list(page, reader)
         finally:
             browser.close()
             print("Browser closed.")
-            
-        print(f"Scrape complete: {len(all_new_resolutions)} total new row(s) in {pages_visited} page(s)")
 
-        stats = {
-            "total_scraped": len(all_scraped_rows),
-            "new_count": len(all_new_resolutions),
-            "already_known_count": len(all_scraped_rows) - len(all_new_resolutions),
-            "pages_visited": pages_visited,
-            "llm_calls_count": telemetry.llm_calls_count,
-            "regex_bypass_count": telemetry.regex_bypass_count,
-            "failed_calls_count": telemetry.failed_calls_count,
-            "models_used": telemetry.models_used,
-            "audience_counts": telemetry.audience_counts,
-        }
+    telemetry = ClassificationTelemetry()
+    saved_quietly = 0
+    if not is_database_configured():
+        print("[Classifier] DATABASE_URL NOT configured — skipping classification to prevent redundant token consumption.")
+        to_alert = scraped
+    else:
+        try:
+            existing = get_existing_reference_ids([r["reference_id"] for r in scraped])
+            new_rows = [r for r in scraped if r["reference_id"] not in existing]
+        except Exception as e:  # noqa: BLE001 - try again next time rather than alert twice
+            print(f"[Classifier] Database check error ({e}) — skipping this run.")
+            new_rows = []
+        to_alert, quiet = split_for_alerts(new_rows, today)
+        print(f"Found {len(new_rows)} new GR(s) among {len(scraped)}: {len(to_alert)} recent enough to alert, {len(quiet)} older.")
+        if quiet:
+            saved_quietly = save_resolutions(quiet)
+            print(f"Saved {saved_quietly} older GR(s) without alerts: {', '.join(r['reference_id'] for r in quiet[:20])}")
+        if to_alert:
+            try:
+                from classifier import process_resolution_batch
+                to_alert = process_resolution_batch(to_alert, telemetry=telemetry)
+            except Exception as e:  # noqa: BLE001 - alert unclassified rather than not at all
+                print(f"Classifier/Discord broadcast error: {e}", flush=True)
+        else:
+            print("[Classifier] 0 new rows to classify — zero LLM tokens used.")
 
-        if return_stats:
-            return {
-                "resolutions": all_new_resolutions,
-                "stats": stats
-            }
-        return all_new_resolutions
+    print(f"Scrape complete: {len(to_alert)} new row(s) to alert, {saved_quietly} saved quietly, {pages_visited} page(s)")
+    stats = {
+        "mode": mode,
+        "total_scraped": len(scraped),
+        "new_count": len(to_alert),
+        "saved_quietly": saved_quietly,
+        "already_known_count": len(scraped) - len(to_alert) - saved_quietly,
+        "pages_visited": pages_visited,
+        "llm_calls_count": telemetry.llm_calls_count,
+        "regex_bypass_count": telemetry.regex_bypass_count,
+        "failed_calls_count": telemetry.failed_calls_count,
+        "models_used": telemetry.models_used,
+        "audience_counts": telemetry.audience_counts,
+    }
+    return {"resolutions": to_alert, "stats": stats} if return_stats else to_alert
+
 
 if __name__ == "__main__":
     from database import init_db
     init_db()
-    today = datetime.date.today()
-    res = run_scraper(early_stop_streak=999, from_date=today, to_date=today, return_stats=True)
+    res = run_scraper("today", return_stats=True)
     from classifier import send_discord_heartbeat
     send_discord_heartbeat(res["stats"])

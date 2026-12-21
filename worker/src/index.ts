@@ -9,7 +9,7 @@ import {
   deleteExpiredResolutions,
   isDatabaseConfigured,
 } from "./repositories/resolutionRepository.js";
-import { scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
+import { REGULAR_SCRAPE, type ScrapeKind, scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
 import {
   getSenderStates,
   getSenderStatus,
@@ -32,6 +32,8 @@ let isCleanupRunning = false;
 // so it resets when the worker restarts.
 type JobRun = {
   source: "cron" | "manual";
+  /** For scrapes: "scrape", "hourly sweep" or "nightly sweep". */
+  kind?: string;
   startedAt: string;
   finishedAt?: string;
   ok?: boolean;
@@ -42,6 +44,8 @@ const lastJobRuns: { scrape: JobRun | null; cleanup: JobRun | null } = {
   scrape: null,
   cleanup: null,
 };
+// When a scrape or sweep last finished without an error: System health warns when this is old.
+let lastScrapeOkAt: string | null = null;
 
 type HeartbeatStats = {
   newCount: number;
@@ -191,25 +195,27 @@ function sendShutdownNotificationSync(signal: string): void {
   });
 }
 
-async function runScrapeJob(source: "cron" | "manual"): Promise<void> {
+async function runScrapeJob(source: "cron" | "manual", kind: ScrapeKind = REGULAR_SCRAPE): Promise<void> {
   if (isScrapeRunning) {
-    log.warn(`Scrape already in progress — skipping (${source})`);
+    log.warn(`Scrape already in progress — skipping ${kind.name} (${source})`);
     return;
   }
 
   await waitForAlertSender(30_000);
 
   isScrapeRunning = true;
-  const run: JobRun = { source, startedAt: new Date().toISOString() };
+  const run: JobRun = { source, kind: kind.name, startedAt: new Date().toISOString() };
   lastJobRuns.scrape = run;
-  log.info(`Starting government resolution scrape (${source})`);
+  log.info(`Starting government resolution ${kind.name} (${source})`);
   try {
-    const scrapeResult = await scrapeAndSyncResolutions();
+    const scrapeResult = await scrapeAndSyncResolutions(kind);
     log.info(`Scrape and sync complete (${source}): ${scrapeResult.newCount} new GR(s), ${scrapeResult.llmCallsCount} LLM calls`);
     run.ok = true;
+    lastScrapeOkAt = new Date().toISOString();
     run.summary =
       `${scrapeResult.newCount} new GR${scrapeResult.newCount === 1 ? "" : "s"}` +
-      (scrapeResult.totalScraped != null ? ` of ${scrapeResult.totalScraped} on the site` : "");
+      (scrapeResult.savedQuietly ? `, ${scrapeResult.savedQuietly} older saved without alerts` : "") +
+      (scrapeResult.totalScraped != null ? ` of ${scrapeResult.totalScraped} read on ${scrapeResult.pagesVisited} page${scrapeResult.pagesVisited === 1 ? "" : "s"}` : "");
     void sendDiscordHeartbeat(scrapeResult);
   } catch (error) {
     log.error(`Scrape failed (${source})`, error);
@@ -379,7 +385,13 @@ app.get("/internal/status", (request: Request, response: Response) => {
     databaseConfigured: isDatabaseConfigured(),
     tables: config.database ? DB_TABLES : null,
     jobs: {
-      scrape: { schedule: config.scrapeCronExpression, running: isScrapeRunning, last: lastJobRuns.scrape },
+      scrape: {
+        schedule: config.scrapeCronExpression,
+        running: isScrapeRunning,
+        last: lastJobRuns.scrape,
+        lastOkAt: lastScrapeOkAt,
+        sweeps: config.sweeps,
+      },
       cleanup: {
         schedule: config.cleanupCronExpression,
         running: isCleanupRunning,
@@ -492,6 +504,15 @@ cron.schedule(config.scrapeCronExpression, () => {
   });
 });
 
+for (const sweep of config.sweeps) {
+  if (!cron.validate(sweep.cron)) throw new Error(`Invalid cron for the ${sweep.name}: ${sweep.cron}`);
+  cron.schedule(sweep.cron, () => {
+    void runScrapeJob("cron", { name: sweep.name, pages: sweep.pages }).catch((error) => {
+      log.error(`The ${sweep.name} failed`, error);
+    });
+  });
+}
+
 cron.schedule(config.cleanupCronExpression, () => {
   void runCleanupJob("cron").catch((error) => {
     log.error("Cleanup cron failed", error);
@@ -499,5 +520,7 @@ cron.schedule(config.cleanupCronExpression, () => {
 });
 
 log.info(
-  `Cron scheduled: scrape=${config.scrapeCronExpression}, cleanup=${config.cleanupCronExpression}`
+  `Cron scheduled: scrape=${config.scrapeCronExpression}, ` +
+    config.sweeps.map((s) => `${s.name}=${s.cron} (${s.pages} pages), `).join("") +
+    `cleanup=${config.cleanupCronExpression}`
 );

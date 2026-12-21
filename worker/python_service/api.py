@@ -1,6 +1,5 @@
-import datetime
-from fastapi import FastAPI
-from scraper import run_scraper
+from fastapi import FastAPI, Query
+from scraper import SWEEP_PAGES, run_scraper
 from database import init_db
 
 app = FastAPI(title="GR Scraper API")
@@ -26,45 +25,24 @@ def format_for_node(resolutions):
         formatted.append(item)
     return formatted
 
+def scrape(mode: str, pages: int = SWEEP_PAGES):
+    try:
+        result = run_scraper(mode, pages=pages, return_stats=True)
+        return {"resolutions": format_for_node(result["resolutions"]), "stats": result["stats"]}
+    except Exception as e:
+        import traceback
+        print(f"ERROR in scrape ({mode}):", e)
+        traceback.print_exc()
+        raise
+
+
 @app.get("/api/scrape/today")
 def scrape_today():
-    print("=== API: Starting Sprinter (Today's GRs) ===")
-    today = datetime.date.today()
-    try:
-        result = run_scraper(
-            early_stop_streak=999,
-            from_date=today,
-            to_date=today,
-            return_stats=True
-        )
-        return {
-            "resolutions": format_for_node(result["resolutions"]),
-            "stats": result["stats"]
-        }
-    except Exception as e:
-        import traceback
-        print("ERROR in scrape_today:", e)
-        traceback.print_exc()
-        raise e
+    """The regular scrape: the list until past today's GRs, plus one page (list_rules.py)."""
+    return scrape("today")
 
-@app.get("/api/scrape/sweeper")
-def scrape_sweeper():
-    print("=== API: Starting Sweeper (Last 4 days) ===")
-    today = datetime.date.today()
-    four_days_ago = today - datetime.timedelta(days=4)
-    try:
-        result = run_scraper(
-            early_stop_streak=999,
-            from_date=four_days_ago,
-            to_date=today,
-            return_stats=True
-        )
-        return {
-            "resolutions": format_for_node(result["resolutions"]),
-            "stats": result["stats"]
-        }
-    except Exception as e:
-        import traceback
-        print("ERROR in scrape_sweeper:", e)
-        traceback.print_exc()
-        raise e
+
+@app.get("/api/scrape/sweep")
+def scrape_sweep(pages: int = Query(SWEEP_PAGES, ge=1, le=200)):
+    """A deeper read of the newest `pages` list pages, for GRs listed late."""
+    return scrape("sweep", pages)

@@ -2,8 +2,12 @@ import type { IconName } from "../components/Icon";
 import { fmtDuration, fmtTime, plural } from "./format";
 import type { Tone } from "./sender";
 
-export interface JobRun { ok?: boolean; startedAt: string; finishedAt?: string | null; source?: string; summary?: string | null; error?: string | null }
-export interface Job { schedule: string; running?: boolean; last?: JobRun | null; retentionDays?: number }
+export interface JobRun { ok?: boolean; kind?: string; startedAt: string; finishedAt?: string | null; source?: string; summary?: string | null; error?: string | null }
+export interface Job {
+  schedule: string; running?: boolean; last?: JobRun | null; retentionDays?: number;
+  /** Scrape only: when a check last finished without an error, and the deeper sweeps (task 1.27). */
+  lastOkAt?: string | null; sweeps?: { name: string; cron: string; pages: number }[];
+}
 
 /** The worker's GET /internal/status. */
 export interface WorkerStatus {
@@ -80,11 +84,25 @@ function knowledgeReport(k: NonNullable<Health["knowledge"]>): Report {
 }
 
 /** The worker's job that looks for new GRs. */
+/** A check runs every 10 minutes, so 30 minutes without a good one means something is wrong. */
+const STALE_SECONDS = 30 * 60;
+
 function checkerReport(h: Health, w: WorkerStatus | null): Report {
   if (!w) return { status: "Down", detail: (!h.worker.ok && h.worker.error) || "The worker did not answer.", meta: "" };
   const table = `Table ${w.tables?.resolutions || "not set"}`;
-  const { running, last } = w.jobs.scrape;
-  if (running) return { status: "Working", detail: "Checking the GR site now", meta: table };
+  const { running, last, lastOkAt } = w.jobs.scrape;
+  const ago = (iso: string) => (Date.now() - new Date(iso).getTime()) / 1000;
+  if (running && last && ago(last.startedAt) > STALE_SECONDS) {
+    return { status: "Problem", detail: `A check has been running for ${fmtDuration(ago(last.startedAt))}: it may be stuck, and no new GRs are saved meanwhile`, meta: "Restarting the worker ends it" };
+  }
+  if (running) return { status: "Working", detail: `Checking the GR site now${last?.kind && last.kind !== "scrape" ? ` (${last.kind})` : ""}`, meta: table };
+  if (w.uptime > STALE_SECONDS && (!lastOkAt || ago(lastOkAt) > STALE_SECONDS)) {
+    return {
+      status: "Problem",
+      detail: lastOkAt ? `No successful check for ${fmtDuration(ago(lastOkAt))}` : `No successful check since the worker started ${fmtDuration(w.uptime)} ago`,
+      meta: last?.error || table,
+    };
+  }
   if (!last) return { status: "Working", detail: "No check since the worker started", meta: `Worker up ${fmtDuration(w.uptime)}` };
   const when = fmtTime(last.finishedAt || last.startedAt);
   return last.ok === false

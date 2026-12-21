@@ -5,7 +5,14 @@ This document explains the core mechanics, discovered loopholes, and technical s
 **CRITICAL WARNING FOR FUTURE DEVELOPERS:** Do not alter the filtering logic, early-stopping logic, or DOM manipulation methods without fully understanding the mechanisms described in this document. Doing so will break the scraper, trigger CAPTCHA blocks, or cause the system to silently miss data.
 
 > [!IMPORTANT]
-> **Checked 21 Dec 2026: the date filter is not applied.** The Search button runs a required-field check on the captcha (`SitePH_txtimgcode`, "Please Enter Captcha."), so without a captcha the browser never posts the search back and the site keeps showing its default list. That list is newest first (by date, then grouped by department), so the regular scrape gets the newest GRs from it, but only from the pages it reads: in production it stops after 2 pages (about 20 GRs) every 10 minutes. `backfill.py` (task C.09) reads more pages of the same public list. Do not try to get around the captcha.
+> **Since 21 Dec 2026 (task 1.27) the scraper never touches the date fields or the Search button**, and most of this page describes the old design. The site's search needs a captcha: clicking Search without one does nothing, so page 1 was always the plain list, but the Next link posted the injected dates and the site applied them from page 2 on. We no longer rely on that. Every read is of the plain list as a visitor sees it: newest first by GR date, then grouped by department within a date (not by upload time). GRs often appear hours after their creation time, inside their date's block (18 Dec 2026: 34 Revenue GRs listed after the evening's scrapes).
+>
+> - **Regular scrape** (every 10 min, `GET /api/scrape/today`): pages until one has no GR dated today, then one more page, at most 15.
+> - **Sweeps** (`GET /api/scrape/sweep?pages=N`): 15 pages hourly (`SWEEP_CRON`, minute 5) and 60 nightly (`NIGHTLY_SWEEP_CRON`, 02:00 IST), for GRs listed late.
+> - New GRs dated today or on the previous working day (IST) are classified and alerted; older new GRs are saved without an alert or classification. The rules are in `python_service/list_rules.py` (tests: `python -m unittest test_list_rules`).
+> - System health flags a check that has run for over 30 minutes, or no successful check for 30 minutes.
+>
+> Do not try to get around the captcha.
 
 ---
 
