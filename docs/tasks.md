@@ -30,7 +30,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 These have long lead times and hold up later tasks.
 
-- [x] ~~**X1** WhatsApp sign-in code template `mahasandesh_signin_code` approved and used by v2~~ (19 Dec 2026). The GR template `mahasandesh_gr_update` is approved and set too, but v2 alerts are off (`GR_ALERTS_ENABLED=false`) while v1 alerts the same subscribers
+- [x] ~~**X1** WhatsApp sign-in code template `mahasandesh_signin_code` approved and used by v2~~ (19 Dec 2026). The GR template `mahasandesh_gr_update` is approved and set too, and v2 sends GR alerts through it since 21 Dec 2026 (`GR_ALERTS_ENABLED=true`; v2 has its own subscribers)
 - [ ] **X2** SMS DLT registration: sender ID and templates. Takes weeks; blocks 1.14
 - [ ] **X3** Name the pilot district and nodal officer. Blocks Gate 1
 - [ ] **X4** GCS bucket in `asia-south1` for source documents. C.04 uses a volume until then; blocks C.18
