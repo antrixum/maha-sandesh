@@ -1,4 +1,5 @@
 """Run from knowledge/:  python -m unittest discover tests     (no network, no keys needed)"""
+import json
 import time
 import unittest
 from types import SimpleNamespace as NS
@@ -115,10 +116,68 @@ class UsageLog(unittest.TestCase):
             self.assertFalse(usage.saved.result(5))
         self.assertEqual(response.text, "OK")
 
+    def test_track_adds_up_the_calls_and_tags_them(self):
+        self.gemini.models.generate_content.return_value = NS(text="OK", usage_metadata=NS(
+            prompt_token_count=1_000_000, tool_use_prompt_token_count=None, candidates_token_count=0,
+            thoughts_token_count=0, cached_content_token_count=0))
+        with ai.track("chat:m1") as tally:
+            ai.generate("a", purpose="answer", model="gemini-3.1-flash-lite", prompt_version="v1")
+            _, usage = ai.generate("b", purpose="rerank", model="gemini-3.1-flash-lite", ref="own")
+        usage.saved.result(5)
+        rows = [c.args[1] for c in self.insert.call_args_list]
+        self.assertEqual([r["ref"] for r in rows], ["chat:m1", "own"])
+        self.assertEqual((tally.calls, tally.cost, tally.models, tally.prompts), (2, 0.5, {"gemini-3.1-flash-lite": 2}, {"v1"}))
+        _, usage = ai.generate("c", purpose="answer", model="gemini-3.1-flash-lite")  # after the block: not counted
+        usage.saved.result(5)
+        self.assertEqual(tally.calls, 2)
+
     def test_prices(self):
         self.assertEqual(ai.cost_usd("gemini-3.5-flash", 1_000_000, location="asia-south1"), 1.65)
         self.assertEqual(ai.cost_usd("gemini-embedding-001", 1_000_000, location="asia-south1"), 0.15)
         self.assertIsNone(ai.cost_usd("some-new-model", 10))
+
+
+class Chat(unittest.TestCase):
+    def lines(self, body):
+        with http.stream("POST", "/chat", headers=KEY, json=body) as response:
+            self.assertEqual(response.status_code, 200)
+            return [json.loads(line) for line in response.iter_lines() if line]
+
+    def test_streams_the_steps_then_the_answer_with_its_cost(self):
+        seen = {}
+
+        def fake(question, history, progress):
+            seen.update(question=question, history=history)
+            progress("search")
+            progress("write")
+            with patch("ai._client", lambda _e: MagicMock(models=MagicMock(generate_content=MagicMock(return_value=NS(
+                    text="{}", usage_metadata=NS(prompt_token_count=1_000_000, tool_use_prompt_token_count=0,
+                                                 candidates_token_count=0, thoughts_token_count=0, cached_content_token_count=0)))))), \
+                    patch("db.insert"):
+                ai.generate("x", purpose="answer", model="gemini-3.1-flash-lite")
+            return {"status": "answered", "claims": [{"text": "A", "sources": [1]}]}
+
+        history = [{"question": f"q{i}", "answer": "a", "extra": 1} for i in range(5)] + ["junk"]
+        with patch("answer.answer", fake):
+            events = self.lines({"question": " And then? ", "history": history, "ref": "chat:m1"})
+        self.assertEqual([e["type"] for e in events], ["step", "step", "answer"])
+        self.assertEqual([e.get("step") for e in events[:2]], ["search", "write"])
+        self.assertEqual(seen["question"], "And then?")
+        self.assertEqual([h["question"] for h in seen["history"]], ["q2", "q3", "q4"])  # last 3, plain text only
+        self.assertEqual(events[2]["answer"]["usage"]["cost_usd"], 0.25)
+        self.assertEqual(events[2]["answer"]["usage"]["calls"], 1)
+
+    def test_a_failure_is_an_error_line(self):
+        def fake(question, history, progress):
+            raise RuntimeError("Qdrant down")
+        with patch("answer.answer", fake), self.assertLogs("knowledge", "ERROR"):
+            events = self.lines({"question": "Pension?"})
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertIn("Qdrant down", events[-1]["error"])
+
+    def test_needs_the_key_and_a_question(self):
+        self.assertEqual(http.post("/chat", json={"question": "Pension?"}).status_code, 401)
+        self.assertEqual(http.post("/chat", headers=KEY, json={"question": "x"}).status_code, 422)
 
 
 if __name__ == "__main__":

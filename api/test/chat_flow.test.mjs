@@ -1,0 +1,143 @@
+// The chat end to end (C.13 onwards): server.js against TEST_DATABASE_URL (its schema is
+// DROPPED), with a stub knowledge service that streams answers like knowledge/server.py.
+import assert from "node:assert/strict";
+import http from "node:http";
+import { after, before, test } from "node:test";
+import { caller, freshSchema, skip, sql, startApi } from "./harness.mjs";
+
+let api;
+const asked = []; // bodies the stub knowledge service received
+const call = caller(() => api.base);
+
+function answerFor(question) {
+  return {
+    question, asked: question.startsWith("And") ? `Standalone: ${question}` : question, lang: "en", status: "answered",
+    note: null, rewritten: false, dropped: [], searched: { lang: "en", gr_numbers: [] }, found_grs: ["202612161845497922", "202612181505055725"],
+    claims: [{ text: "Rs 50 lakh is sanctioned for incinerators.", sources: [1] }],
+    sources: [{ n: 1, passage_id: "11111111-1111-4111-8111-111111111111", doc_id: "22222222-2222-4222-8222-222222222222", doc_type: "gr",
+      gr_number: "202612161845497922", title: "इन्सिनरेटर", title_en: "Incinerators", url: "https://gr.example/a.pdf",
+      published_at: "2026-12-16", page_from: 2, page_to: 2, section: "निर्णय", para: "२", text: "Rs 50 lakh is sanctioned." }],
+    text: "Rs 50 lakh is sanctioned for incinerators. [1]",
+    usage: { cost_usd: 0.0123, calls: 5, input_tokens: 9000, output_tokens: 700, models: { "gemini-3.5-flash": 1, "gemini-3.1-flash-lite": 4 }, prompts: ["answer-1"] },
+  };
+}
+
+const knowledge = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", async () => {
+    if (req.headers["x-knowledge-key"] !== "kkey") { res.statusCode = 401; return res.end("{}"); }
+    const data = JSON.parse(body || "{}");
+    asked.push(data);
+    if (data.question.includes("crash")) { res.statusCode = 500; return res.end("{}"); }
+    res.setHeader("Content-Type", "application/x-ndjson");
+    for (const step of ["search", "write", "check"]) {
+      res.write(`${JSON.stringify({ type: "step", step })}\n`);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    if (data.question.includes("fail")) {
+      res.end(`${JSON.stringify({ type: "error", error: "RuntimeError: Qdrant down", usage: { cost_usd: 0.001, calls: 1, models: { "gemini-3.1-flash-lite": 1 }, prompts: [] } })}\n`);
+    } else {
+      res.end(`${JSON.stringify({ type: "answer", answer: answerFor(data.question) })}\n`);
+    }
+  });
+});
+
+before(async () => {
+  if (skip) return;
+  await freshSchema();
+  await new Promise((r) => knowledge.listen(0, "127.0.0.1", r));
+  api = await startApi({ KNOWLEDGE_URL: `http://127.0.0.1:${knowledge.address().port}`, KNOWLEDGE_API_KEY: "kkey", WORKER_URL: "" });
+});
+
+after(() => {
+  if (process.env.SHOW_API_LOG) console.log(api?.log());
+  api?.stop();
+  knowledge.close();
+});
+
+let n = 0;
+async function newUser() {
+  const phone = `98${String(76500000 + ++n).padStart(8, "0")}`;
+  const r = await call("POST", "/api/auth/signup-password", {
+    body: { phone, password: "chat-test-pass-1", first_name: "Chat", last_name: "Tester", messaging_consent: true }, ip: `10.9.${n}.1`,
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  return { phone, token: r.data.token };
+}
+
+test("a question, then a follow-up, is saved and can be reopened", { skip }, async () => {
+  const { token } = await newUser();
+  const first = await call("POST", "/api/chat/ask", { token, body: { question: "How much for hostel incinerators?" } });
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.events.map((e) => e.type), ["start", "step", "step", "step", "answer"]);
+  const conversation = first.events[0].conversation;
+  assert.equal(conversation.title, "How much for hostel incinerators?");
+  assert.equal(first.events[4].message.answer.claims[0].sources[0], 1);
+  assert.equal(first.events[4].message.answer.sources[0].text, "Rs 50 lakh is sanctioned.");
+  assert.equal(asked.at(-1).history.length, 0);
+  assert.match(asked.at(-1).ref, /^chat:[0-9a-f-]{36}$/);
+
+  const second = await call("POST", "/api/chat/ask", { token, body: { question: "And until when?", conversation_id: conversation.id } });
+  assert.equal(second.events.at(-1).type, "answer");
+  assert.deepEqual(asked.at(-1).history, [{ question: "How much for hostel incinerators?", answer: "Rs 50 lakh is sanctioned for incinerators. [1]" }]);
+
+  const list = await call("GET", "/api/chat/conversations", { token });
+  assert.deepEqual(list.data.conversations.map((c) => c.id), [conversation.id]);
+  const open = await call("GET", `/api/chat/conversations/${conversation.id}`, { token });
+  assert.deepEqual(open.data.messages.map((m) => m.role), ["user", "assistant", "user", "assistant"]);
+  assert.equal(open.data.messages[1].answer.sources[0].page_from, 2);
+});
+
+test("every answer is traced to its passages, models, time and cost", { skip }, async () => {
+  const { phone, token } = await newUser();
+  const r = await call("POST", "/api/chat/ask", { token, body: { question: "And the scheme's end date?" } });
+  const answerId = r.events.at(-1).message.id;
+  const [audit] = await sql("SELECT * FROM chat_audit WHERE answer_id = $1", [answerId]);
+  assert.equal(audit.phone, `91${phone}`);
+  assert.equal(audit.status, "answered");
+  assert.equal(audit.asked, "Standalone: And the scheme's end date?");
+  assert.deepEqual(audit.passage_ids, ["11111111-1111-4111-8111-111111111111"]);
+  assert.deepEqual(audit.cited_grs, ["202612161845497922"]);
+  assert.deepEqual(audit.found_grs, ["202612161845497922", "202612181505055725"]);
+  assert.equal(Number(audit.cost_usd), 0.0123);
+  assert.deepEqual(audit.models, { "gemini-3.5-flash": 1, "gemini-3.1-flash-lite": 4 });
+  assert.ok(audit.latency_ms >= 0);
+});
+
+test("a failed answer leaves no half conversation, and is logged", { skip }, async () => {
+  const { phone, token } = await newUser();
+  for (const question of ["this will fail", "this will crash"]) {
+    const r = await call("POST", "/api/chat/ask", { token, body: { question } });
+    assert.equal(r.events.at(-1).type, "error");
+    assert.equal(r.events.at(-1).conversation_deleted, true);
+  }
+  assert.equal((await call("GET", "/api/chat/conversations", { token })).data.conversations.length, 0);
+  const rows = await sql("SELECT status, error, cost_usd FROM chat_audit WHERE phone = $1 ORDER BY id", [`91${phone}`]);
+  assert.deepEqual(rows.map((x) => x.status), ["error", "error"]);
+  assert.match(rows[0].error, /Qdrant down/);
+  assert.equal(Number(rows[0].cost_usd), 0.001);
+});
+
+test("people see and delete only their own conversations; deleting keeps the audit without their words", { skip }, async () => {
+  const a = await newUser();
+  const b = await newUser();
+  const r = await call("POST", "/api/chat/ask", { token: a.token, body: { question: "Pension for widows?" } });
+  const id = r.events[0].conversation.id;
+  assert.equal((await call("GET", `/api/chat/conversations/${id}`, { token: b.token })).status, 404);
+  assert.equal((await call("POST", "/api/chat/ask", { token: b.token, body: { question: "And?", conversation_id: id } })).status, 404);
+  assert.equal((await call("DELETE", `/api/chat/conversations/${id}`, { token: b.token })).status, 404);
+  assert.equal((await call("DELETE", `/api/chat/conversations/${id}`, { token: a.token })).status, 200);
+  assert.equal((await call("GET", `/api/chat/conversations/${id}`, { token: a.token })).status, 404);
+  const [audit] = await sql("SELECT asked, searched, answer_id, cost_usd FROM chat_audit WHERE phone = $1", [`91${a.phone}`]);
+  assert.deepEqual([audit.asked, audit.searched, audit.answer_id], [null, null, null]);
+  assert.equal(Number(audit.cost_usd), 0.0123);
+});
+
+test("the chat needs sign-in and a real question", { skip }, async () => {
+  assert.equal((await call("POST", "/api/chat/ask", { body: { question: "Pension?" } })).status, 401);
+  assert.equal((await call("GET", "/api/chat/conversations")).status, 401);
+  const { token } = await newUser();
+  assert.equal((await call("POST", "/api/chat/ask", { token, body: { question: " " } })).status, 400);
+  assert.equal((await call("POST", "/api/chat/ask", { token, body: { question: "x".repeat(1001) } })).status, 400);
+});

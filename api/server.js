@@ -19,6 +19,7 @@ dotenv.config({ path: path.join(__dirname, "..", ".env") });
 // After dotenv: db.js reads DATABASE_URL when it is first imported.
 const { dbReady, migrate, query } = await import("./db.js");
 import { AttemptLimiter, hashPassword, passwordProblem, verifyPassword } from "./auth.js";
+import { registerChat } from "./chat.js";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -1131,6 +1132,9 @@ async function knowledgeProxy(req, res, method, pathname) {
 app.get("/api/admin/pipeline", verifyAdminSession, (req, res) => knowledgeProxy(req, res, "GET", "/pipeline"));
 app.post(/^\/api\/admin\/pipeline\/(pause|resume|queue|settings|documents\/[0-9a-f-]{36}\/run)$/, verifyAdminSession,
   (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin/, "")));
+
+// The cited chat (C.13): api/chat.js.
+registerChat(app, { query, requireUser, knowledgeUrl: KNOWLEDGE_URL, knowledgeKey: KNOWLEDGE_API_KEY });
 
 // Starts a worker job now (scrape = check for new GRs, cleanup = remove old GRs).
 app.post("/api/admin/jobs/:name", verifyAdminSession, async (req, res) => {

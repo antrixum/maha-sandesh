@@ -1,10 +1,12 @@
 """Every Gemini call this service makes goes through here, so each one is logged to
 ai_usage with its tokens and cost. Do not call the Gemini client anywhere else.
 """
+import contextvars
 import logging
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 
 import db
 from config import EMBED_MODEL
@@ -60,12 +62,52 @@ def _save(row: dict) -> bool:
         return False
 
 
+class Tally:
+    """The calls made while track() is open: their cost and tokens, known at once (ai_usage rows
+    are written a moment later)."""
+
+    def __init__(self, ref: str | None):
+        self.ref = ref
+        self.calls = 0
+        self.cost = 0.0
+        self.input_tokens = self.output_tokens = 0
+        self.models: dict[str, int] = {}  # model -> calls
+        self.prompts: set[str] = set()  # prompt versions
+        self._lock = threading.Lock()
+
+    def add(self, usage: "Usage") -> None:
+        with self._lock:
+            self.calls += 1
+            self.cost += usage.cost or 0.0
+            self.input_tokens += usage.input_tokens
+            self.output_tokens += usage.output_tokens
+            self.models[usage.model] = self.models.get(usage.model, 0) + 1
+            if usage.prompt_version:
+                self.prompts.add(usage.prompt_version)
+
+
+_tally: contextvars.ContextVar[Tally | None] = contextvars.ContextVar("ai_tally", default=None)
+
+
+@contextmanager
+def track(ref: str | None = None):
+    """Counts every call made in this thread until the block ends, and logs them with `ref`
+    (e.g. "chat:<message id>") unless a call gives its own. Yields the Tally."""
+    tally = Tally(ref)
+    token = _tally.set(tally)
+    try:
+        yield tally
+    finally:
+        _tally.reset(token)
+
+
 class Usage:
     """Times one call and logs it, whether it succeeds or fails. `saved` is done when the row is."""
 
     def __init__(self, purpose: str, model: str, location: str, prompt_version: str | None, ref: str | None):
         self.purpose, self.model, self.location = purpose, model, location
-        self.prompt_version, self.ref = prompt_version, ref
+        self.tally = _tally.get()
+        self.prompt_version, self.ref = prompt_version, ref or (self.tally.ref if self.tally else None)
         self.input_tokens = self.output_tokens = self.cached_tokens = 0
         self.counted = False
         self.cost: float | None = None
@@ -84,6 +126,8 @@ class Usage:
     def __exit__(self, _type, err, _tb) -> None:
         if self.counted:
             self.cost = cost_usd(self.model, self.input_tokens, self.output_tokens, self.cached_tokens, self.location)
+        if self.tally:
+            self.tally.add(self)
         self.saved = _writer.submit(_save, {
             "service": "knowledge",
             "purpose": self.purpose,

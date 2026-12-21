@@ -4,7 +4,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 **How we track:** `[ ]` to do, `[~]` started or partly built, `[x]` ~~done~~. A task is ticked only when its "Done when" check has passed. The tick line gets the date and commit. "Built" items below were checked in the code on 18 Dec 2026, not tested on the live site.
 
-**Next task: C.13** (Step 4, web chat; C.28 done 22 Dec 2026). Progress, benchmarks and findings so far: [v2-progress-report.md](v2-progress-report.md).
+**Next task: C.15** (Step 4, web chat; C.28 and C.13 done 22 Dec 2026). Progress, benchmarks and findings so far: [v2-progress-report.md](v2-progress-report.md).
 
 **Branch:** all work happens on `v2`. `main` stays untouched.
 
@@ -115,8 +115,9 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   - A number that was never confirmed by code can use chat, but gets no WhatsApp alerts until it is confirmed.
   - Repeated wrong passwords lock the number for a while, and the message never says whether a number is registered.
   Done when: a new user signs up, signs out and signs in with no code; taking over an existing number is refused; and tests cover the lock.
-- [ ] **C.13 Chat storage and audit** (§2.6, was 2.16). Conversations, messages with citations, and a log of what was searched, the model, time and cost. Users can delete their own conversations.
+- [x] **C.13 Chat storage and audit** (§2.6, was 2.16). Conversations, messages with citations, and a log of what was searched, the model, time and cost. Users can delete their own conversations.
   Done when: a conversation can be reopened later, and every answer can be traced to its passages.
+  Built 22 Dec 2026: migration `007_chat.sql` (`chat_conversations`, `chat_messages`, `chat_audit`), `api/chat.js`, and the knowledge service's `POST /chat`. An answer keeps a copy of each passage it cites, so it reads the same after a re-index; its audit row has the passage ids, the GRs found and cited, what search understood, the models and prompt versions, tokens, cost (added up as the calls are made, `ai.track`) and time. Follow-ups send the last 3 turns; one Flash-Lite call rewrites the question to stand alone before searching, and the answer keeps the language it was asked in. Deleting a conversation keeps its audit rows without the question (for limits and spend). Tests: `api/test/chat_flow.test.mjs` and `knowledge/tests` (follow-ups, the stream).
 - [ ] **C.14 Chat page** (§2.6, was 2.18). New chat, history and follow-up questions. The answer appears as it is written. A citation opens the GR at that page. Each answer says "check before official use", and warns that newer GRs may have changed it until C.19 is done.
   Done when: a question, a follow-up and opening a citation all work on phone and desktop, in both languages.
 - [ ] **C.15 Access and limits** (§2.6, part of 2.16). Applies D2: every signed-in user, 20 questions a day each to start with, plus a daily limit on total spend.

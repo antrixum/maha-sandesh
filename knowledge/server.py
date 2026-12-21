@@ -9,9 +9,16 @@ Internal only: the API calls it, nginx never does.
        /pipeline/settings (auto_queue on or off)
   POST /search           {"question", "limit"}: the GRs and passages that answer it (search.py)
   POST /answer           {"question"}: a cited answer, checked before it is returned (answer.py)
+  POST /chat             {"question", "history", "ref"}: the same for the chat (C.13), as lines of
+                         JSON: {"type": "step", "step": "search|write|check|rewrite"} while it works,
+                         then {"type": "answer", "answer": {..., "usage"}} or {"type": "error", "usage"}.
+                         usage = the AI calls it made, with their cost; all are logged with `ref`
 """
 import hmac
+import json
 import logging
+import queue
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +26,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 
+import ai
 import config
 import db
 import index
@@ -159,3 +168,48 @@ async def search_route(question: str = Body(..., embed=True, min_length=2, max_l
 @app.post("/answer", dependencies=[Depends(require_key)])
 async def answer_route(question: str = Body(..., embed=True, min_length=2, max_length=1000)) -> dict:
     return await run_in_threadpool(answer.answer, question.strip())
+
+
+# ---- chat (C.13) ---------------------------------------------------------------------
+
+def usage_of(tally: ai.Tally) -> dict:
+    return {"cost_usd": round(tally.cost, 6), "calls": tally.calls, "input_tokens": tally.input_tokens,
+            "output_tokens": tally.output_tokens, "models": dict(tally.models), "prompts": sorted(tally.prompts)}
+
+
+def _turns(history) -> list[dict]:
+    """Earlier turns as given by the API, kept only if they are plain text."""
+    turns = []
+    for turn in history if isinstance(history, list) else []:
+        if isinstance(turn, dict) and isinstance(turn.get("question"), str):
+            turns.append({"question": turn["question"][:1000], "answer": str(turn.get("answer") or "")[:4000]})
+    return turns[-answer.HISTORY_TURNS:]
+
+
+@app.post("/chat", dependencies=[Depends(require_key)])
+async def chat_route(question: str = Body(..., embed=True, min_length=2, max_length=1000),
+                     history: list = Body([], embed=True), ref: str | None = Body(None, embed=True, max_length=100)):
+    events: queue.Queue = queue.Queue()
+    turns = _turns(history)
+
+    def run() -> None:
+        tally = ai.Tally(ref)
+        try:
+            with ai.track(ref) as tally:
+                out = answer.answer(question.strip(), turns, progress=lambda step: events.put({"type": "step", "step": step}))
+            out["usage"] = usage_of(tally)
+            events.put({"type": "answer", "answer": out})
+        except Exception as err:  # noqa: BLE001 - the API records it and tells the person
+            log.exception("Chat answer failed: %s", err)
+            events.put({"type": "error", "error": f"{type(err).__name__}: {err}"[:300], "usage": usage_of(tally)})
+        finally:
+            events.put(None)
+
+    # Its own thread, so the answer is finished and returned even if the caller goes away.
+    threading.Thread(target=run, name="chat", daemon=True).start()
+
+    async def lines():
+        while (item := await run_in_threadpool(events.get)) is not None:
+            yield json.dumps(item, ensure_ascii=False, default=str) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})

@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --test test/"
+    "test": "node --test --test-concurrency=1 test/"
   },
   "dependencies": {
     "compression": "^1.8.2",
