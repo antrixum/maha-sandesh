@@ -27,7 +27,8 @@ droplet's disk.
 
 ## One-time setup on AG2 (done 21 Dec 2026)
 
-1. `mkdir /mnt/volume_blr1_01/mahasandesh2-postgres-data`
+1. `mkdir -m 755 /mnt/volume_blr1_01/mahasandesh2-postgres-data` (755 like AG2's own `postgres-data`: the
+   container switches to the `postgres` user, which must be able to enter it)
 2. `/root/mahasandesh2-postgres.env` from the template, with a new password
    (`openssl rand -hex 24`), `chmod 600`. Put the same password in `DATABASE_URL` in the
    api, worker and knowledge env files, and set `USER_SESSION_SECRET` in the api one.
