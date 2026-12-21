@@ -23,7 +23,9 @@ QDRANT_URL = env("QDRANT_URL")
 QDRANT_API_KEY = env("QDRANT_API_KEY")
 
 EMBED_MODEL = "gemini-embedding-001"
-EMBED_DIMS = 1536  # vector size for a new collection; to be confirmed by the C.06 tests
+# 768 found the right passages as well as 1536 and 3072 in the C.06 tests, at a quarter of
+# the memory. Changing it needs a re-index (reindex.py), which creates a collection of the new size.
+EMBED_DIMS = 768
 FAST_MODEL = "gemini-3.1-flash-lite"
 OCR_MODEL = env("OCR_MODEL", FAST_MODEL)  # reads page images when a PDF's own text is unusable (C.04)
 

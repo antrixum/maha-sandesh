@@ -10,6 +10,7 @@ exact. Scanned PDFs have no text layer and take the same OCR path.
 The result goes to kb_pages, so splitting again never repeats paid OCR.
 """
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import re
 import unicodedata
 import urllib.error
@@ -25,6 +26,7 @@ from config import OCR_MODEL, STORAGE_DIR
 MAX_PDF_BYTES = 60 * 1024 * 1024
 USER_AGENT = "MahaSandesh-knowledge/1.0"
 OCR_DPI = 200
+OCR_PARALLEL = 4  # pages read at once
 OCR_PROMPT_VERSION = "ocr-2"
 OCR_PROMPT = (
     "This image is one page of an official Maharashtra Government document. "
@@ -196,8 +198,9 @@ def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False) -> 
     usable, why = (False, "OCR forced") if force_ocr else judge_text_layer(layer)
     if usable:
         return [Page(i + 1, clean(t), "text") for i, t in enumerate(layer)], why
-    pages = []
-    for i in range(pdf.page_count):
-        has_content = layer[i].strip() or pdf[i].get_images() or pdf[i].get_drawings()
-        pages.append(Page(i + 1, ocr_page(page_image(pdf, i), ref=ref) if has_content else "", "ocr"))
-    return pages, why
+    # Images are made here, one at a time (PyMuPDF is not thread-safe); only the calls run in parallel.
+    images = [page_image(pdf, i) if (layer[i].strip() or pdf[i].get_images() or pdf[i].get_drawings()) else None
+              for i in range(pdf.page_count)]
+    with ThreadPoolExecutor(max_workers=OCR_PARALLEL, thread_name_prefix="ocr") as pool:
+        texts = list(pool.map(lambda image: ocr_page(image, ref=ref) if image else "", images))
+    return [Page(i + 1, text, "ocr") for i, text in enumerate(texts)], why

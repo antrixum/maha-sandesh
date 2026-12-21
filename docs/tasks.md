@@ -73,8 +73,20 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 - [x] **C.05 Passages** (§2.2, part of 2.04). Split by clause and paragraph. Each passage keeps its page, section, GR number, department and date.
   Done when: 10 GRs checked by hand have no passage cut mid-clause or with a wrong page.
   Done 21 Dec 2026 (`knowledge/passages.py`). Drops running headers, page footers and digital-signature stamps; cuts at the sections (title block, references, preamble, decision, notification, annexures, distribution list), then at clauses, lettered parts, bullets, paragraphs and tables; passages of about 300-1500 characters that never cross a section, prefer to end where a clause ends, and repeat a long table's header row. Each keeps its pages, section and clause ("४(अ).२"); GR number, department and date come from its document. Checked on 10 GRs (2 to 22 pages, tables, annexures, an English and Marathi notification): 131 passages, every page range right (checked automatically), no clause cut, the two full GRs read end to end. Clause labels are a best guess where OCR loses bold headings.
-- [ ] **C.06 Embedding** (new). Test `gemini-embedding-001` on our own data: do English questions find Marathi GRs? Choose the vector size, and store model and size with each passage. Add a command that re-indexes everything into a new collection and switches over when ready.
+- [x] **C.06 Embedding** (new). Test `gemini-embedding-001` on our own data: do English questions find Marathi GRs? Choose the vector size, and store model and size with each passage. Add a command that re-indexes everything into a new collection and switches over when ready.
   Done when: results for each option are written down, one is chosen, and a re-index runs without search going down.
+  Done 21 Dec 2026. Test: 20 questions about the 10 C.05 GRs (10 English, 10 Marathi, asking about content, not repeating titles), meaning search alone over their 132 passages. The right GR came first for all 20 in every option. Rank of the passage that holds the answer:
+
+  | Text embedded | Size | English: top 1 / top 3 / MRR | Marathi: top 1 / top 3 / MRR |
+  |---|---|---|---|
+  | passage only | 768 | 8 / 9 / 0.87 | 5 / 9 / 0.68 |
+  | passage only | 1536, 3072 | 7 / 9 / 0.82 | 5 / 9 / 0.68-0.70 |
+  | Marathi title + section + passage | **768** | **7 / 10 / 0.83** | **7 / 10 / 0.82** |
+  | Marathi title + section + passage | 1536, 3072 | 6 / 9 / 0.78 | 7 / 9 / 0.81 |
+  | English and Marathi titles + section + passage | 768-3072 | 5-6 / 10 / 0.72-0.78 | 5-6 / 9-10 / 0.72-0.76 |
+
+  Chosen: Marathi title + section + passage, 768 dimensions (`knowledge/embedding.py`, `EMBED_DIMS`). Bigger vectors did no better; asking for 768 gives the same vector as cutting 3072 down. So English questions do find Marathi GRs; the misses are near misses (the answer's neighbour in the same GR), which keyword search and the reranker (C.10) are there for. Cost: about $0.01 per 130 passages. `kb_chunks.embed_model` and `embed_dims` record each passage's embedding. `knowledge/reindex.py` fills `kb_chunks_v<next>` while search uses the old one, catches up under the index lock (`db.index_lock`), then moves the alias in one step and drops the old collection. Checked on AG2 against throwaway Postgres and Qdrant: 153 searches during a re-index, none failed or came back empty; a passage written halfway was caught up. Two fixes found on the way: embedding and OCR run 4 requests at once (Vertex takes one text per embedding request), and `ai._client` makes each Gemini client once under a lock (two threads making one each closed a client mid-request).
+  For C.07: write a document's passages while holding `db.index_lock()`; replaced passages get new ids; `kb_documents.title` is the Marathi subject from the GR's title block (the portal's English title goes in `title_en`).
 - [ ] **C.07 Indexing pipeline** (§2.2, rest of 2.04). Fetch, extract, split, embed, store. Skips unchanged files, retries failures, and can be stopped and resumed.
   Done when: running it twice adds nothing the second time, and a broken PDF is recorded as failed without stopping the rest.
 - [ ] **C.08 New GRs indexed as they arrive** (§2.3, was 2.06).

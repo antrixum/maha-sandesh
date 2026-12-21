@@ -1,11 +1,17 @@
 """v2's own Postgres (DATABASE_URL). Tables: db/migrations/002_knowledge.sql, which the
 API applies when it starts."""
+from contextlib import contextmanager
+
 from psycopg import connect, errors, sql
+from psycopg.rows import dict_row  # noqa: F401  (used by callers)
 from psycopg.types.json import Jsonb
 
 from config import DATABASE_URL
 
 INDEX_STATUSES = ("waiting", "processing", "indexed", "failed")
+# Held by whatever writes passages to the search index (the indexing pipeline, reindex.py),
+# so that a re-index can catch up and switch collections without missing a passage.
+INDEX_LOCK = 20_906
 MissingTable = errors.UndefinedTable
 
 
@@ -25,6 +31,17 @@ def insert(table: str, row: dict) -> None:
     )
     with connection() as conn:
         conn.execute(query, values)
+
+
+@contextmanager
+def index_lock():
+    """Waits for, then holds, the index lock until the block ends."""
+    with connection() as conn:
+        conn.execute("SELECT pg_advisory_lock(%s)", (INDEX_LOCK,))
+        try:
+            yield
+        finally:
+            conn.execute("SELECT pg_advisory_unlock(%s)", (INDEX_LOCK,))
 
 
 def document_counts() -> dict[str, int]:

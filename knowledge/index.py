@@ -105,6 +105,46 @@ def ensure_collection() -> None:
     db.update_collection_aliases([q.CreateAliasOperation(create_alias=q.CreateAlias(collection_name=first, alias_name=COLLECTION))])
 
 
+def live_collection(alias: str = COLLECTION) -> str | None:
+    """The collection the alias points to; None before the first one exists."""
+    return next((a.collection_name for a in client().get_aliases().aliases if a.alias_name == alias), None)
+
+
+def new_collection(dims: int, alias: str = COLLECTION) -> str:
+    """Creates kb_chunks_v<next> and returns its name; search keeps using the old one."""
+    taken = [int(m[1]) for c in client().get_collections().collections if (m := re.fullmatch(rf"{alias}_v(\d+)", c.name))]
+    name = f"{alias}_v{max(taken, default=0) + 1}"
+    create_collection(name, dims)
+    return name
+
+
+def switch(collection: str, alias: str = COLLECTION) -> str | None:
+    """Points the alias at the collection in one step; returns the one it pointed to before."""
+    old = live_collection(alias)
+    steps = [q.DeleteAliasOperation(delete_alias=q.DeleteAlias(alias_name=alias))] if old else []
+    steps.append(q.CreateAliasOperation(create_alias=q.CreateAlias(collection_name=collection, alias_name=alias)))
+    client().update_collection_aliases(steps)
+    return old
+
+
+def drop(collection: str) -> None:
+    client().delete_collection(collection)
+
+
+def point_ids(collection: str = COLLECTION) -> set[str]:
+    found, offset = set(), None
+    while True:
+        points, offset = client().scroll(collection, limit=1000, offset=offset, with_payload=False, with_vectors=False)
+        found.update(str(p.id) for p in points)
+        if offset is None:
+            return found
+
+
+def remove(ids: list[str], collection: str = COLLECTION) -> None:
+    if ids:
+        client().delete(collection, wait=True, points_selector=q.PointIdsList(points=ids))
+
+
 def passage_count() -> int:
     """Passages in the index; 0 before the first one is added."""
     db = client()
@@ -114,6 +154,18 @@ def passage_count() -> int:
 
 
 # ---- passages ------------------------------------------------------------
+
+def payload(doc: dict, lang: str | None = None) -> dict:
+    """A passage's filter fields, from its kb_documents row (as a dict)."""
+    published = doc.get("published_at")
+    return {
+        "doc_id": str(doc["doc_id"]), "source_id": doc["source_id"], "external_id": doc["external_id"],
+        "pillar": doc["pillar"], "doc_type": doc["doc_type"], "status": doc["status"],
+        "lang": lang or doc.get("lang"), "departments": list(doc.get("departments") or []),
+        "districts": list(doc.get("districts") or []),
+        "published_at": published.isoformat() if isinstance(published, date) else published,
+    }
+
 
 @dataclass
 class Passage:

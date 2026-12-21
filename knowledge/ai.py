@@ -2,9 +2,9 @@
 ai_usage with its tokens and cost. Do not call the Gemini client anywhere else.
 """
 import logging
+import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
-from functools import lru_cache
 
 import db
 from config import EMBED_MODEL
@@ -27,9 +27,17 @@ REGIONAL_SURCHARGE = 1.1  # Gemini 3 text models outside "global"; embeddings ha
 _writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ai-usage")
 
 
-@lru_cache(maxsize=2)
+_clients: dict[bool, object] = {}
+_clients_lock = threading.Lock()
+
+
 def _client(for_embeddings: bool):
-    return make_genai_client(for_embeddings=for_embeddings)
+    """One client of each kind, made once. Under a lock: threads calling at the same time must
+    not each make one, because a client nobody keeps is closed while its request is running."""
+    with _clients_lock:
+        if for_embeddings not in _clients:
+            _clients[for_embeddings] = make_genai_client(for_embeddings=for_embeddings)
+        return _clients[for_embeddings]
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int = 0, cached_tokens: int = 0, location: str = "global") -> float | None:
@@ -105,17 +113,25 @@ def generate(contents, *, purpose: str, model: str, config=None, prompt_version:
     return response, usage
 
 
+EMBED_PARALLEL = 4  # requests at once; gemini-embedding-001 on Vertex takes one text per request
+
+
 def embed(texts: list[str], *, purpose: str, task_type: str, dims: int | None = None, ref: str | None = None) -> tuple[list[list[float]], Usage]:
     """Vectors for the texts, in order, logged as one row. task_type: RETRIEVAL_DOCUMENT or RETRIEVAL_QUERY."""
     config: dict = {"task_type": task_type}
     if dims:
         config["output_dimensionality"] = dims
-    vectors: list[list[float]] = []
+
+    def one(text: str):
+        return _client(True).models.embed_content(model=EMBED_MODEL, contents=text, config=config).embeddings[0]
+
     with Usage(purpose, EMBED_MODEL, embedding_location(), None, ref) as usage:
-        for text in texts:  # gemini-embedding-001 on Vertex takes one text per request
-            result = _client(True).models.embed_content(model=EMBED_MODEL, contents=text, config=config)
-            item = result.embeddings[0]
-            vectors.append(list(item.values))
+        if len(texts) > 1:
+            with ThreadPoolExecutor(max_workers=EMBED_PARALLEL, thread_name_prefix="embed") as pool:
+                items = list(pool.map(one, texts))
+        else:
+            items = [one(text) for text in texts]
+        for item in items:
             if item.statistics and item.statistics.token_count is not None:
                 usage.count(item.statistics.token_count)
-    return vectors, usage
+    return [list(item.values) for item in items], usage
