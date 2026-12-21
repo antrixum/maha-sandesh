@@ -152,7 +152,7 @@ def ocr_page(image: bytes, *, ref: str | None = None) -> str:
 
     config = types.GenerateContentConfig(
         temperature=0,
-        max_output_tokens=8192,
+        max_output_tokens=32768,  # 8192 cut off two dense pages of 500 (C.09); a page that loops still stops
         media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH,
         thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL),
     )
