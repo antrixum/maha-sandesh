@@ -97,7 +97,11 @@ function Login({ notice, onSignIn }: { notice: string; onSignIn: (s: AdminSessio
 
 function ConsoleLayout({ onSignOut }: { onSignOut: () => void }) {
   const { pathname } = useLocation();
-  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  // Braces matter: newer browsers return a Promise from scrollTo, and React
+  // would call a returned value as the effect's cleanup and crash.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
   return (
     <>
       <header className="admin-header">
