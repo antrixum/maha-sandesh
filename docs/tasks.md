@@ -128,6 +128,18 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   Done when: a question about an Act cites the section.
 - [ ] **C.26 Supreme Court and Bombay High Court** (§2.4, was 2.10).
   Done when: a judgment is cited with its paragraph or page.
+
+**Legal pillar sources** (Law rows of [four-pillar-sources.xlsx](four-pillar-sources.xlsx); the S number is the sheet's No.). Each source is done when its access terms are recorded (C.22) and its documents are indexed and cited in chat.
+  - [ ] **S.01 GRs: National**: Gazette of India, https://egazette.gov.in/Default.aspx (C.24). Same link as S.03: confirm where national GRs are published, or merge with S.03
+  - [~] **S.02 GRs: State**: Maharashtra GR portal, https://gr.maharashtra.gov.in/1145/Government-Resolutions. Already scraped for alerts; indexing is C.04 to C.09, whole archive C.18
+  - [ ] **S.03 Gazette notifications: National**: Gazette of India, https://egazette.gov.in/Default.aspx (C.24)
+  - [ ] **S.04 Gazette notifications: State**: Maharashtra Gazette (DGPS), https://dgps.maharashtra.gov.in (C.24)
+  - [ ] **S.05 Supreme Court orders**: Supreme Court judgments, https://sci.gov.in/judgements-judgement-date (C.26)
+  - [ ] **S.06 High Court orders**: Bombay High Court order search, https://bombayhighcourt.nic.in/ord_qrywebcase.php (C.26)
+  - [ ] **S.07 Acts**: India Code, https://www.indiacode.nic.in/community-list (C.25)
+  - [ ] **S.08 Rules**: National Portal, Acts and Rules, https://india.gov.in/my-government/acts-and-rule (C.25)
+  - [ ] **S.09 Regulations**: National Portal, Acts and Rules, https://india.gov.in/my-government/acts-and-rule (C.25). Same link as S.08
+  - [ ] **S.10 Circulars**: Maharashtra government portal, https://www.maharashtra.gov.in/1145/Government-Resolutions (C.23). The link opens the GR list, not circulars: find the circulars page
 - [ ] **C.27 WhatsApp chat** (§2.6, was 2.17): a short answer plus a link to the full one. Needs 1.07, 1.08 and 1.11.
   Done when: a question from a test phone gets a cited answer and a working link.
 - [ ] **Gate 2:** citation completeness meets the agreed target; news licences cleared (X5).
@@ -213,10 +225,27 @@ All of it (2.01 to 2.20 and Gate 2) moved to the chat track above.
 
 ## Phase 3: Evidence, Practice and News
 
-- [ ] **3.01** Evidence connectors: Economic Surveys, NFHS, PLFS/NSS, SDG and NITI, Yojana/Kurukshetra (§3.1)
+- [ ] **3.01** Evidence connectors: Economic Surveys, NFHS, PLFS/NSS, SDG and NITI, Yojana/Kurukshetra (§3.1). One task per source below (Evidence rows of [four-pillar-sources.xlsx](four-pillar-sources.xlsx)); each is done when its access terms are recorded, its documents are indexed, and its figures go into `indicators` (3.02) where it has any.
+  - [ ] **S.11 Economic Survey: Union**: Economic Survey 2025-26, https://www.indiabudget.gov.in/economicsurvey/
+  - [ ] **S.12 Economic Survey: State**: Economic Survey of Maharashtra 2025-26 (PDF), https://mls.org.in/PDF2026/budjet/ESM_25_26_Eng%20Book.pdf. A single year's PDF: find where each year is published
+  - [ ] **S.13 NFHS survey rounds**: NFHS-6, https://rchiips.org/NFHS/nfhs6.shtml, and NFHS-5 fact sheets, https://rchiips.org/NFHS/factsheet_NFHS-5.shtml
+  - [ ] **S.14 NSS survey rounds**: MoSPI survey compendium (PDF), https://mospi.gov.in/sites/default/files/publication_reports/HSD%20Final%20Compendium.pdf. PLFS (§3.1) has no row yet
+  - [ ] **S.15 NITI Aayog reports**: https://www.niti.gov.in/reports
+  - [ ] **S.16 SDG India Index**: NITI Aayog SDG page, all editions, https://niti.gov.in/index.php/divisions/division/sustainable-development-goal
+  - [ ] **S.17 Yojana**: Publications Division archives, https://www.publicationsdivision.nic.in/journals/index.php?route=page%2Farchives
+  - [ ] **S.18 Kurukshetra**: Publications Division archives, same link as S.17
 - [ ] **3.02** `indicators` table and the lookup tool for answers: source, year, geography, definition (§3.1)
 - [ ] **3.03** Release alerts to the departments that own each indicator (§3.1)
-- [ ] **3.04** Practice connectors, source-type labels and the comparison table (§3.2)
+- [ ] **3.04** Practice connectors, source-type labels and the comparison table (§3.2). One task per source below (Practice rows of [four-pillar-sources.xlsx](four-pillar-sources.xlsx)); each is done when its access terms are recorded and its documents are indexed with a source-type label.
+  - [ ] **S.19 World Bank: best practices**: Open Knowledge Repository, https://openknowledge.worldbank.org/
+  - [ ] **S.20 Other MDBs: best practices**: ADB reports, https://www.adb.org/publications/reports
+  - [ ] **S.21 International case studies**: UN good practices in public governance (PDF), https://desapublications.un.org/file/1111/download
+  - [ ] **S.22 National case studies**: NITI Aayog best practices compendium 2023 (PDF), https://niti.gov.in/sites/default/files/2023-05/Best-Practices.pdf
+  - [ ] **S.23 State case studies**: NITI Aayog good practices resource book 2015 (PDF), https://www.niti.gov.in/sites/default/files/2019-01/Resource_Book_on_Good_Practices.pdf
+  - [ ] **S.24 Programme evaluations**: 3ie impact evaluations, https://3ieimpact.org/evidence-hub/publications/impact-evaluations, and World Bank Independent Evaluation Group, https://ieg.worldbankgroup.org/node/97
+  - [ ] **S.25 Documented practice**: ADB South Asia working papers, https://www.adb.org/publications/series/south-asia-working-papers?page=1
+  - [ ] **S.26 Relevant news extracts: global**: current reports by UN agencies, https://www.un.org/en/media/accreditation/reports.shtml. Labelled as news feature
+  - [ ] **S.27 Relevant news extracts: local**: News On AIR, https://www.newsonair.gov.in. Labelled as news feature; check its terms with X5
 - [ ] **3.05** News ingestion at 5:00 am. Needs X5 (§3.3)
 - [ ] **3.06** News processing: clusters, tags, tone, topic trend, links to GRs (§3.3)
 - [ ] **3.07** Topic-to-department map, editable in admin; followed topics (§3.4)
@@ -229,7 +258,22 @@ All of it (2.01 to 2.20 and Gate 2) moved to the chat track above.
 
 ## Phase 4: Research and decision briefs
 
-- [ ] **4.01** Open-access research connectors; licensed journals only under agreement. Needs X6 (§4.1)
+- [ ] **4.01** Open-access research connectors; licensed journals only under agreement. Needs X6 (§4.1). One task per source below (Research rows of [four-pillar-sources.xlsx](four-pillar-sources.xlsx)); each is done when its access terms are recorded and its documents are indexed with a quality grade (4.02). "Test before sharing" is the sheet's note: the link needs checking first.
+  - [ ] **S.28 Lancet**: Lancet Regional Health Southeast Asia, https://www.thelancet.com/journals/lansea/home. Test before sharing; licensed journal
+  - [ ] **S.29 Nature**: research articles, https://www.nature.com/nature/research-articles. Test before sharing; licensed journal
+  - [ ] **S.30 Science**: https://www.science.org/journal/science. Test before sharing; licensed journal
+  - [ ] **S.31 BMJ**: BMJ research, https://www.bmj.com/research. Licensed journal
+  - [ ] **S.32 JAMA**: https://jamanetwork.com/journals/jama. Test before sharing; licensed journal
+  - [ ] **S.33 WHO research**: WHO IRIS repository, https://iris.who.int
+  - [ ] **S.34 WHO guidance**: WHO guidelines, https://www.who.int/publications/guidelines/en/
+  - [ ] **S.35 WHO evidence reviews**: Alliance for Health Policy and Systems Research, https://ahpsr.who.int/publications/i. The link looks cut short: check it
+  - [ ] **S.36 UNICEF**: UNICEF reports, https://www.unicef.org/reports
+  - [ ] **S.37 UNDP**: UNDP India publications, https://www.undp.org/india/publications
+  - [ ] **S.38 UNESCO**: UNESDOC digital library, https://unesdoc.unesco.org
+  - [ ] **S.39 WEF**: WEF reports, https://www.weforum.org/reports
+  - [ ] **S.40 TISS**: working paper series, https://tiss.ac.in/view/6/research/tiss-working-paper-series/, and Indian Journal of Social Work, https://journals.tiss.ac.in/ijsw/index.php/ijsw/issue/archive
+  - [ ] **S.41 IISc**: IISc ePrints, https://eprints.iisc.ac.in/
+  - [ ] **S.42 IIMs**: IIM Ahmedabad working papers, https://econpapers.repec.org/paper/iimiimawp/. Test before sharing
 - [ ] **4.02** Research quality grading (§4.2)
 - [ ] **4.03** Global report scanning with page-numbered alerts (§4.3)
 - [ ] **4.04** Decision brief: WhatsApp short form, portal page, Word and PDF export (§4.4)
