@@ -8,6 +8,7 @@ Internal only: the API calls it, nginx never does.
   POST /pipeline/pause, /pipeline/resume, /pipeline/queue, /pipeline/documents/{id}/run,
        /pipeline/settings (auto_queue on or off)
   POST /search           {"question", "limit"}: the GRs and passages that answer it (search.py)
+  POST /answer           {"question"}: a cited answer, checked before it is returned (answer.py)
 """
 import hmac
 import logging
@@ -23,6 +24,7 @@ import config
 import db
 import index
 import pipeline
+import answer
 import search
 from genai_client import describe_backend, gemini_configured
 
@@ -152,3 +154,8 @@ async def pipeline_run_again(doc_id: str) -> dict:
 async def search_route(question: str = Body(..., embed=True, min_length=2, max_length=1000),
                        limit: int = Body(5, embed=True, ge=1, le=20)) -> dict:
     return await run_in_threadpool(search.search, question.strip(), limit)
+
+
+@app.post("/answer", dependencies=[Depends(require_key)])
+async def answer_route(question: str = Body(..., embed=True, min_length=2, max_length=1000)) -> dict:
+    return await run_in_threadpool(answer.answer, question.strip())
