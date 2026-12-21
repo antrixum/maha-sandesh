@@ -10,6 +10,7 @@ exact. Scanned PDFs have no text layer and take the same OCR path.
 The result goes to kb_pages, so splitting again never repeats paid OCR.
 """
 import hashlib
+import logging
 import re
 import threading
 import unicodedata
@@ -20,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import fitz  # PyMuPDF
+
+log = logging.getLogger("knowledge.extract")
 
 import ai
 from config import OCR_MODEL, STORAGE_DIR
@@ -147,22 +150,42 @@ def page_image(pdf: fitz.Document, index: int, dpi: int = OCR_DPI) -> bytes:
     return pdf[index].get_pixmap(dpi=dpi, colorspace=fitz.csGRAY).tobytes("png")
 
 
+# The model sometimes repeats itself until it runs out of room (a table's ruling line drawn
+# for 500,000 characters, C.09). A run like that at the end of a page is cut off.
+_LOOP = re.compile(r"(.{1,40}?)\1{15,}\s*$", re.S)
+OCR_TRIES = ((0.0, 8192), (0.4, 8192))  # temperature, output limit: a little randomness usually breaks a loop
+
+
+def without_loop(text: str) -> str | None:
+    """The text before a repetition that runs to its end, or None if it does not end in one."""
+    tail_from = max(0, len(text) - 20_000)
+    found = _LOOP.search(text, tail_from)
+    return text[:found.start()].rstrip() if found else None
+
+
 def ocr_page(image: bytes, *, ref: str | None = None) -> str:
     from google.genai import types
 
-    config = types.GenerateContentConfig(
-        temperature=0,
-        max_output_tokens=32768,  # 8192 cut off two dense pages of 500 (C.09); a page that loops still stops
-        media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH,
-        thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL),
-    )
     contents = [types.Part.from_bytes(data=image, mime_type="image/png"), OCR_PROMPT]
-    response, _ = ai.generate(contents, purpose="ocr", model=OCR_MODEL, config=config, prompt_version=OCR_PROMPT_VERSION, ref=ref)
-    candidate = (response.candidates or [None])[0]
-    reason = str(getattr(candidate, "finish_reason", "") or "")
-    if reason and not reason.endswith(("STOP", "FINISH_REASON_UNSPECIFIED")):
-        raise ExtractError(f"OCR stopped early ({reason})")
-    return clean(response.text or "")
+    for attempt, (temperature, limit) in enumerate(OCR_TRIES, start=1):
+        config = types.GenerateContentConfig(
+            temperature=temperature,
+            max_output_tokens=limit,
+            media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH,
+            thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL),
+        )
+        response, _ = ai.generate(contents, purpose="ocr", model=OCR_MODEL, config=config, prompt_version=OCR_PROMPT_VERSION, ref=ref)
+        candidate = (response.candidates or [None])[0]
+        reason = str(getattr(candidate, "finish_reason", "") or "")
+        text = response.text or ""
+        if not reason or reason.endswith(("STOP", "FINISH_REASON_UNSPECIFIED")):
+            return clean(text)
+        if not reason.endswith("MAX_TOKENS"):
+            raise ExtractError(f"OCR stopped early ({reason})")
+        if attempt == len(OCR_TRIES) and (kept := without_loop(text)) is not None:
+            log.warning("OCR of a page of %s repeated itself; kept the %d characters before the repetition", ref, len(kept))
+            return clean(kept)
+    raise ExtractError(f"OCR stopped early ({reason})")
 
 
 # A space before a vowel sign, anusvara or virama is never right; some text layers

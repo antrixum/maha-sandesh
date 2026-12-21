@@ -3,6 +3,7 @@ import hashlib
 import io
 import tempfile
 import unittest
+from types import SimpleNamespace
 import urllib.error
 from pathlib import Path
 from unittest.mock import patch
@@ -149,6 +150,35 @@ class Extract(unittest.TestCase):
             extract.extract(b"%PDF-1.4 not really")
         with self.assertRaises(extract.ExtractError):
             extract.extract(b"")
+
+
+class OcrLoops(unittest.TestCase):
+    """A page whose OCR repeats itself to the output limit (C.09)."""
+
+    def reply(self, text, reason):
+        return SimpleNamespace(text=text, candidates=[SimpleNamespace(finish_reason=reason)]), None
+
+    def test_retries_then_keeps_the_text_before_the_loop(self):
+        looped = "शासन निर्णय क्रमांक: १\n| अ | ब |\n" + "-" * 5000
+        with patch("ai.generate", side_effect=[self.reply(looped, "MAX_TOKENS")] * 2) as gen:
+            text = extract.ocr_page(b"png", ref="gr")
+        self.assertEqual(gen.call_count, 2)
+        self.assertIn("शासन निर्णय", text)
+        self.assertNotIn("-----", text)
+
+    def test_second_try_that_finishes_is_used(self):
+        with patch("ai.generate", side_effect=[self.reply("x" * 9000, "MAX_TOKENS"), self.reply("पूर्ण पान", "STOP")]):
+            self.assertEqual(extract.ocr_page(b"png"), "पूर्ण पान")
+
+    def test_cut_off_without_a_loop_still_fails(self):
+        prose = " ".join(f"वाक्य {n}" for n in range(3000))
+        with patch("ai.generate", side_effect=[self.reply(prose, "MAX_TOKENS")] * 2):
+            with self.assertRaises(extract.ExtractError):
+                extract.ocr_page(b"png")
+
+    def test_without_loop(self):
+        self.assertIsNone(extract.without_loop("साधा मजकूर"))
+        self.assertEqual(extract.without_loop("मजकूर " + "ab" * 100), "मजकूर")
 
 
 if __name__ == "__main__":
