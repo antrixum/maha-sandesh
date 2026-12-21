@@ -4,7 +4,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 **How we track:** `[ ]` to do, `[~]` started or partly built, `[x]` ~~done~~. A task is ticked only when its "Done when" check has passed. The tick line gets the date and commit. "Built" items below were checked in the code on 18 Dec 2026, not tested on the live site.
 
-**Next task: C.04** (C.01 and C.02 are checked once v2's own Postgres is running on AG2)
+**Next task: C.04**
 
 **Branch:** all work happens on `v2`. `main` stays untouched.
 
@@ -53,11 +53,10 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 
 ### Step 1: Foundation
 
-- [~] **C.01 Migration `db/migrations/002_knowledge.sql`** (§2.1, was 2.03). Tables `kb_sources`, `kb_documents`, `kb_pages`, `kb_chunks`, `kb_relations`, `ai_usage` in v2's own Postgres.
-  Written and tested on a local Postgres (18 Dec 2026); waiting for you to run it.
-  Done when: the API has applied it on AG2 (`docker logs mahasandesh2-api` lists it) and a test row saves in each table.
-- [~] **C.02 Knowledge service** (§2.1, was 2.01). `knowledge/`: FastAPI, Dockerfile, internal key, `/health`, CI build and hub entry, for v2 only. Every Gemini call is logged to `ai_usage` with tokens and cost.
-  Running on AG1 since 18 Dec 2026; key checks, the API connection and real Gemini calls work. Moved to AG2 on 21 Dec 2026. Still to do: C.01 on AG2, then `docker exec mahasandesh2-knowledge python check_ai.py` must say `logged: True` twice.
+- [x] **C.01 Migration `db/migrations/002_knowledge.sql`** (§2.1, was 2.03). Tables `kb_sources`, `kb_documents`, `kb_pages`, `kb_chunks`, `kb_relations`, `ai_usage` in v2's own Postgres.
+  Applied by the API on AG2 on 21 Dec 2026; a test row saved in each table (in a rolled-back transaction).
+- [x] **C.02 Knowledge service** (§2.1, was 2.01). `knowledge/`: FastAPI, Dockerfile, internal key, `/health`, CI build and hub entry, for v2 only. Every Gemini call is logged to `ai_usage` with tokens and cost.
+  Running on AG1 since 18 Dec 2026; key checks, the API connection and real Gemini calls work. Moved to AG2 on 21 Dec 2026, where `check_ai.py` logged both calls to `ai_usage` (done 21 Dec 2026).
   Done when: it runs on AG1, the API can reach it, the public cannot, and System health shows it.
 - [x] ~~**C.03 Qdrant on AG1** (§2.1, was 2.02) with its own volume, not public. Collection `kb_chunks` with meaning and keyword vectors, and filters for department, district, date, source type and status~~ (18 Dec 2026, `a98855d`; a test passage was found both ways on the server, also after a restart)
 
