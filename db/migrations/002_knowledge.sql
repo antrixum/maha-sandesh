@@ -1,11 +1,5 @@
--- 001: knowledge base for the cited chat (task C.01, docs/tasks.md)
---
--- Run once in the Supabase SQL Editor, then run 001_knowledge_check.sql.
--- Safe to run again: it only creates what is missing, and touches no existing table.
---
--- Every table is created twice: <name> (production) and "<name>-staging" (APP_ENV
--- other than production, which includes the v2 site), like gov-res. {s} below
--- stands for that suffix.
+-- 002: knowledge base for the cited chat (task C.01, docs/tasks.md), in v2's own Postgres.
+-- Applied by the API at start-up like every file here (api/migrate.js).
 --
 --   kb_sources    where documents come from, and whether we may use them
 --   kb_documents  one row per document (a GR, an Act, an uploaded circular)
@@ -13,26 +7,8 @@
 --   kb_chunks     the passages that are searched and cited; id = the Qdrant point id
 --   kb_relations  which document amends, supersedes, withdraws or cites which
 --   ai_usage      one row per AI call, with tokens and cost
---
--- Only the backend (service role) can read or write them.
 
-BEGIN;
-
-CREATE OR REPLACE FUNCTION public.kb_touch_updated_at() RETURNS trigger
-LANGUAGE plpgsql SET search_path = '' AS $fn$
-BEGIN
-  NEW.updated_at := now();
-  RETURN NEW;
-END;
-$fn$;
-
-DO $migration$
-DECLARE
-  s   text;
-  t   text;
-  ddl text := $ddl$
-
-CREATE TABLE IF NOT EXISTS public."kb_sources{s}" (
+CREATE TABLE kb_sources (
   id             text PRIMARY KEY,                 -- e.g. 'maharashtra-gr'
   name           text NOT NULL,
   pillar         text NOT NULL CHECK (pillar IN ('legal', 'evidence', 'practice', 'research', 'news')),
@@ -47,9 +23,9 @@ CREATE TABLE IF NOT EXISTS public."kb_sources{s}" (
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS public."kb_documents{s}" (
+CREATE TABLE kb_documents (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  source_id       text NOT NULL REFERENCES public."kb_sources{s}" (id),
+  source_id       text NOT NULL REFERENCES kb_sources (id),
   external_id     text NOT NULL,                   -- the source's own number; the 18-digit number for a GR
   pillar          text NOT NULL CHECK (pillar IN ('legal', 'evidence', 'practice', 'research', 'news')),
   doc_type        text NOT NULL,                   -- gr, circular, act, rule, notification, judgment, report...
@@ -80,22 +56,22 @@ CREATE TABLE IF NOT EXISTS public."kb_documents{s}" (
   updated_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (source_id, external_id)
 );
-CREATE INDEX IF NOT EXISTS "kb_documents_index_status{s}" ON public."kb_documents{s}" (index_status, created_at);
-CREATE INDEX IF NOT EXISTS "kb_documents_external_id{s}" ON public."kb_documents{s}" (external_id);
-CREATE INDEX IF NOT EXISTS "kb_documents_published_at{s}" ON public."kb_documents{s}" (published_at DESC);
-CREATE INDEX IF NOT EXISTS "kb_documents_departments{s}" ON public."kb_documents{s}" USING gin (departments);
+CREATE INDEX kb_documents_index_status ON kb_documents (index_status, created_at);
+CREATE INDEX kb_documents_external_id ON kb_documents (external_id);
+CREATE INDEX kb_documents_published_at ON kb_documents (published_at DESC);
+CREATE INDEX kb_documents_departments ON kb_documents USING gin (departments);
 
-CREATE TABLE IF NOT EXISTS public."kb_pages{s}" (
-  doc_id  uuid NOT NULL REFERENCES public."kb_documents{s}" (id) ON DELETE CASCADE,
+CREATE TABLE kb_pages (
+  doc_id  uuid NOT NULL REFERENCES kb_documents (id) ON DELETE CASCADE,
   page_no integer NOT NULL CHECK (page_no >= 1),
   text    text NOT NULL,                           -- '' for a blank page
   method  text NOT NULL CHECK (method IN ('text', 'ocr')),
   PRIMARY KEY (doc_id, page_no)
 );
 
-CREATE TABLE IF NOT EXISTS public."kb_chunks{s}" (
+CREATE TABLE kb_chunks (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(), -- also the Qdrant point id
-  doc_id      uuid NOT NULL REFERENCES public."kb_documents{s}" (id) ON DELETE CASCADE,
+  doc_id      uuid NOT NULL REFERENCES kb_documents (id) ON DELETE CASCADE,
   chunk_no    integer NOT NULL CHECK (chunk_no >= 0),     -- order within the document
   page_from   integer NOT NULL CHECK (page_from >= 1),
   page_to     integer NOT NULL,
@@ -112,12 +88,12 @@ CREATE TABLE IF NOT EXISTS public."kb_chunks{s}" (
   CHECK (page_to >= page_from)
 );
 
-CREATE TABLE IF NOT EXISTS public."kb_relations{s}" (
+CREATE TABLE kb_relations (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  from_doc     uuid NOT NULL REFERENCES public."kb_documents{s}" (id) ON DELETE CASCADE,
+  from_doc     uuid NOT NULL REFERENCES kb_documents (id) ON DELETE CASCADE,
   type         text NOT NULL CHECK (type IN ('amends', 'supersedes', 'withdraws', 'refers_to', 'cites')),
   to_ref       text NOT NULL,                      -- the other document as from_doc names it
-  to_doc       uuid REFERENCES public."kb_documents{s}" (id) ON DELETE SET NULL, -- NULL = we do not have it
+  to_doc       uuid REFERENCES kb_documents (id) ON DELETE SET NULL, -- NULL = we do not have it
   confidence   numeric(4,3) CHECK (confidence BETWEEN 0 AND 1),
   evidence     text,                               -- the sentence that says so
   page_no      integer,
@@ -128,10 +104,10 @@ CREATE TABLE IF NOT EXISTS public."kb_relations{s}" (
   UNIQUE (from_doc, type, to_ref),
   CHECK (to_doc IS DISTINCT FROM from_doc)
 );
-CREATE INDEX IF NOT EXISTS "kb_relations_to_doc{s}" ON public."kb_relations{s}" (to_doc);
-CREATE INDEX IF NOT EXISTS "kb_relations_to_ref{s}" ON public."kb_relations{s}" (to_ref);
+CREATE INDEX kb_relations_to_doc ON kb_relations (to_doc);
+CREATE INDEX kb_relations_to_ref ON kb_relations (to_ref);
 
-CREATE TABLE IF NOT EXISTS public."ai_usage{s}" (
+CREATE TABLE ai_usage (
   id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   created_at     timestamptz NOT NULL DEFAULT now(),
   service        text NOT NULL,                    -- knowledge, worker, translator
@@ -146,36 +122,13 @@ CREATE TABLE IF NOT EXISTS public."ai_usage{s}" (
   error          text,
   ref            text                              -- what it was for, e.g. a document id; never a phone number
 );
-CREATE INDEX IF NOT EXISTS "ai_usage_created_at{s}" ON public."ai_usage{s}" (created_at DESC);
+CREATE INDEX ai_usage_created_at ON ai_usage (created_at DESC);
 
-DROP TRIGGER IF EXISTS kb_touch ON public."kb_sources{s}";
-CREATE TRIGGER kb_touch BEFORE UPDATE ON public."kb_sources{s}"
-  FOR EACH ROW EXECUTE FUNCTION public.kb_touch_updated_at();
-DROP TRIGGER IF EXISTS kb_touch ON public."kb_documents{s}";
-CREATE TRIGGER kb_touch BEFORE UPDATE ON public."kb_documents{s}"
-  FOR EACH ROW EXECUTE FUNCTION public.kb_touch_updated_at();
+CREATE TRIGGER kb_touch BEFORE UPDATE ON kb_sources
+  FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+CREATE TRIGGER kb_touch BEFORE UPDATE ON kb_documents
+  FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
 
-INSERT INTO public."kb_sources{s}" (id, name, pillar, base_url, enabled) VALUES
+INSERT INTO kb_sources (id, name, pillar, base_url, enabled) VALUES
   ('maharashtra-gr', 'Maharashtra Government Resolutions', 'legal', 'https://gr.maharashtra.gov.in', true),
-  ('admin-upload', 'Uploaded in the admin console', 'legal', NULL, true)
-ON CONFLICT (id) DO NOTHING;
-
-$ddl$;
-BEGIN
-  FOREACH s IN ARRAY ARRAY['', '-staging'] LOOP
-    EXECUTE replace(ddl, '{s}', s);
-
-    -- Row level security with no policy shuts out the public (anon) and signed-in
-    -- keys; the service role bypasses it.
-    FOREACH t IN ARRAY ARRAY['kb_sources', 'kb_documents', 'kb_pages', 'kb_chunks', 'kb_relations', 'ai_usage'] LOOP
-      EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t || s);
-      EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, anon, authenticated', t || s);
-      EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO service_role', t || s);
-    END LOOP;
-  END LOOP;
-END;
-$migration$;
-
-COMMIT;
-
-NOTIFY pgrst, 'reload schema';
+  ('admin-upload', 'Uploaded in the admin console', 'legal', NULL, true);

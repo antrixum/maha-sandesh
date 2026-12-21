@@ -61,7 +61,7 @@ export function describeServices(h: Health): Service[] {
     {
       name: "Database", what: "Subscribers and GRs", icon: "database",
       ...(h.database.ok
-        ? { status: "Working", detail: `${plural(h.database.users, "subscriber")}, ${plural(h.database.grs, "GR")} stored`, meta: `Supabase · ${h.database.usersTable}, ${h.database.grTable}` }
+        ? { status: "Working", detail: `${plural(h.database.users, "subscriber")}, ${plural(h.database.grs, "GR")} stored`, meta: `Postgres · ${h.database.usersTable}, ${h.database.grTable}` }
         : { status: "Down", detail: h.database.error, meta: "" }),
     },
     ...(h.knowledge ? [{ name: "Knowledge base", what: "Search index behind the chat", icon: "search" as const, ...knowledgeReport(h.knowledge) }] : []),

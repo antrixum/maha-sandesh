@@ -13,7 +13,7 @@ import {
 } from "../domain/resolution.js";
 import {
   findExistingReferenceIds,
-  isSupabaseConfigured,
+  isDatabaseConfigured,
   syncNewResolutionRecords,
   syncScrapedResolutions,
   toGovernmentResolutionRecord,
@@ -157,13 +157,13 @@ async function scrapeResolutions(options: {
   let earlyStopped = false;
   let consecutiveKnownPages = 0;
   const canUseDatabaseEarlyStop =
-    options.earlyStopEnabled && isSupabaseConfigured();
+    options.earlyStopEnabled && isDatabaseConfigured();
 
   log.info("Launching browser");
   if (canUseDatabaseEarlyStop) {
     log.info(`Early-stop enabled (streak ${options.earlyStopStreak})`);
   } else if (options.earlyStopEnabled) {
-    log.warn("Early-stop requested but Supabase is not configured");
+    log.warn("Early-stop requested but the database is not configured");
   }
 
   const browser = await chromium.launch({ headless: true });
@@ -383,9 +383,7 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
     ...process.env,
     PYTHONUNBUFFERED: "1",
     APP_ENV: config.environment,
-    SUPABASE_URL: config.supabase?.url || process.env.SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY: config.supabase?.serviceRoleKey || process.env.SUPABASE_SERVICE_ROLE_KEY,
-    SUPABASE_GOVT_RES_TABLE: config.supabase?.resolutionsTable || (config.isProduction ? "gov-res" : "gov-res-staging"),
+    DATABASE_URL: config.database?.url || "",
   };
 
   const serverProcess = spawn(uvicornPath, ["api:app", "--port", "8000"], {
@@ -499,7 +497,7 @@ export async function scrapeAndSyncResolutions(): Promise<ScrapeSyncResult> {
 
     await prepareWhatsAppForNotifications();
 
-    log.info("Starting Supabase sync");
+    log.info("Starting database sync");
     const newCount = await syncNewResolutionRecords(toResolutionRecords(resolutions));
     log.info("Run complete");
     return {
@@ -528,7 +526,7 @@ export async function syncResolutionsFromFile(): Promise<ScrapeSyncResult> {
 
   await prepareWhatsAppForNotifications();
 
-  log.info("Starting Supabase sync");
+  log.info("Starting database sync");
   const newCount = await syncScrapedResolutions(resolutions);
   log.info("Sync-only run complete");
   return {

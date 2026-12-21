@@ -9,7 +9,7 @@
 
 * **34 Ministry Explorer:** Instant search across all 34 ministries with Marathi & English subject categorization.
 * **5D AI Intelligence:** Real-time extraction of Intent (Tenders, Subsidies, Fund Sanctions, Service Rules), Audience Scope, Target Beneficiary, and Geography.
-* **Secure Web Service Backend:** Node.js Express server (`server.js`) that safely interfaces with Supabase (`gov-users-v2`) using your `SUPABASE_SERVICE_ROLE_KEY`.
+* **Secure Web Service Backend:** Node.js Express server (`server.js`) that stores subscribers and GRs in Postgres (`DATABASE_URL`; v2 runs its own, see `docs/POSTGRES.md`).
 * **Same-origin API / AdBlocker Free:** The browser talks to same-origin relative endpoints (`/api/auth/*`, `/api/preferences`), avoiding `Failed to fetch` errors caused by adblockers/Brave shields. (The API itself still enables permissive CORS for standalone static hosting.)
 * **WhatsApp Notification Stream:** Real-time smartphone simulator demonstrating exact message formatting before subscribing.
 
@@ -25,8 +25,8 @@ Each folder deploys on its own:
 | `translator/` | Gemini Marathi→English GR translation service (HTTP) and its output files | Python 3 |
 | `web/` | React + TypeScript app (Vite): public portal at `/`, admin console at `/admin` | Node ≥ 22.22 to build; static output |
 | `knowledge/` | Search index and cited answers behind the chat (HTTP, internal only; v2 only for now) | Python 3.12 |
-| `worker/` | Background worker: scrapes new GRs, classifies them with Gemini, stores them in Supabase and sends WhatsApp alerts. Runs as a single container on AG1 | Node + Python 3 |
-| `db/` | Supabase users-table schema shared by `api/` and `worker/` | SQL |
+| `worker/` | Background worker: scrapes new GRs, classifies them with Gemini, stores them in Postgres and sends WhatsApp alerts. Runs as a single container on AG2 | Node + Python 3 |
+| `db/` | Postgres migrations shared by `api/`, `worker/` and `knowledge/`; the API applies them when it starts | SQL |
 
 `npm run build` in `web/` writes `web/dist/`. To host it apart from the API, build with `VITE_API_BASE=https://api.example.com` and send unknown paths to `index.html`.
 
@@ -51,9 +51,9 @@ cd worker && npm install && npm run install:browsers && npm run python:install &
 
 ---
 
-## 🌐 Production: Docker on AG1 (https://mahasandesh.antrixum.com)
+## 🌐 Production: Docker on AG2 (https://mahasandesh.antrixum.com)
 
-Production runs as three containers on **app-group-1 (AG1)**. The stack definition (compose service, nginx vhost, TLS) lives in [`antrixum/central-deployment-hub`](https://github.com/antrixum/central-deployment-hub) under `app-group-1/`.
+Production runs as three containers on **app-group-2 (AG2, 165.232.187.167; moved from AG1 on 21 Dec 2026)**. The stack definition (compose service, nginx vhost, TLS) lives in [`antrixum/central-deployment-hub`](https://github.com/antrixum/central-deployment-hub) under `app-group-2/`.
 
 | Container | Image | Built from | Notes |
 |---|---|---|---|
@@ -70,15 +70,15 @@ Every push to `main`:
 1. detects which services changed (`api/`, `web/` → api; `translator/`; `worker/`)
 2. runs the checks (API syntax, translator compile, worker typecheck + build + matching tests)
 3. builds and pushes only the changed images as `:main` and `:sha-<commit>`
-4. SSHes to AG1 and runs `docker compose pull` + `up -d --no-deps` for the three mahasandesh containers. Only containers whose image changed are recreated; nginx and the other AG1 apps aren't touched. It then waits for the health checks and calls `https://mahasandesh.antrixum.com/health` and `/api/health` through nginx.
+4. SSHes to AG2 and runs `docker compose pull` + `up -d --no-deps` for the three mahasandesh containers. Only containers whose image changed are recreated; nginx and the other AG2 apps aren't touched. It then waits for the health checks and calls `https://mahasandesh.antrixum.com/health` and `/api/health` through nginx.
 
 "Run workflow" by hand rebuilds everything; tick **deploy_only** to just redeploy the current `:main` images.
 
-Repo secrets: `AG1_SERVER_IP`, `AG1_SERVER_USER`, `AG1_SERVER_PASSWORD` (same as central-deployment-hub), optional `CR_PAT`.
+Repo secrets: `AG2_SERVER_IP`, `AG2_SERVER_USER`, `AG2_SERVER_PASSWORD` (same as central-deployment-hub), optional `CR_PAT`.
 
 ### Configuration on the server
 
-Secrets are never in git. Each container reads `/root/mahasandesh-<service>.env` on AG1 (`chmod 600`), which the hub's "Deploy App Group 1" workflow copies next to the compose file. Templates: [`deploy/env/`](deploy/env/). `TRANSLATOR_API_KEY` must be the same in the api and translator files.
+Secrets are never in git. Each container reads `/root/mahasandesh-<service>.env` on AG2 (`chmod 600`), which the hub's "Deploy App Group 2" workflow copies next to the compose file. Templates: [`deploy/env/`](deploy/env/). `TRANSLATOR_API_KEY` must be the same in the api and translator files.
 
 ### WhatsApp login
 

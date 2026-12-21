@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import ai  # noqa: E402
 import config  # noqa: E402
+import db  # noqa: E402
 import server  # noqa: E402
 
 http = TestClient(server.app)
@@ -42,16 +43,16 @@ class Status(unittest.TestCase):
     def test_reports_counts(self):
         with patch("db.document_counts", return_value={"waiting": 0, "processing": 0, "indexed": 3, "failed": 1}):
             body = http.get("/internal/status", headers=KEY).json()
-        self.assertEqual(body["database"], {"ok": True, "table": "kb_documents-staging",
+        self.assertEqual(body["database"], {"ok": True, "table": "kb_documents",
                                             "documents": {"waiting": 0, "processing": 0, "indexed": 3, "failed": 1}})
         self.assertEqual(body["index"], {"ok": True, "passages": 40})
         self.assertTrue(body["ai"]["ok"])
 
     def test_says_when_the_migration_was_not_run(self):
-        with patch("db.document_counts", side_effect=Exception("{'code': 'PGRST205'}")):
+        with patch("db.document_counts", side_effect=db.MissingTable('relation "kb_documents" does not exist')):
             response = http.get("/internal/status", headers=KEY)
         self.assertEqual(response.status_code, 200)
-        self.assertIn("001_knowledge.sql", response.json()["database"]["error"])
+        self.assertIn("002_knowledge.sql", response.json()["database"]["error"])
 
     def test_a_slow_database_does_not_hold_up_the_answer(self):
         with patch.object(server, "CHECK_SECONDS", 0.05), patch("db.document_counts", side_effect=lambda: time.sleep(0.3)):
@@ -68,16 +69,16 @@ class Status(unittest.TestCase):
 
 class UsageLog(unittest.TestCase):
     def setUp(self):
-        self.rows = MagicMock()
+        self.insert = MagicMock()
         self.gemini = MagicMock()
-        for target, value in (("db.rows", self.rows), ("ai._client", lambda _embeddings: self.gemini)):
+        for target, value in (("db.insert", self.insert), ("ai._client", lambda _embeddings: self.gemini)):
             patcher = patch(target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
 
     def logged(self) -> dict:
-        self.rows.assert_called_with("ai_usage")
-        return self.rows.return_value.insert.call_args.args[0]
+        self.assertEqual(self.insert.call_args.args[0], "ai_usage")
+        return self.insert.call_args.args[1]
 
     def test_text_call(self):
         self.gemini.models.generate_content.return_value = NS(text="OK", usage_metadata=NS(
@@ -96,7 +97,7 @@ class UsageLog(unittest.TestCase):
         self.assertTrue(usage.saved.result(5))
         self.assertEqual(len(vectors), 2)
         self.assertEqual((self.logged()["input_tokens"], self.logged()["cost_usd"]), (1_000_000, 0.15))
-        self.rows.return_value.insert.assert_called_once()
+        self.insert.assert_called_once()
 
     def test_failed_call_is_logged_and_still_raises(self):
         self.gemini.models.generate_content.side_effect = RuntimeError("quota")
@@ -107,7 +108,7 @@ class UsageLog(unittest.TestCase):
         self.assertEqual((row["ok"], row["error"], row["cost_usd"]), (False, "quota", None))
 
     def test_a_logging_failure_does_not_break_the_call(self):
-        self.rows.side_effect = RuntimeError("database down")
+        self.insert.side_effect = RuntimeError("database down")
         self.gemini.models.generate_content.return_value = NS(text="OK", usage_metadata=None)
         with self.assertLogs("knowledge.ai", "ERROR"):
             response, usage = ai.generate("hi", purpose="answer", model="gemini-3.1-flash-lite")

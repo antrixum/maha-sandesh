@@ -1,28 +1,34 @@
-"""Supabase access, with the service-role key. Tables: db/migrations/001_knowledge.sql."""
-from functools import lru_cache
+"""v2's own Postgres (DATABASE_URL). Tables: db/migrations/002_knowledge.sql, which the
+API applies when it starts."""
+from psycopg import connect, errors, sql
+from psycopg.types.json import Jsonb
 
-from config import SUPABASE_KEY, SUPABASE_URL, table
+from config import DATABASE_URL
 
 INDEX_STATUSES = ("waiting", "processing", "indexed", "failed")
+MissingTable = errors.UndefinedTable
 
 
-@lru_cache(maxsize=1)
-def client():
-    if not SUPABASE_URL or not SUPABASE_KEY:
-        raise RuntimeError("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set")
-    from supabase import create_client
-
-    return create_client(SUPABASE_URL, SUPABASE_KEY)
+def connection():
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not set")
+    return connect(DATABASE_URL, connect_timeout=5, autocommit=True)
 
 
-def rows(name: str):
-    """Query builder for one of our tables, e.g. rows("kb_documents").select("id")."""
-    return client().table(table(name))
+def insert(table: str, row: dict) -> None:
+    """Adds one row; dict and list values are stored as JSON."""
+    values = [Jsonb(v) if isinstance(v, dict) else v for v in row.values()]
+    query = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+        sql.Identifier(table),
+        sql.SQL(", ").join(map(sql.Identifier, row)),
+        sql.SQL(", ").join(sql.Placeholder() * len(row)),
+    )
+    with connection() as conn:
+        conn.execute(query, values)
 
 
 def document_counts() -> dict[str, int]:
     """How many documents are waiting, processing, indexed and failed."""
-    return {
-        status: rows("kb_documents").select("id", count="exact").eq("index_status", status).limit(1).execute().count or 0
-        for status in INDEX_STATUSES
-    }
+    with connection() as conn:
+        found = dict(conn.execute("SELECT index_status, count(*) FROM kb_documents GROUP BY index_status").fetchall())
+    return {status: found.get(status, 0) for status in INDEX_STATUSES}

@@ -45,7 +45,7 @@ def cost_usd(model: str, input_tokens: int, output_tokens: int = 0, cached_token
 
 def _save(row: dict) -> bool:
     try:
-        db.rows("ai_usage").insert(row).execute()
+        db.insert("ai_usage", row)
         return True
     except Exception as err:  # noqa: BLE001
         log.error("AI call not logged to ai_usage (%s, %s): %s", row["purpose"], row["model"], err)

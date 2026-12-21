@@ -1,21 +1,21 @@
-name: Build & deploy to AG1
+name: Build & deploy to AG2
 
-# Two independent stacks on AG1, picked by branch:
+# Two independent stacks on AG2 (moved from AG1 on 21 Dec 2026), picked by branch:
 #   main -> mahasandesh.antrixum.com   containers mahasandesh-{api,translator,worker}   images :main
 #   v2   -> mahasandesh2.antrixum.com  containers mahasandesh2-{api,translator,worker,knowledge}  images :v2
 #
 # On every push to one of those branches:
-#   1. work out which services changed (api = api/ + web/, translator/, worker/, knowledge/)
+#   1. work out which services changed (api = api/ + web/ + db/, translator/, worker/, knowledge/)
 #   2. run the checks
 #   3. build and push only the changed images to
 #      ghcr.io/antrixum/mahasandesh-<service>:<branch> (and :sha-<commit>)
-#   4. deploy on app-group-1: pull + `up -d --no-deps` of that branch's containers only.
+#   4. deploy on app-group-2: pull + `up -d --no-deps` of that branch's containers only.
 #      Compose recreates only the containers whose image changed, so the worker (and its
-#      WhatsApp session) is left alone when only the API changed. nginx and the other AG1
+#      WhatsApp session) is left alone when only the API changed. nginx and the other AG2
 #      apps are never touched.
 #
-# The AG1 compose/nginx definitions live in antrixum/central-deployment-hub
-# (app-group-1/). Until those include the mahasandesh services the deploy step skips.
+# The AG2 compose/nginx definitions live in antrixum/central-deployment-hub
+# (app-group-2/). Until those include the mahasandesh services the deploy step skips.
 #
 # Manual run (pick the branch): "Run workflow" rebuilds all the images and deploys;
 # tick "deploy_only" to just redeploy the branch's current images.
@@ -44,7 +44,7 @@ env:
   # Container-name prefix and public domain of the stack this branch deploys to
   STACK: ${{ github.ref_name == 'v2' && 'mahasandesh2' || 'mahasandesh' }}
   DOMAIN: ${{ github.ref_name == 'v2' && 'mahasandesh2.antrixum.com' || 'mahasandesh.antrixum.com' }}
-  DEPLOY_DIR: /opt/deployment/app-group-1
+  DEPLOY_DIR: /opt/deployment/app-group-2
 
 jobs:
   changes:
@@ -55,7 +55,7 @@ jobs:
       - name: Only main and v2 have a stack
         if: github.ref_name != 'main' && github.ref_name != 'v2'
         run: |
-          echo "::error::No AG1 stack for branch ${GITHUB_REF_NAME}; run this from main or v2."
+          echo "::error::No AG2 stack for branch ${GITHUB_REF_NAME}; run this from main or v2."
           exit 1
 
       - uses: actions/checkout@v7
@@ -71,6 +71,7 @@ jobs:
             api:
               - 'api/**'
               - 'web/**'
+              - 'db/**'
             translator:
               - 'translator/**'
             worker:
@@ -128,7 +129,7 @@ jobs:
           python-version: '3.12'
 
       - name: API syntax check
-        run: node --check api/server.js
+        run: node --check api/server.js && node --check api/db.js
 
       - name: Web app typecheck and build
         working-directory: web
@@ -206,20 +207,20 @@ jobs:
        (github.event_name == 'workflow_dispatch' && inputs.deploy_only && needs.changes.result == 'success'))
     runs-on: ubuntu-latest
     env:
-      HAS_AG1_SECRETS: ${{ secrets.AG1_SERVER_IP != '' && secrets.AG1_SERVER_USER != '' && secrets.AG1_SERVER_PASSWORD != '' }}
+      HAS_AG2_SECRETS: ${{ secrets.AG2_SERVER_IP != '' && secrets.AG2_SERVER_USER != '' && secrets.AG2_SERVER_PASSWORD != '' }}
     steps:
-      - name: AG1 secrets not configured
-        if: env.HAS_AG1_SECRETS != 'true'
+      - name: AG2 secrets not configured
+        if: env.HAS_AG2_SECRETS != 'true'
         run: |
-          echo "::warning::AG1_SERVER_IP / AG1_SERVER_USER / AG1_SERVER_PASSWORD are not set on this repo; images were pushed but nothing was deployed."
+          echo "::warning::AG2_SERVER_IP / AG2_SERVER_USER / AG2_SERVER_PASSWORD are not set on this repo; images were pushed but nothing was deployed."
 
-      - name: Pull and restart the ${{ env.STACK }} containers on AG1
-        if: env.HAS_AG1_SECRETS == 'true'
+      - name: Pull and restart the ${{ env.STACK }} containers on AG2
+        if: env.HAS_AG2_SECRETS == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.AG1_SERVER_IP }}
-          username: ${{ secrets.AG1_SERVER_USER }}
-          password: ${{ secrets.AG1_SERVER_PASSWORD }}
+          host: ${{ secrets.AG2_SERVER_IP }}
+          username: ${{ secrets.AG2_SERVER_USER }}
+          password: ${{ secrets.AG2_SERVER_PASSWORD }}
           command_timeout: 20m
           envs: STACK,DOMAIN,DEPLOY_DIR
           script: |
@@ -230,7 +231,7 @@ jobs:
 
             if [ ! -f "${DEPLOY_DIR}/docker-compose.yml" ] || \
                ! (cd "${DEPLOY_DIR}" && docker compose config --services | grep -x "${STACK}-api" >/dev/null); then
-              echo "${STACK} is not in the AG1 compose file yet: run 'Deploy App Group 1'"
+              echo "${STACK} is not in the AG2 compose file yet: run 'Deploy App Group 2'"
               echo "in antrixum/central-deployment-hub first. Images were pushed; skipping the deploy."
               exit 0
             fi

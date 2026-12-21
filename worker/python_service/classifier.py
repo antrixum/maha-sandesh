@@ -674,11 +674,11 @@ def send_discord_heartbeat(stats: Dict[str, Any]) -> Optional[int]:
         })
 
     try:
-        from database import is_supabase_configured
-        from config import SUPABASE_GOVT_RES_TABLE
-        db_status_text = f"✅ Synced to Supabase (`{SUPABASE_GOVT_RES_TABLE}`)" if is_supabase_configured() else "⚠️ Supabase NOT configured"
+        from database import is_database_configured
+        from config import GR_TABLE
+        db_status_text = f"✅ Saved to Postgres (`{GR_TABLE}`)" if is_database_configured() else "⚠️ Database NOT configured"
     except Exception:
-        db_status_text = "Supabase check skipped"
+        db_status_text = "Database check skipped"
 
     fields.append({
         "name": "🗄️ Database Sync",

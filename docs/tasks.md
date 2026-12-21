@@ -4,7 +4,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 **How we track:** `[ ]` to do, `[~]` started or partly built, `[x]` ~~done~~. A task is ticked only when its "Done when" check has passed. The tick line gets the date and commit. "Built" items below were checked in the code on 18 Dec 2026, not tested on the live site.
 
-**Next task: C.04** (C.01 waits for you to run the SQL)
+**Next task: C.04** (C.01 and C.02 are checked once v2's own Postgres is running on AG2)
 
 **Branch:** all work happens on `v2`. `main` stays untouched.
 
@@ -13,6 +13,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 - **WhatsApp goes through Twilio**, not the Meta Cloud API directly (commit `293fa77`). §1.4 is adapted: Twilio templates, Twilio status callbacks and Twilio signature checks.
 - **The redesign is already built** on `v2`, so §1.6 is reduced to the screens that were waiting for data.
 - **Chat comes first** (decided 18 Dec 2026). The plan puts it after all of Phase 1; it now has its own track, with tasks for embedding, managing the knowledge base and answer feedback that the plan lacked.
+- **v2 has its own Postgres, not Supabase** (decided 21 Dec 2026). The container `mahasandesh2-postgres` keeps its data on the DigitalOcean Volume, so it survives the droplet; v2 started with no subscribers. Migrations in `db/migrations/` are applied by the API when it starts, not by hand, and tables have one name (`users`, `grs`, `kb_*`), without `-staging` copies. See `docs/POSTGRES.md`.
 - **Added: save the GR classification.** The plan omits it, but intent, audience and geography are never stored, and match reasons, the intent breakdown and the alerts-a-week estimate all need them (1.03).
 
 ## Already built (v2 branch)
@@ -52,17 +53,17 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 
 ### Step 1: Foundation
 
-- [~] **C.01 Migration `db/migrations/001_knowledge.sql`** (§2.1, was 2.03). Tables `kb_sources`, `kb_documents`, `kb_pages`, `kb_chunks`, `kb_relations`, `ai_usage`, with staging and production names.
+- [~] **C.01 Migration `db/migrations/002_knowledge.sql`** (§2.1, was 2.03). Tables `kb_sources`, `kb_documents`, `kb_pages`, `kb_chunks`, `kb_relations`, `ai_usage` in v2's own Postgres.
   Written and tested on a local Postgres (18 Dec 2026); waiting for you to run it.
-  Done when: you have run it in Supabase and `001_knowledge_check.sql` shows 12 rows, all ok.
+  Done when: the API has applied it on AG2 (`docker logs mahasandesh2-api` lists it) and a test row saves in each table.
 - [~] **C.02 Knowledge service** (§2.1, was 2.01). `knowledge/`: FastAPI, Dockerfile, internal key, `/health`, CI build and hub entry, for v2 only. Every Gemini call is logged to `ai_usage` with tokens and cost.
-  Running on AG1 since 18 Dec 2026; key checks, the API connection and real Gemini calls work. Still to do: run C.01, then `docker exec mahasandesh2-knowledge python check_ai.py` must say `logged: True` twice.
+  Running on AG1 since 18 Dec 2026; key checks, the API connection and real Gemini calls work. Moved to AG2 on 21 Dec 2026. Still to do: C.01 on AG2, then `docker exec mahasandesh2-knowledge python check_ai.py` must say `logged: True` twice.
   Done when: it runs on AG1, the API can reach it, the public cannot, and System health shows it.
 - [x] ~~**C.03 Qdrant on AG1** (§2.1, was 2.02) with its own volume, not public. Collection `kb_chunks` with meaning and keyword vectors, and filters for department, district, date, source type and status~~ (18 Dec 2026, `a98855d`; a test passage was found both ways on the server, also after a restart)
 
 ### Step 2: Small index (about 500 recent GRs)
 
-- [ ] **C.04 Full text** (§1.2, was 1.05). Download the GR PDF, extract text page by page, OCR the scans, and detect PDFs whose old Marathi fonts extract as garbage so they go to OCR too. Keep the original file: a volume on AG1 until X4 is ready.
+- [ ] **C.04 Full text** (§1.2, was 1.05). Download the GR PDF, extract text page by page, OCR the scans, and detect PDFs whose old Marathi fonts extract as garbage so they go to OCR too. Keep the original file: a volume on AG2 until X4 is ready.
   Done when: a text PDF, a scanned PDF and an old-font PDF (if one is found) all give readable Marathi with correct page numbers.
 - [ ] **C.05 Passages** (§2.2, part of 2.04). Split by clause and paragraph. Each passage keeps its page, section, GR number, department and date.
   Done when: 10 GRs checked by hand have no passage cut mid-clause or with a wrong page.
@@ -154,8 +155,8 @@ Statistics, best practice and news (Phase 3), then research and officers' own fi
 
 - [x] ~~**1.01 Stop deleting GRs.** `GR_RETENTION_DAYS=0` means "keep forever" and is the default~~ (18 Dec 2026, `2cc814e`; tested, deployed to v2)
   The production worker runs from `main`, so it keeps deleting GRs older than 30 days until v2 replaces it.
-- [ ] **1.02 Migration `db/migrations/002_phase1.sql`.** New `gov-res` columns (including `classification`), the tables `deliveries`, `wa_messages`, `saved_grs`, `alert_feedback`, `crux_reviews`, and the user columns for language and WhatsApp opt-in. Add the `messaging_consent` columns too: the API writes them, but `db/users_schema.sql` lacks them, and missing columns are silently dropped. Staging and production names.
-  Done when: you have run it in Supabase and a test row saves in each table.
+- [ ] **1.02 Migration `db/migrations/003_phase1.sql`.** New `grs` columns (including `classification`), the tables `deliveries`, `wa_messages`, `saved_grs`, `alert_feedback`, `crux_reviews`, and the user columns for language and WhatsApp opt-in. (The `messaging_consent` columns already exist in `001_core.sql`.)
+  Done when: the API applies it on start-up and a test row saves in each table.
 - [ ] **1.03 Save the classification** (intent, audience, beneficiaries, geography, amendment flag) and `detected_at` with each new GR.
   Done when: a staging scrape stores them.
 - [ ] **1.04 Record AI use.** Log every Gemini call in the worker and translator to `ai_usage` (created in C.01): model, tokens, cost, purpose.
@@ -289,8 +290,8 @@ All of it (2.01 to 2.20 and Gate 2) moved to the chat track above.
 - [ ] **5.02** Per-user admin accounts with saved sessions, replacing the shared login
 - [ ] **5.03** Organisation-scoped uploads and analytics, with tests that one cannot see another
 - [ ] **5.04** Run several dispatchers and knowledge servers safely (queue locking)
-- [ ] **5.05** Data residency: confirm AG1's location and decide model by model (`gemini-3.1-flash-lite` is `global` only)
+- [ ] **5.05** Data residency: confirm AG2's location and decide model by model (`gemini-3.1-flash-lite` is `global` only)
 - [ ] **5.06** Success dashboard (six indicators), source freshness, scheduled evals, security log review
-- [ ] **5.07** Backups for Supabase, Qdrant and GCS, plus a restore drill
+- [ ] **5.07** Scheduled backups for v2's Postgres (volume snapshots and `pg_dump`, see `docs/POSTGRES.md`), Qdrant and GCS, plus a restore drill
 - [ ] **5.08** User guide, training material and phase report template; add districts
 - [ ] **5.09** Air-gapped option: written assessment only

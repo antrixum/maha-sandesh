@@ -3,16 +3,14 @@
 export type AppEnvironment = "development" | "staging" | "production";
 export type LogLevel = "debug" | "info" | "warn" | "error" | "silent";
 
-export type SupabaseConfig = {
+/** v2's own Postgres. Tables (db/migrations/001_core.sql): grs, users. */
+export type DatabaseConfig = {
   url: string;
-  serviceRoleKey: string;
-  resolutionsTable: string;
-  usersTable: string;
-  uniqueColumn: string;
+  /** Rows per insert or lookup. */
   batchSize: number;
-  fetchPageSize: number;
-  skipExistingPrefetch: boolean;
 };
+
+export const DB_TABLES = { resolutions: "grs", users: "users" } as const;
 
 export type TwilioConfig = {
   accountSid: string;
@@ -39,7 +37,7 @@ export type AppConfig = {
   /** GRs older than this many days are deleted; 0 (the default) keeps every GR. */
   resolutionRetentionDays: number;
   scrapeOutputFile: string;
-  supabase: SupabaseConfig | null;
+  database: DatabaseConfig | null;
   scrape: {
     earlyStopEnabled: boolean;
     earlyStopStreak: number;
@@ -140,22 +138,7 @@ export function loadConfig(): AppConfig {
   const isStaging = environment === "staging";
   const defaultLogLevel: LogLevel = "info";
 
-  const supabaseUrl =
-    process.env.SUPABASE_URL?.trim() ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
-    "";
-  const serviceRoleKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.SUPABASE_SECRET_KEY?.trim() ||
-    "";
-
-  const useProductionTables = isProduction;
-  const defaultResolutionsTable = useProductionTables
-    ? "gov-res"
-    : "gov-res-staging";
-  const defaultUsersTable = useProductionTables
-    ? "gov-users-v2"
-    : "gov-users-v2";
+  const databaseUrl = process.env.DATABASE_URL?.trim() || "";
 
   cachedConfig = {
     environment,
@@ -169,28 +152,9 @@ export function loadConfig(): AppConfig {
     resolutionRetentionDays: readEnvInteger("GR_RETENTION_DAYS", 0),
     scrapeOutputFile:
       process.env.OUTPUT_FILE?.trim() || "government-resolutions.json",
-    supabase:
-      supabaseUrl && serviceRoleKey
-        ? {
-            url: supabaseUrl,
-            serviceRoleKey,
-            resolutionsTable:
-              process.env.SUPABASE_GOVT_RES_TABLE?.trim() ||
-              defaultResolutionsTable,
-            usersTable:
-              process.env.SUPABASE_GOV_USERS_TABLE?.trim() ||
-              defaultUsersTable,
-            uniqueColumn:
-              process.env.SUPABASE_RESOLUTION_UNIQUE_COL?.trim() || "ref_id",
-            batchSize: readEnvInteger("SUPABASE_BATCH_SIZE", 500) || 500,
-            fetchPageSize:
-              readEnvInteger("SUPABASE_PREFETCH_PAGE_SIZE", 1000) || 1000,
-            skipExistingPrefetch: readEnvFlag(
-              "SUPABASE_SKIP_EXISTING_PREFETCH",
-              false
-            ),
-          }
-        : null,
+    database: databaseUrl
+      ? { url: databaseUrl, batchSize: readEnvInteger("DB_BATCH_SIZE", 500) || 500 }
+      : null,
     scrape: {
       earlyStopEnabled: readEnvFlag("SCRAPE_EARLY_STOP", true),
       earlyStopStreak: readEnvInteger("SCRAPE_EARLY_STOP_STREAK", 2) || 2,

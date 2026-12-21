@@ -194,9 +194,9 @@ def run_scraper(
 
             if not sync_db:
                 print(f"Scraped {len(all_scraped_rows)} row(s) — checking for new records")
-                from database import is_supabase_configured
-                if not is_supabase_configured():
-                    print("[Classifier] Supabase credentials NOT configured — skipping classification to prevent redundant token consumption.")
+                from database import is_database_configured
+                if not is_database_configured():
+                    print("[Classifier] DATABASE_URL NOT configured — skipping classification to prevent redundant token consumption.")
                     all_new_resolutions = all_scraped_rows
                 else:
                     try:

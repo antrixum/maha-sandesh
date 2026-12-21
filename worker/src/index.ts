@@ -3,11 +3,11 @@ import express, { type Request, type Response } from "express";
 import { spawnSync } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import cron from "node-cron";
-import { loadConfig } from "./config/index.js";
+import { DB_TABLES, loadConfig } from "./config/index.js";
 import { createLogger, formatError } from "./lib/logger.js";
 import {
   deleteExpiredResolutions,
-  isSupabaseConfigured,
+  isDatabaseConfigured,
 } from "./repositories/resolutionRepository.js";
 import { scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
 import {
@@ -66,12 +66,10 @@ async function sendDiscordHeartbeat(stats: HeartbeatStats | number): Promise<voi
   const modelsUsed = typeof stats === "number" ? undefined : stats.modelsUsed;
 
   const config = loadConfig();
-  const tableName = config.supabase?.resolutionsTable || (config.isProduction ? "gov-res" : "gov-res-staging");
-
-  const isDbConfigured = isSupabaseConfigured();
+  const isDbConfigured = isDatabaseConfigured();
   const dbStatusText = isDbConfigured
-    ? `✅ Synced to Supabase (\`${tableName}\`) • WhatsApp notifications active`
-    : `⚠️ Supabase NOT configured (saved locally to government-resolutions.json)`;
+    ? `✅ Saved to Postgres (\`${DB_TABLES.resolutions}\`) • WhatsApp notifications active`
+    : `⚠️ Database NOT configured (saved locally to government-resolutions.json)`;
 
   let modelsStr = "Gemini Flash";
   if (modelsUsed && Object.keys(modelsUsed).length > 0) {
@@ -290,12 +288,7 @@ app.get("/health", (_request: Request, response: Response) => {
     senders,
     isScrapeRunning,
     isCleanupRunning,
-    tables: config.supabase
-      ? {
-          resolutions: config.supabase.resolutionsTable,
-          users: config.supabase.usersTable,
-        }
-      : null,
+    tables: config.database ? DB_TABLES : null,
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
   });
@@ -383,10 +376,8 @@ app.get("/internal/status", (request: Request, response: Response) => {
     environment: config.environment,
     whatsapp: getSenderStates().alerts.state,
     senders: getSenderStates(),
-    supabaseConfigured: isSupabaseConfigured(),
-    tables: config.supabase
-      ? { resolutions: config.supabase.resolutionsTable, users: config.supabase.usersTable }
-      : null,
+    databaseConfigured: isDatabaseConfigured(),
+    tables: config.database ? DB_TABLES : null,
     jobs: {
       scrape: { schedule: config.scrapeCronExpression, running: isScrapeRunning, last: lastJobRuns.scrape },
       cleanup: {
@@ -462,7 +453,7 @@ app.listen(config.port, () => {
   );
 });
 
-log.info(`Server started — WhatsApp initializing, Supabase=${isSupabaseConfigured() ? "configured" : "NOT configured"}`);
+log.info(`Server started — WhatsApp initializing, database=${isDatabaseConfigured() ? "configured" : "NOT configured"}`);
 
 void initSenders();
 

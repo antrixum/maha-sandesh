@@ -18,7 +18,7 @@ import index
 from genai_client import describe_backend, gemini_configured
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per database call otherwise
+logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per Qdrant call otherwise
 log = logging.getLogger("knowledge")
 STARTED = time.monotonic()
 
@@ -45,11 +45,11 @@ def status() -> dict:
     deadline = time.monotonic() + CHECK_SECONDS
     documents, passages = _checks.submit(db.document_counts), _checks.submit(index.passage_count)  # side by side
     try:
-        database = {"ok": True, "table": config.table("kb_documents"), "documents": documents.result(deadline - time.monotonic())}
+        database = {"ok": True, "table": "kb_documents", "documents": documents.result(deadline - time.monotonic())}
     except Exception as err:  # noqa: BLE001
         log.error("Knowledge tables not readable: %s", err or type(err).__name__)
-        missing = "PGRST205" in str(err)  # PostgREST: no such table
-        database = {"ok": False, "error": "The knowledge tables are missing: run db/migrations/001_knowledge.sql." if missing else "The database did not answer."}
+        missing = isinstance(err, db.MissingTable)
+        database = {"ok": False, "error": "The knowledge tables are missing: the API creates them when it starts (db/migrations/002_knowledge.sql)." if missing else "The database did not answer."}
     try:
         search = {"ok": True, "passages": passages.result(max(0, deadline - time.monotonic()))}
     except Exception as err:  # noqa: BLE001

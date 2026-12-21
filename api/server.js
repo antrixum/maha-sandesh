@@ -7,7 +7,6 @@ import http from "node:http";
 import https from "node:https";
 import { randomUUID, randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -16,6 +15,9 @@ const __dirname = path.dirname(__filename);
 // Load api/.env, then a repo-root .env for local development (existing vars win).
 dotenv.config({ path: path.join(__dirname, ".env") });
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
+
+// After dotenv: db.js reads DATABASE_URL when it is first imported.
+const { dbReady, migrate, query } = await import("./db.js");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -43,38 +45,6 @@ app.get("/health", (req, res) => {
   });
 });
 
-// Supabase Connection Configuration
-const SUPABASE_URL = (
-  process.env.SUPABASE_URL ||
-  process.env.VITE_SUPABASE_URL ||
-  "https://ahujarmjeujiyilspmjt.supabase.co"
-).replace(/^['"]+|['"]+$/g, "").trim().replace(/\/+$/, "");
-
-const SUPABASE_KEY = (
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SUPABASE_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY ||
-  ""
-).replace(/^['"]+|['"]+$/g, "").trim();
-
-const USERS_TABLE = (
-  process.env.SUPABASE_GOV_USERS_TABLE ||
-  process.env.VITE_SUPABASE_USERS_TABLE ||
-  "gov-users-v2"
-).replace(/^['"]+|['"]+$/g, "").trim();
-
-let supabase = null;
-if (SUPABASE_URL && SUPABASE_KEY) {
-  try {
-    supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { persistSession: false },
-    });
-    console.log(`✓ Supabase Admin connected to ${USERS_TABLE} at ${SUPABASE_URL}`);
-  } catch (err) {
-    console.error("✗ Failed to initialize Supabase client:", err.message);
-  }
-}
-
 // Phone number helpers
 function extractPhoneDigits(phone) {
   if (!phone) return "";
@@ -89,54 +59,28 @@ function getPhoneVariants(rawPhone) {
   return Array.from(new Set([digits, last10, with91]));
 }
 
-// Resilient upsert that automatically strips any missing columns (e.g. dob, interests, first_name)
+// Columns the API may write (db/migrations/001_core.sql). Anything else in a
+// payload is ignored, so a column name never comes from a request.
+const USER_COLUMNS = new Set([
+  "phone", "first_name", "last_name", "full_name", "role_preset",
+  "preferred_departments", "preferred_intents", "preferred_audiences", "preferred_regions",
+  "preferred_divisions", "preferred_districts", "preferred_beneficiaries", "department_intents",
+  "exclude_amendments", "is_active", "pro_sub", "messaging_consent", "messaging_consent_at", "interests",
+]);
+
+// Inserts or updates the user with this phone; only the given columns change.
 async function upsertUserRecord(payload) {
-  if (!supabase) return payload;
-
-  let currentPayload = { ...payload };
-
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const { data, error } = await supabase
-      .from(USERS_TABLE)
-      .upsert(currentPayload, { onConflict: "phone" })
-      .select()
-      .single();
-
-    if (!error) return data;
-
-    // Check if error is about any missing column in the schema cache
-    const missingColMatch = error.message && error.message.match(/Could not find the '([^']+)' column/i);
-    if (missingColMatch && missingColMatch[1]) {
-      const missingCol = missingColMatch[1];
-      console.warn(`Column '${missingCol}' not found in ${USERS_TABLE}. Stripping and retrying.`);
-      if (missingCol === "pro_sub" && currentPayload.pro_sub !== undefined && currentPayload.pro_sub !== null) {
-        try {
-          let meta = {};
-          if (currentPayload.interests) {
-            meta = typeof currentPayload.interests === "string" ? JSON.parse(currentPayload.interests) : { ...currentPayload.interests };
-          }
-          meta.pro_sub = currentPayload.pro_sub;
-          currentPayload.interests = JSON.stringify(meta);
-        } catch {}
-      }
-      delete currentPayload[missingCol];
-      continue;
-    }
-
-    // Fallback for general PGRST204 schema mismatch
-    if (error.code === "PGRST204" || /column/i.test(error.message)) {
-      delete currentPayload.first_name;
-      delete currentPayload.last_name;
-      delete currentPayload.dob;
-      delete currentPayload.password;
-      delete currentPayload.interests;
-      continue;
-    }
-
-    throw error;
-  }
-
-  throw new Error("Failed to save record to Supabase table.");
+  const cols = Object.keys(payload).filter((k) => USER_COLUMNS.has(k) && payload[k] !== undefined);
+  if (!cols.includes("phone")) throw new Error("upsertUserRecord needs a phone.");
+  const values = cols.map((k) => (k === "department_intents" ? JSON.stringify(payload[k] || {}) : payload[k]));
+  const updates = cols.filter((c) => c !== "phone").map((c) => `${c} = EXCLUDED.${c}`);
+  const [row] = await query(
+    `INSERT INTO users (${cols.join(", ")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(", ")})
+     ON CONFLICT (phone) DO ${updates.length ? `UPDATE SET ${updates.join(", ")}` : "NOTHING"}
+     RETURNING *`,
+    values,
+  );
+  return row || findUserByPhone(payload.phone);
 }
 
 // -----------------------------------------------------------------------------
@@ -148,8 +92,7 @@ app.get("/health", (req, res) => {
   res.json({
     status: "ok",
     service: "gr-portal-web-service",
-    supabaseConnected: Boolean(supabase),
-    table: USERS_TABLE,
+    databaseConnected: dbReady,
     timestamp: new Date().toISOString(),
   });
 });
@@ -158,8 +101,7 @@ app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
     service: "gr-portal-web-service",
-    supabaseConnected: Boolean(supabase),
-    table: USERS_TABLE,
+    databaseConnected: dbReady,
     timestamp: new Date().toISOString(),
   });
 });
@@ -182,10 +124,12 @@ const PENDING_CODES = new Map();
 // phone -> locked-until (ms)
 const SIGNIN_LOCKS = new Map();
 
-// Signs user session tokens. Set USER_SESSION_SECRET to keep sessions valid
-// when the Supabase key rotates; otherwise one is derived from that key.
+// Signs user session tokens. Set USER_SESSION_SECRET; without it one is derived
+// from DATABASE_URL (so sessions end if the database password changes), or made
+// up at start-up (so sessions end on every restart).
 const USER_SESSION_SECRET = (process.env.USER_SESSION_SECRET || "").trim() ||
-  createHash("sha256").update(`mahasandesh-user-session:${SUPABASE_KEY || randomBytes(32).toString("hex")}`).digest("hex");
+  createHash("sha256").update(`mahasandesh-user-session:${process.env.DATABASE_URL || randomBytes(32).toString("hex")}`).digest("hex");
+if (!process.env.USER_SESSION_SECRET) console.warn("USER_SESSION_SECRET is not set: sessions are signed with a derived key.");
 
 function hashCode(phone, code) {
   return createHmac("sha256", USER_SESSION_SECRET).update(`${phone}:${code}`).digest("hex");
@@ -227,10 +171,9 @@ function maskPhone(phone10) {
 }
 
 async function findUserByPhone(last10) {
-  if (!supabase) return null;
-  const { data, error } = await supabase.from(USERS_TABLE).select("*").in("phone", getPhoneVariants(last10));
-  if (error) throw error;
-  return (data && data[0]) || null;
+  if (!dbReady) return null;
+  const [user] = await query("SELECT * FROM users WHERE phone = ANY($1) LIMIT 1", [getPhoneVariants(last10)]);
+  return user || null;
 }
 
 // Profile as the portal sees it: pro_sub and department_intents may live in `interests`.
@@ -308,7 +251,7 @@ app.post("/api/auth/request-code", async (req, res) => {
       return res.status(429).json({ error: "Sign-in is paused for this number.", code: "locked", locked_until: new Date(until).toISOString() });
     }
 
-    if (!supabase) {
+    if (!dbReady) {
       return res.status(503).json({ error: "The database is not connected. Please try again later." });
     }
 
@@ -420,7 +363,6 @@ app.post("/api/auth/verify-code", async (req, res) => {
         interests: JSON.stringify({ first_name: fn, last_name: ln }),
         messaging_consent: true,
         messaging_consent_at: now,
-        updated_at: now,
       });
     }
 
@@ -450,21 +392,18 @@ app.get("/api/me", requireUser, async (req, res) => {
 
 // Latest GRs for the portal (read-only public data from gr.maharashtra.gov.in).
 // ref_id starts with the publication timestamp, so it sorts newest first.
-const GR_TABLE = (process.env.SUPABASE_GOVT_RES_TABLE || "gov-res").trim();
 app.get("/api/grs", async (req, res) => {
   try {
-    if (!supabase) return res.status(503).json({ error: "Database not connected." });
+    if (!dbReady) return res.status(503).json({ error: "Database not connected." });
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
-    let query = supabase
-      .from(GR_TABLE)
-      .select("ref_id,title,title_mr,gr_date,pdf_link,department_name")
-      .order("ref_id", { ascending: false })
-      .limit(limit);
     const depts = String(req.query.departments || "")
       .split(",").map((d) => parseInt(d, 10)).filter((d) => Number.isInteger(d));
-    if (depts.length) query = query.in("department_name", depts);
-    const { data, error } = await query;
-    if (error) throw error;
+    const data = await query(
+      `SELECT ref_id, title, title_mr, gr_date, pdf_link, department_name FROM grs
+       WHERE cardinality($1::int[]) = 0 OR department_name = ANY($1)
+       ORDER BY ref_id DESC LIMIT $2`,
+      [depts, limit],
+    );
     res.setHeader("Cache-Control", "public, max-age=60");
     res.json({
       success: true,
@@ -497,12 +436,7 @@ app.post("/api/preferences", requireUser, async (req, res) => {
     const standardPhone = `91${last10}`;
 
     // Fetch existing user to preserve auth metadata & interests
-    let existingUser = null;
-    if (supabase) {
-      const phoneVariants = getPhoneVariants(last10);
-      const { data } = await supabase.from(USERS_TABLE).select("*").in("phone", phoneVariants).maybeSingle();
-      if (data) existingUser = data;
-    }
+    const existingUser = await findUserByPhone(last10);
 
     let mergedInterests = {};
     if (existingUser && existingUser.interests) {
@@ -534,26 +468,16 @@ app.post("/api/preferences", requireUser, async (req, res) => {
       preferred_beneficiaries: Array.isArray(payload.preferred_beneficiaries) ? payload.preferred_beneficiaries : (existingUser?.preferred_beneficiaries || []),
       exclude_amendments: payload.exclude_amendments !== undefined ? payload.exclude_amendments : (existingUser?.exclude_amendments ?? true),
       is_active: payload.is_active !== undefined ? payload.is_active : (existingUser?.is_active ?? true),
+      department_intents: incomingDeptIntents,
       interests: JSON.stringify(mergedInterests),
-      updated_at: new Date().toISOString(),
     };
 
     if (payload.first_name || existingUser?.first_name) dbPayload.first_name = payload.first_name || existingUser?.first_name;
     if (payload.last_name || existingUser?.last_name) dbPayload.last_name = payload.last_name || existingUser?.last_name;
     if (payload.full_name || existingUser?.full_name) dbPayload.full_name = payload.full_name || existingUser?.full_name;
 
-    // Preserve or update Pro Subscription status (pro_sub int2)
-    // Pro is set by admins only; keep what is stored.
-    const proSubCandidate = existingUser?.pro_sub ?? mergedInterests.pro_sub;
-    if (proSubCandidate !== undefined && proSubCandidate !== null) {
-      dbPayload.pro_sub = Number(proSubCandidate);
-      mergedInterests.pro_sub = Number(proSubCandidate);
-      dbPayload.interests = JSON.stringify(mergedInterests);
-    }
-
-    if (!supabase) {
-      return res.json({ success: true, user: { ...dbPayload, department_intents: incomingDeptIntents }, offline: true });
-    }
+    // pro_sub is not in the payload, so the stored value stays: only admins set Pro.
+    if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
 
     const updated = await upsertUserRecord(dbPayload);
 
@@ -574,10 +498,8 @@ app.delete("/api/profile", requireUser, async (req, res) => {
       return res.status(400).json({ error: "Phone number required." });
     }
 
-    if (supabase) {
-      const phoneVariants = getPhoneVariants(last10);
-      await supabase.from(USERS_TABLE).delete().in("phone", phoneVariants);
-    }
+    if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
+    await query("DELETE FROM users WHERE phone = ANY($1)", [getPhoneVariants(last10)]);
 
     res.json({ success: true, message: "Profile deleted successfully." });
   } catch (err) {
@@ -698,16 +620,11 @@ app.get("/api/admin/whatsapp", verifyAdminSession, async (req, res) => {
 // Admin Get All Users & Subscriptions
 app.get("/api/admin/users", verifyAdminSession, async (req, res) => {
   try {
-    if (!supabase) {
+    if (!dbReady) {
       return res.status(503).json({ error: "Database service not connected." });
     }
 
-    const { data: users, error, count } = await supabase
-      .from(USERS_TABLE)
-      .select("*", { count: "exact" })
-      .order("created_at", { ascending: false });
-
-    if (error) throw error;
+    const users = await query("SELECT * FROM users ORDER BY created_at DESC");
 
     const userList = (users || []).map((raw) => {
       // Legacy credential columns never leave the server.
@@ -739,7 +656,7 @@ app.get("/api/admin/users", verifyAdminSession, async (req, res) => {
     res.json({
       success: true,
       users: userList,
-      totalCount: count ?? userList.length,
+      totalCount: userList.length,
       activeCount: activeSubscribers,
       pausedCount: pausedSubscribers,
       proCount: proSubscribers,
@@ -765,19 +682,12 @@ app.patch("/api/admin/users/:phone/status", verifyAdminSession, async (req, res)
       return res.status(400).json({ error: "is_active boolean flag is required." });
     }
 
-    if (supabase) {
-      const phoneVariants = getPhoneVariants(last10);
-      const { data, error } = await supabase
-        .from(USERS_TABLE)
-        .update({ is_active, updated_at: new Date().toISOString() })
-        .in("phone", phoneVariants)
-        .select();
-
-      if (error) throw error;
-      return res.json({ success: true, updated: data });
-    }
-
-    res.json({ success: true, is_active });
+    if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
+    const updated = await query(
+      "UPDATE users SET is_active = $1 WHERE phone = ANY($2) RETURNING *",
+      [is_active, getPhoneVariants(last10)],
+    );
+    res.json({ success: true, updated });
   } catch (err) {
     console.error("Admin toggle status error:", err);
     res.status(500).json({ error: err.message || "Could not update subscriber status." });
@@ -794,15 +704,8 @@ app.delete("/api/admin/users/:phone", verifyAdminSession, async (req, res) => {
       return res.status(400).json({ error: "Valid 10-digit mobile number required." });
     }
 
-    if (supabase) {
-      const phoneVariants = getPhoneVariants(last10);
-      const { error } = await supabase
-        .from(USERS_TABLE)
-        .delete()
-        .in("phone", phoneVariants);
-
-      if (error) throw error;
-    }
+    if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
+    await query("DELETE FROM users WHERE phone = ANY($1)", [getPhoneVariants(last10)]);
 
     res.json({ success: true, message: "Subscriber removed successfully." });
   } catch (err) {
@@ -824,72 +727,12 @@ app.patch("/api/admin/users/:phone/pro", verifyAdminSession, async (req, res) =>
 
     const newProVal = (pro_sub === 1 || pro_sub === true || pro_sub === "1") ? 1 : null;
 
-    if (supabase) {
-      const phoneVariants = getPhoneVariants(last10);
-
-      // 1. Attempt direct update on pro_sub column
-      let directError = null;
-      try {
-        const { data, error } = await supabase
-          .from(USERS_TABLE)
-          .update({ pro_sub: newProVal, updated_at: new Date().toISOString() })
-          .in("phone", phoneVariants)
-          .select();
-
-        if (!error) {
-          return res.json({ success: true, pro_sub: newProVal, updated: data });
-        }
-        directError = error;
-      } catch (colErr) {
-        directError = colErr;
-      }
-
-      // 2. If 'pro_sub' column is missing in schema cache, fall back gracefully to interests JSON
-      if (directError && (/Could not find the 'pro_sub' column/i.test(directError.message) || directError.code === "PGRST204")) {
-        console.warn("pro_sub column not found in schema cache. Falling back to updating interests JSON metadata.");
-
-        const { data: userRecord } = await supabase
-          .from(USERS_TABLE)
-          .select("phone, interests")
-          .in("phone", phoneVariants)
-          .maybeSingle();
-
-        let interestsMeta = {};
-        if (userRecord?.interests) {
-          try {
-            interestsMeta = typeof userRecord.interests === "string" ? JSON.parse(userRecord.interests) : { ...userRecord.interests };
-          } catch {}
-        }
-
-        if (newProVal === null) {
-          delete interestsMeta.pro_sub;
-        } else {
-          interestsMeta.pro_sub = newProVal;
-        }
-
-        const { data: fallbackData, error: fallbackError } = await supabase
-          .from(USERS_TABLE)
-          .update({
-            interests: JSON.stringify(interestsMeta),
-            updated_at: new Date().toISOString(),
-          })
-          .in("phone", phoneVariants)
-          .select();
-
-        if (fallbackError) throw fallbackError;
-
-        return res.json({
-          success: true,
-          pro_sub: newProVal,
-          updated: (fallbackData || []).map((u) => ({ ...u, pro_sub: newProVal })),
-          fallbackUsed: "interests_json",
-        });
-      }
-
-      if (directError) throw directError;
-    }
-
-    res.json({ success: true, pro_sub: newProVal });
+    if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
+    const updated = await query(
+      "UPDATE users SET pro_sub = $1 WHERE phone = ANY($2) RETURNING *",
+      [newProVal, getPhoneVariants(last10)],
+    );
+    res.json({ success: true, pro_sub: newProVal, updated });
   } catch (err) {
     console.error("Admin toggle pro error:", err);
     res.status(500).json({ error: err.message || "Could not update pro subscription." });
@@ -970,28 +813,20 @@ async function pipeTranslatorFile(name, res, contentDisposition) {
 app.get("/api/admin/grs", verifyAdminSession, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    if (!supabase) return res.status(503).json({ error: "Database not connected." });
+    if (!dbReady) return res.status(503).json({ error: "Database not connected." });
     const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
     const since = new Date(Date.now() - days * 86400000);
     const ist = new Date(since.getTime() + 330 * 60000); // ref_ids are in India time
     const prefix = ist.toISOString().slice(0, 10).replace(/-/g, "");
-    const rows = [];
-    const PAGE = 1000;
-    for (let from = 0; from < 20000; from += PAGE) {
-      const { data, error } = await supabase
-        .from(GR_TABLE)
-        .select("ref_id,title,gr_date,pdf_link,department_name")
-        .gte("ref_id", `${prefix}0000000000`)
-        .order("ref_id", { ascending: false })
-        .range(from, from + PAGE - 1);
-      if (error) throw error;
-      rows.push(...(data || []));
-      if (!data || data.length < PAGE) break;
-    }
+    const rows = await query(
+      `SELECT ref_id, title, gr_date, pdf_link, department_name FROM grs
+       WHERE ref_id >= $1 ORDER BY ref_id DESC LIMIT 20000`,
+      [`${prefix}0000000000`],
+    );
     res.json({
       success: true,
       days,
-      table: GR_TABLE,
+      table: "grs",
       grs: rows.map((g) => ({
         code: g.ref_id,
         title: g.title,
@@ -1046,14 +881,12 @@ app.get("/api/admin/health", verifyAdminSession, async (req, res) => {
       return { status: data };
     }),
     timed(async () => {
-      if (!supabase) throw new Error("Supabase is not configured on the API.");
-      const [users, grs] = await Promise.all([
-        supabase.from(USERS_TABLE).select("phone", { count: "exact", head: true }),
-        supabase.from(GR_TABLE).select("ref_id", { count: "exact", head: true }),
-      ]);
-      if (users.error) throw users.error;
-      if (grs.error) throw grs.error;
-      return { users: users.count ?? 0, grs: grs.count ?? 0, usersTable: USERS_TABLE, grTable: GR_TABLE };
+      if (!dbReady) throw new Error("DATABASE_URL is not set on the API.");
+      const [counts] = await withTimeout(
+        query("SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM grs) AS grs"),
+        8000, "The database did not answer in 8 seconds.",
+      );
+      return { users: counts.users, grs: counts.grs, usersTable: "users", grTable: "grs" };
     }),
     KNOWLEDGE_URL && timed(async () => {
       if (!KNOWLEDGE_API_KEY) throw new Error("KNOWLEDGE_API_KEY is not set on the API.");
@@ -1172,11 +1005,9 @@ app.post("/api/translation/process", async (req, res) => {
     let userId = req.body && req.body.user_id ? String(req.body.user_id).trim() : "";
 
     if (!userId || !uuidRegex.test(userId)) {
-      if (req.body && req.body.phone && supabase) {
+      if (req.body && req.body.phone && dbReady) {
         try {
-          const digits = extractPhoneDigits(req.body.phone).slice(-10);
-          const variants = getPhoneVariants(digits);
-          const { data } = await supabase.from(USERS_TABLE).select("id").in("phone", variants).maybeSingle();
+          const data = await findUserByPhone(extractPhoneDigits(req.body.phone).slice(-10));
           if (data && data.id && uuidRegex.test(data.id)) {
             userId = data.id;
           }
@@ -1293,12 +1124,35 @@ app.use((req, res) => {
   res.status(404).json({ error: "Not found" });
 });
 
-// Start Server — bind 0.0.0.0 for Render container networking
+// Bring the database schema up to date before taking requests. Postgres may
+// still be starting next to us, so keep trying for a minute; then give up and
+// let Docker restart the container.
+const MIGRATIONS_DIR = process.env.MIGRATIONS_DIR || path.join(__dirname, "..", "db", "migrations");
+if (dbReady) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const applied = await migrate(MIGRATIONS_DIR);
+      console.log(applied.length ? `✓ Database migrations applied: ${applied.join(", ")}` : "✓ Database schema up to date");
+      break;
+    } catch (err) {
+      if (attempt >= 12 || /^Migration /.test(err.message)) {
+        console.error("✗ Database not ready:", err.message);
+        process.exit(1);
+      }
+      console.warn(`Database not reachable yet (${err.message}); retrying in 5 s`);
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+} else {
+  console.warn("DATABASE_URL is not set: everything that needs the database answers 503.");
+}
+
+// Start Server — bind 0.0.0.0 for container networking
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`====================================================`);
   console.log(`  Maharashtra GR Portal API Service`);
   console.log(`  Running on: http://0.0.0.0:${PORT}`);
-  console.log(`  Supabase Target: ${USERS_TABLE}`);
+  console.log(`  Database: ${dbReady ? "Postgres (DATABASE_URL)" : "not configured"}`);
   console.log(`  Translator: ${TRANSLATOR_URL}`);
   console.log(`  Web app: ${SERVE_WEB ? WEB_DIR : "not served (API only)"}`);
   console.log(`====================================================`);
