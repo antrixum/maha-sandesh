@@ -1,17 +1,19 @@
-name: Build & deploy to AG1
+name: Build & deploy to AG2
+
+# Runs on AG2 (165.232.187.167) since 21 Dec 2026, moved from AG1 with the v2 stack.
 
 # On every push to main:
 #   1. work out which services changed (api = api/ + web/ + admin/, translator/, worker/)
 #   2. run the checks
 #   3. build and push only the changed images to
 #      ghcr.io/antrixum/mahasandesh-<service>:main (and :sha-<commit>)
-#   4. deploy on app-group-1: pull + `up -d --no-deps` of the mahasandesh containers only.
+#   4. deploy on app-group-2: pull + `up -d --no-deps` of the mahasandesh containers only.
 #      Compose recreates only the containers whose image changed, so the worker (and its
-#      WhatsApp session) is left alone when only the API changed. nginx and the other AG1
+#      WhatsApp session) is left alone when only the API changed. nginx and the other AG2
 #      apps are never touched.
 #
-# The AG1 compose/nginx definitions live in antrixum/central-deployment-hub
-# (app-group-1/). Until those include the mahasandesh services the deploy step skips.
+# The AG2 compose/nginx definitions live in antrixum/central-deployment-hub
+# (app-group-2/). Until those include the mahasandesh services the deploy step skips.
 #
 # Manual run: "Run workflow" rebuilds all three images and deploys; tick "deploy_only"
 # to just redeploy the current :main images.
@@ -37,7 +39,7 @@ concurrency:
 
 env:
   DOMAIN: mahasandesh.antrixum.com
-  DEPLOY_DIR: /opt/deployment/app-group-1
+  DEPLOY_DIR: /opt/deployment/app-group-2
 
 jobs:
   changes:
@@ -168,20 +170,20 @@ jobs:
        (github.event_name == 'workflow_dispatch' && inputs.deploy_only && needs.changes.result == 'success'))
     runs-on: ubuntu-latest
     env:
-      HAS_AG1_SECRETS: ${{ secrets.AG1_SERVER_IP != '' && secrets.AG1_SERVER_USER != '' && secrets.AG1_SERVER_PASSWORD != '' }}
+      HAS_AG2_SECRETS: ${{ secrets.AG2_SERVER_IP != '' && secrets.AG2_SERVER_USER != '' && secrets.AG2_SERVER_PASSWORD != '' }}
     steps:
-      - name: AG1 secrets not configured
-        if: env.HAS_AG1_SECRETS != 'true'
+      - name: AG2 secrets not configured
+        if: env.HAS_AG2_SECRETS != 'true'
         run: |
-          echo "::warning::AG1_SERVER_IP / AG1_SERVER_USER / AG1_SERVER_PASSWORD are not set on this repo; images were pushed but nothing was deployed."
+          echo "::warning::AG2_SERVER_IP / AG2_SERVER_USER / AG2_SERVER_PASSWORD are not set on this repo; images were pushed but nothing was deployed."
 
-      - name: Pull and restart the mahasandesh containers on AG1
-        if: env.HAS_AG1_SECRETS == 'true'
+      - name: Pull and restart the mahasandesh containers on AG2
+        if: env.HAS_AG2_SECRETS == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.AG1_SERVER_IP }}
-          username: ${{ secrets.AG1_SERVER_USER }}
-          password: ${{ secrets.AG1_SERVER_PASSWORD }}
+          host: ${{ secrets.AG2_SERVER_IP }}
+          username: ${{ secrets.AG2_SERVER_USER }}
+          password: ${{ secrets.AG2_SERVER_PASSWORD }}
           command_timeout: 20m
           envs: DOMAIN,DEPLOY_DIR
           script: |
@@ -190,7 +192,7 @@ jobs:
 
             if [ ! -f "${DEPLOY_DIR}/docker-compose.yml" ] || \
                ! (cd "${DEPLOY_DIR}" && docker compose config --services | grep -qx mahasandesh-api); then
-              echo "mahasandesh is not in the AG1 compose file yet: run 'Deploy App Group 1'"
+              echo "mahasandesh is not in the AG2 compose file yet: run 'Deploy App Group 2'"
               echo "in antrixum/central-deployment-hub first. Images were pushed; skipping the deploy."
               exit 0
             fi
