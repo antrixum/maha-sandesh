@@ -1,0 +1,104 @@
+"""Search (C.10) with Gemini, Qdrant and Postgres stubbed: how results are ordered and grouped."""
+import json
+import unittest
+from datetime import date
+from types import SimpleNamespace as NS
+from unittest.mock import patch
+
+import setup_env  # noqa: F401
+import index  # noqa: E402
+import search  # noqa: E402
+
+GR_A, GR_B, GR_C = "202612161845497922", "202612181505055725", "202612211307323249"
+
+
+def row(n: int, gr: str, text: str, departments=(22,)) -> dict:
+    return {"id": f"p{n}", "text": text, "page_from": 1, "page_to": 1, "section": "निर्णय", "para": None, "chunk_no": n,
+            "doc_id": f"d-{gr}", "external_id": gr, "title": f"शीर्षक {gr}", "title_en": None, "url": None,
+            "published_at": date(2026, 12, 18), "departments": list(departments)}
+
+
+ROWS = [row(1, GR_A, "इन्सिनरेटर मशीन खरेदी"), row(2, GR_B, "मलनि:स्सारण प्रकल्प", (25,)),
+        row(3, GR_A, "वसतिगृहे"), row(4, GR_C, "शिक्षण परिषद", (49,)), row(5, GR_B, "स्वहिस्सा", (25,))]
+
+
+class Rules(unittest.TestCase):
+    def test_language(self):
+        self.assertEqual(search.language("सॅनिटरी नॅपकिन मशीन कोणत्या GR मध्ये?"), "mr")
+        self.assertEqual(search.language("Which GR approved incinerators?"), "en")
+
+    def test_gr_numbers_in_either_digit_script(self):
+        self.assertEqual(search.gr_numbers("GR २०२६१२१६१८४५४९७९२२ and 202612181505055725"), [GR_A, GR_B])
+        self.assertEqual(search.gr_numbers("phone 9876543210"), [])
+
+
+class Search(unittest.TestCase):
+    def setUp(self):
+        self.understood = {"departments": [], "district": None, "published_from": None, "published_to": None, "marathi": "प्रश्न"}
+        self.scores = {1: 3, 2: 0, 3: 2, 4: 1, 5: 1}
+        self.searched = {}
+        self.fail = set()
+
+        def generate(prompt, *, purpose, **kw):
+            if purpose in self.fail:
+                raise RuntimeError("quota")
+            if purpose == "understand":
+                return NS(text=json.dumps(self.understood)), None
+            count = prompt.count("\n[")
+            return NS(text=json.dumps([{"n": n, "score": self.scores.get(n, 0)} for n in range(1, count + 2)])), None
+
+        def find(**kw):
+            self.searched = kw
+            return [index.Hit(r["id"], 1.0, {}) for r in ROWS]
+
+        def rows(where, params):
+            if "external_id" in where:
+                return [r for r in sorted(ROWS, key=lambda r: r["chunk_no"]) if r["external_id"] in params[0]]
+            return [r for r in ROWS if r["id"] in params[0]]
+
+        for target, value in (("ai.generate", generate), ("index.search", find), ("search._rows", rows),
+                              ("embedding.question", lambda text: [0.1, 0.2])):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def grs(self, out):
+        return [r["gr_number"] for r in out["results"]]
+
+    def test_ranked_by_rerank_score_and_grouped_by_gr(self):
+        out = search.search("Which GR approved incinerators for girls' hostels?")
+        self.assertTrue(out["reranked"])
+        self.assertEqual(self.grs(out), [GR_A, GR_C, GR_B])  # best passage scores 3, 1, 1 (C before B by search order)
+        self.assertEqual([p["id"] for p in out["results"][0]["passages"]], ["p1", "p3"])
+        self.assertEqual(self.searched["text"], "Which GR approved incinerators for girls' hostels? प्रश्न")  # Marathi words added
+
+    def test_a_named_gr_always_comes_first(self):
+        out = search.search(f"What does GR {GR_B} say?")
+        self.assertEqual(out["results"][0]["gr_number"], GR_B)
+        self.assertEqual(out["results"][0]["why"], "gr number")
+
+    def test_the_department_asked_about_breaks_ties(self):
+        self.understood["departments"] = [25]
+        out = search.search("sewerage projects")
+        self.assertEqual(self.grs(out)[:3], [GR_A, GR_B, GR_C])  # B (dept 25) before C at equal score 1
+
+    def test_dates_filter_and_department_does_not(self):
+        self.understood.update(published_from="2026-12-01", published_to="2026-12-31", departments=[25])
+        search.search("GRs from December")
+        filters = self.searched["filters"]
+        self.assertEqual((filters.published_from, filters.published_to), (date(2026, 12, 1), date(2026, 12, 31)))
+        self.assertEqual(filters.departments, [])
+
+    def test_without_gemini_search_still_answers_in_search_order(self):
+        self.fail = {"understand", "rerank"}
+        out = search.search("incinerators")
+        self.assertFalse(out["reranked"])
+        self.assertEqual(self.grs(out), [GR_A, GR_B, GR_C])
+        self.assertIn("Not understood", out["understood"]["note"])
+
+    def test_limit(self):
+        self.assertEqual(len(search.search("anything", limit=2)["results"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

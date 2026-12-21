@@ -15,7 +15,8 @@ Indexing page), the worker queues every GR in grs that is not queued yet, once a
 A failed document is tried again after 10 and then 20 minutes (MAX_ATTEMPTS in all), then
 waits for someone to press "Run again". Pausing, or stopping the service, cancels the run
 between stages, and the document goes back in the queue. On start, a run that a stop cut
-short is marked canceled. Only one worker runs at a time (a Postgres lock).
+short is marked canceled. Only one worker runs at a time (a Postgres lock); it works on
+INDEX_PARALLEL documents at once (config.py, default 3).
 
   python pipeline.py queue <GR number>...   queue GRs from v2's grs table
   python pipeline.py queue --latest 20      queue the newest 20 GRs
@@ -34,6 +35,7 @@ from urllib.parse import urlparse
 
 from psycopg.types.json import Jsonb
 
+import config
 import db
 import embedding
 import extract
@@ -47,6 +49,7 @@ STAGES = ("download", "read", "split", "embed", "index")
 MAX_ATTEMPTS = 3
 RETRY_MINUTES = 10  # times the attempts made so far
 IDLE_SECONDS = 30
+ERROR_SECONDS = 60  # a worker thread's pause after an unexpected error
 AUTO_QUEUE_SECONDS = 60  # how often new GRs in grs are looked for
 AUTO_QUEUE = "knowledge.auto_queue"
 WORKER_LOCK = 20_907  # held by the one process working through the queue
@@ -344,14 +347,35 @@ def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url
 state = {"worker": "off", "run": None, "error": None,  # for the admin page
          "auto_queue": {"checked_at": None, "added": 0, "added_at": None, "error": None}}
 _next_auto_queue = [0.0]
+_auto_queue_lock = threading.Lock()
+
+# What each of work()'s threads is doing, for state: thread name -> GR number, or -> error.
+_working: dict[str, str] = {}
+_errors: dict[str, str] = {}
+_state_lock = threading.Lock()
+
+
+def _show(name: str, ref: str | None = None, error: str | None = None, check_paused: bool = False) -> None:
+    """Records what one thread is doing (ref: the document it works on; error: why it is waiting)
+    and sums all threads up in state: "working" while any thread works, run = their GR numbers."""
+    is_paused = check_paused and paused()  # a database call, so outside the lock
+    with _state_lock:
+        for table, value in ((_working, ref), (_errors, error)):
+            if value:
+                table[name] = value
+            else:
+                table.pop(name, None)
+        state.update(worker="working" if _working else "error" if _errors else "paused" if is_paused else "idle",
+                     run=", ".join(sorted(_working.values())) or None, error="; ".join(_errors.values()) or None)
 
 
 def auto_queue(force: bool = False) -> int | None:
     """Queues GRs from grs that are not queued yet, if the setting is on; at most once a minute.
     Returns how many were added, or None when it did not look."""
-    if not force and time.monotonic() < _next_auto_queue[0]:
-        return None
-    _next_auto_queue[0] = time.monotonic() + AUTO_QUEUE_SECONDS
+    with _auto_queue_lock:  # several threads call this; only one of them looks
+        if not force and time.monotonic() < _next_auto_queue[0]:
+            return None
+        _next_auto_queue[0] = time.monotonic() + AUTO_QUEUE_SECONDS
     record = state["auto_queue"]
     try:
         if not auto_queue_on():
@@ -368,29 +392,68 @@ def auto_queue(force: bool = False) -> int | None:
         return None
 
 
-def work(stop: threading.Event, wake: threading.Event | None = None, until_empty: bool = False) -> None:
-    """Works through the queue until `stop` (or, with until_empty, until nothing is due)."""
+def work(stop: threading.Event, wake: threading.Event | None = None, until_empty: bool = False,
+         parallel: int | None = None) -> None:
+    """Works through the queue until `stop` (or, with until_empty, until nothing is due), on
+    `parallel` documents at once (INDEX_PARALLEL), one thread each. Returns when all have ended."""
+    wake = wake or threading.Event()
     with db.connection() as lock:
         if not lock.execute("SELECT pg_try_advisory_lock(%s)", (WORKER_LOCK,)).fetchone()[0]:
             raise AlreadyRunning("Another process is working through the queue.")
         if canceled := recover():
             log.info("Canceled %s run(s) that a stop cut short", canceled)
-        state.update(worker="idle", error=None)
+        with _state_lock:
+            _working.clear()
+            _errors.clear()
+            state.update(worker="idle", run=None, error=None)
         halt = lambda: stop.is_set() or paused()  # noqa: E731
-        while not stop.is_set():
-            auto_queue()
-            doc = claim()
-            if doc is None:
-                if until_empty:
-                    return
-                state.update(worker="paused" if paused() else "idle", run=None)
-                (wake or stop).wait(IDLE_SECONDS)
-                if wake:
-                    wake.clear()
-                continue
-            state.update(worker="working", run=doc["external_id"])
-            process(doc, halt)
+        threads = [threading.Thread(target=_work_thread, args=(stop, wake, until_empty, halt), name=f"pipeline-{n + 1}", daemon=True)
+                   for n in range(max(1, parallel or config.INDEX_PARALLEL))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            while thread.is_alive():
+                thread.join(0.5)
+                if stop.is_set():
+                    wake.set()  # so threads waiting for work see the stop
+    with _state_lock:
         state.update(worker="off", run=None)
+
+
+def _work_thread(stop: threading.Event, wake: threading.Event, until_empty: bool, halt) -> None:
+    """One of work()'s threads: takes the next document, works on it, and goes round again.
+    An unexpected error (e.g. Postgres restarting) fails that document and pauses this thread
+    for a minute; the other threads go on."""
+    name = threading.current_thread().name
+    try:
+        while not stop.is_set():
+            doc = None
+            try:
+                auto_queue()
+                doc = claim()
+                if doc is None:
+                    if until_empty:
+                        return
+                    _show(name, check_paused=True)
+                    wake.wait(IDLE_SECONDS)
+                    wake.clear()
+                    continue
+                wake.set()  # there may be more: the threads waiting for work look too
+                _show(name, doc["external_id"])
+                process(doc, halt)
+                _show(name)
+            except Exception as err:  # noqa: BLE001 - shown on the admin page; the other threads go on
+                message = describe(err)
+                log.exception("Indexing thread %s stopped by an error; going on in a minute", name)
+                if doc:
+                    try:
+                        _set_document(doc["id"], "failed", message)
+                    except Exception:  # noqa: BLE001 - recover() queues it again at the next start
+                        pass
+                _show(name, error=message)
+                stop.wait(ERROR_SECONDS)
+    finally:
+        _show(name)
 
 
 class Worker:

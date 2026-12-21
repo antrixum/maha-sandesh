@@ -23,6 +23,12 @@ QDRANT_URL = env("QDRANT_URL")
 # The indexing worker (pipeline.py) runs inside the service unless INDEXER=off.
 INDEXER = env("INDEXER", "on").lower() not in ("off", "false", "0")
 QDRANT_API_KEY = env("QDRANT_API_KEY")
+# How many documents the worker indexes at once. Each one already reads 4 pages and embeds
+# 4 batches at a time, so 3 documents can mean about 12 Gemini calls at once.
+try:
+    INDEX_PARALLEL = max(1, int(env("INDEX_PARALLEL", "3")))
+except ValueError:
+    INDEX_PARALLEL = 3
 
 EMBED_MODEL = "gemini-embedding-001"
 # 768 found the right passages as well as 1536 and 3072 in the C.06 tests, at a quarter of

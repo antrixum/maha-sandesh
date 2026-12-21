@@ -1,5 +1,7 @@
 """Indexing pipeline (C.07): what each stage records, with the database and AI stubbed.
 The end-to-end check (real Postgres, Qdrant and Gemini) is in the C.07 notes in docs/tasks.md."""
+import threading
+import time
 import unittest
 from datetime import datetime
 from unittest.mock import patch
@@ -135,6 +137,167 @@ class AutoQueue(unittest.TestCase):
         with patch("pipeline.queue_grs", side_effect=RuntimeError("grs is missing")):
             self.assertIsNone(pipeline.auto_queue())
         self.assertEqual(pipeline.state["auto_queue"]["error"], "RuntimeError: grs is missing")
+
+
+class FakeConnection:
+    """Stands in for db.connection() in work(): only the worker lock is asked for."""
+    got_lock = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, query, params=None):
+        return self
+
+    def fetchone(self):
+        return (FakeConnection.got_lock,)
+
+
+class Parallel(unittest.TestCase):
+    """work() with several threads: the queue, the database and process() are stubbed."""
+
+    def setUp(self):
+        self.queue: list[dict] = []
+        self.lock = threading.Lock()
+        self.processed: list[str] = []
+        self.documents: list[tuple] = []
+        self.process = lambda doc, halt: "passed"
+        FakeConnection.got_lock = True
+
+        def claim():
+            with self.lock:
+                return self.queue.pop(0) if self.queue else None
+
+        def process(doc, halt):
+            result = self.process(doc, halt)
+            with self.lock:
+                self.processed.append(doc["external_id"])
+            return result
+
+        for target, value in (
+            ("db.connection", FakeConnection), ("pipeline.recover", lambda: 0), ("pipeline.paused", lambda: False),
+            ("pipeline.auto_queue", lambda force=False: None), ("pipeline.claim", claim), ("pipeline.process", process),
+            ("pipeline._set_document", lambda doc_id, status, error=None, undo_attempt=False: self.documents.append((doc_id, status, error))),
+            ("pipeline.ERROR_SECONDS", 0.01),
+        ):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def add(self, *refs: str) -> None:
+        with self.lock:
+            self.queue += [doc(id=ref, external_id=ref) for ref in refs]
+
+    def start(self, stop: threading.Event, wake: threading.Event | None = None, parallel: int = 3) -> threading.Thread:
+        thread = threading.Thread(target=pipeline.work, args=(stop, wake), kwargs={"parallel": parallel}, daemon=True)
+        thread.start()
+        return thread
+
+    def wait_for(self, check, seconds: float = 5.0) -> None:
+        end = time.monotonic() + seconds
+        while not check():
+            self.assertLess(time.monotonic(), end, "timed out")
+            time.sleep(0.01)
+
+    def pipeline_threads(self) -> list[threading.Thread]:
+        return [t for t in threading.enumerate() if t.name.startswith("pipeline-")]
+
+    def test_documents_are_worked_on_at_the_same_time(self):
+        together, shown = threading.Barrier(3, timeout=5), []
+
+        def process(doc, halt):
+            together.wait()  # only returns once all three are in process() at once
+            shown.append(pipeline.state["run"])
+            together.wait()
+            return "passed"
+        self.process = process
+        self.add("A", "B", "C")
+        with patch("config.INDEX_PARALLEL", 3):
+            pipeline.work(threading.Event(), until_empty=True)
+        self.assertEqual(sorted(self.processed), ["A", "B", "C"])
+        self.assertEqual(shown, ["A, B, C"] * 3)  # the admin page's "Working on"
+        self.assertEqual((pipeline.state["worker"], pipeline.state["run"]), ("off", None))
+        self.assertEqual(self.pipeline_threads(), [])
+
+    def test_until_empty_returns_once_nothing_is_due(self):
+        self.add("A")
+        started = time.monotonic()
+        pipeline.work(threading.Event(), until_empty=True, parallel=3)
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertEqual(self.processed, ["A"])
+        self.assertEqual(self.pipeline_threads(), [])
+
+    def test_stop_ends_every_thread_the_busy_and_the_idle(self):
+        stop, wake, busy = threading.Event(), threading.Event(), []
+
+        def process(doc, halt):
+            busy.append(doc["external_id"])
+            while not halt():  # a long run, canceled between stages
+                time.sleep(0.01)
+            return "canceled"
+        self.process = process
+        self.add("A", "B")
+        worker = self.start(stop, wake)  # two threads busy, one waiting for work (IDLE_SECONDS is 30)
+        self.wait_for(lambda: len(busy) == 2 and len(self.pipeline_threads()) == 3)
+        self.assertEqual(pipeline.state["worker"], "working")
+        self.assertEqual(pipeline.state["run"], "A, B")
+        stop.set()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(self.pipeline_threads(), [])
+        self.assertEqual(sorted(self.processed), ["A", "B"])
+        self.assertEqual(pipeline.state["worker"], "off")
+
+    def test_wake_starts_work_at_once_on_every_idle_thread(self):
+        stop, wake, together = threading.Event(), threading.Event(), threading.Barrier(3, timeout=5)
+        self.process = lambda doc, halt: together.wait() and "passed"
+        worker = self.start(stop, wake)
+        self.wait_for(lambda: pipeline.state["worker"] == "idle" and len(self.pipeline_threads()) == 3)
+        time.sleep(0.1)  # all three are waiting for work now
+        self.add("A", "B", "C")
+        wake.set()
+        self.wait_for(lambda: len(self.processed) == 3, seconds=3)  # well before IDLE_SECONDS
+        stop.set()
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+
+    def test_an_error_in_one_thread_does_not_stop_the_others(self):
+        def process(doc, halt):
+            if doc["external_id"] == "bad":
+                raise RuntimeError("connection lost")
+            return "passed"
+        self.process = process
+        self.add("bad", "A", "B", "C")
+        with self.assertLogs("knowledge.pipeline", "ERROR"):
+            pipeline.work(threading.Event(), until_empty=True, parallel=2)
+        self.assertEqual(sorted(self.processed), ["A", "B", "C"])  # "bad" raised before it was recorded
+        self.assertEqual(self.documents, [("bad", "failed", "RuntimeError: connection lost")])
+        self.assertEqual(pipeline.state["worker"], "off")
+
+    def test_only_one_process_works_the_queue(self):
+        FakeConnection.got_lock = False
+        with self.assertRaises(pipeline.AlreadyRunning):
+            pipeline.work(threading.Event(), until_empty=True)
+
+
+class AutoQueueThreads(unittest.TestCase):
+    def test_several_threads_at_once_look_only_once(self):
+        calls, together = [], threading.Barrier(8, timeout=5)
+        pipeline._next_auto_queue[0] = 0.0
+
+        def call():
+            together.wait()
+            pipeline.auto_queue()
+        with patch("pipeline.auto_queue_on", lambda: True), patch("pipeline.queue_grs", lambda **kw: calls.append(kw) or 0):
+            threads = [threading.Thread(target=call) for _ in range(8)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(5)
+        self.assertEqual(len(calls), 1)
 
 
 class Titles(unittest.TestCase):
