@@ -1,6 +1,7 @@
 """Run from knowledge/:  python -m unittest discover tests     (no network, no keys needed)"""
 import json
 import time
+from pathlib import Path
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import MagicMock, patch
@@ -135,6 +136,36 @@ class UsageLog(unittest.TestCase):
         self.assertEqual(ai.cost_usd("gemini-3.5-flash", 1_000_000, location="asia-south1"), 1.65)
         self.assertEqual(ai.cost_usd("gemini-embedding-001", 1_000_000, location="asia-south1"), 0.15)
         self.assertIsNone(ai.cost_usd("some-new-model", 10))
+
+
+class DocumentFile(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        (Path(self.dir.name) / "maharashtra-gr").mkdir()
+        (Path(self.dir.name) / "maharashtra-gr" / "202612161845497922.pdf").write_bytes(b"%PDF-1.4 test")
+        patcher = patch.object(config, "STORAGE_DIR", self.dir.name)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def get(self, stored, doc_id="22222222-2222-4222-8222-222222222222"):
+        conn = MagicMock()
+        conn.__enter__.return_value.execute.return_value.fetchone.return_value = stored
+        with patch("db.connection", return_value=conn):
+            return http.get(f"/documents/{doc_id}/file", headers=KEY)
+
+    def test_serves_our_copy_inline(self):
+        r = self.get(("maharashtra-gr/202612161845497922.pdf", "202612161845497922"))
+        self.assertEqual((r.status_code, r.content), (200, b"%PDF-1.4 test"))
+        self.assertEqual(r.headers["content-type"], "application/pdf")
+        self.assertIn('inline; filename="202612161845497922.pdf"', r.headers["content-disposition"])
+
+    def test_never_outside_the_storage_folder(self):
+        self.assertEqual(self.get(("../../secret.pdf", "x")).status_code, 404)
+        self.assertEqual(self.get(None).status_code, 404)
+        self.assertEqual(self.get(None, doc_id="not-a-uuid").status_code, 404)
+        self.assertEqual(http.get("/documents/22222222-2222-4222-8222-222222222222/file").status_code, 401)
 
 
 class Chat(unittest.TestCase):

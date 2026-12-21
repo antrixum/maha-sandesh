@@ -64,7 +64,8 @@ def sources_of(found: dict) -> list[dict]:
     for result in found["results"]:
         for p in result["passages"]:
             out.append({
-                "n": len(out) + 1, "passage_id": p["id"], "gr_number": result["gr_number"],
+                "n": len(out) + 1, "passage_id": p["id"], "doc_id": result.get("doc_id"), "doc_type": result.get("doc_type") or "gr",
+                "gr_number": result["gr_number"],
                 "title": result["title"], "title_en": result["title_en"], "url": result["url"],
                 "published_at": result["published_at"], "page_from": p["page_from"], "page_to": p["page_to"],
                 "section": p["section"], "para": p["para"], "text": p["text"],

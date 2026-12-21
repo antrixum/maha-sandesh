@@ -51,6 +51,7 @@ function Header() {
       </Link>
       <nav className="main-nav" aria-label="Main">
         <NavLink className="nav-link" to="/" end><Icon name="list" size={18} />Latest GRs</NavLink>
+        <NavLink className="nav-link" to="/chat"><Icon name="msg" size={18} />Ask about GRs</NavLink>
         <NavLink className="nav-link" to="/translate"><Icon name="translate" size={18} />Translate a GR</NavLink>
         <NavLink className="nav-link" to="/how"><Icon name="help" size={18} />How matching works</NavLink>
       </nav>

@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+
 // The cited chat (C.13): conversations, questions and answers, and the audit log.
 // Answers come from the knowledge service's POST /chat (knowledge/server.py), which
 // streams its steps as lines of JSON; they are passed on to the browser the same way.
@@ -177,6 +179,30 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     const [row] = await query("SELECT id, title, created_at, updated_at FROM chat_conversations WHERE id = $1 AND phone = $2", [id, phone]);
     return row || null;
   }
+
+  // Our copy of a cited document, opened at the cited page (#page=N in the link). Public, like
+  // the GRs themselves; ids are random, and only documents we keep a copy of are served.
+  app.get("/api/kb/documents/:id/file", async (req, res) => {
+    if (!UUID.test(req.params.id)) return res.status(404).json({ error: "Not found" });
+    if (!knowledgeReady()) return res.status(503).json({ error: "Documents are not available right now." });
+    try {
+      const upstream = await fetch(`${knowledgeUrl}/documents/${req.params.id}/file`, {
+        headers: { "X-Knowledge-Key": knowledgeKey }, signal: AbortSignal.timeout(60_000),
+      });
+      if (!upstream.ok || !upstream.body) {
+        return res.status(upstream.status === 404 ? 404 : 502).json({ error: upstream.status === 404 ? "We have no copy of that document." : "The document could not be fetched." });
+      }
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", upstream.headers.get("content-disposition") || "inline");
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      const length = upstream.headers.get("content-length");
+      if (length) res.setHeader("Content-Length", length);
+      Readable.fromWeb(upstream.body).on("error", () => res.destroy()).pipe(res);
+    } catch (err) {
+      console.error("document file error:", err.message || err);
+      if (!res.headersSent) res.status(502).json({ error: "The document could not be fetched." });
+    }
+  });
 
   app.get("/api/chat/conversations", requireUser, async (req, res) => {
     try {

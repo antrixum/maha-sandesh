@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { Icon } from "../components/Icon";
 import { ApiError, errorText, request } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
@@ -20,7 +20,10 @@ export function SignIn() {
   const [phone, setPhone] = useState("");
   const [sent, setSent] = useState<Sent | null>(null);
   const [changing, setChanging] = useState(false);
-  if (session) return <Navigate to="/my-alerts" replace />;
+  const [params] = useSearchParams();
+  // Only our own pages: ?next=/chat comes back to the chat after signing in.
+  const next = /^\/chat(\/[0-9a-f-]{36})?$/.test(params.get("next") ?? "") ? params.get("next")! : "/my-alerts";
+  if (session) return <Navigate to={next} replace />;
   const onLocked = (until?: string) => setLockedUntil(lockSignIn(until));
   return (
     <div className="auth-wrap">

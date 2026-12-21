@@ -74,6 +74,7 @@ class Result:
     departments: list[int]
     passages: list[Passage]
     why: str  # "gr number", "reranked" or "search"
+    doc_type: str = "gr"  # gr, circular, ... (kb_documents.doc_type)
 
 
 # ---- 1. understand ------------------------------------------------------------------
@@ -145,7 +146,7 @@ def _date(value) -> date | None:
 
 ROWS = """
 SELECT c.id::text AS id, c.text, c.page_from, c.page_to, c.section, c.para, c.chunk_no,
-       d.id::text AS doc_id, d.external_id, d.title, d.title_en, d.url, d.published_at, d.departments
+       d.id::text AS doc_id, d.external_id, d.title, d.title_en, d.url, d.published_at, d.departments, d.doc_type
 FROM kb_chunks c JOIN kb_documents d ON d.id = c.doc_id"""
 
 
@@ -246,7 +247,7 @@ def search(question: str, limit: int = 5, today: date | None = None) -> dict:
             results[r["doc_id"]] = Result(
                 r["doc_id"], r["external_id"], r["title"], r["title_en"], r["url"],
                 published.isoformat() if isinstance(published, date) else published, list(r["departments"] or []), [],
-                "gr number" if r["external_id"] in named else "reranked" if reranked else "search")
+                "gr number" if r["external_id"] in named else "reranked" if reranked else "search", r.get("doc_type") or "gr")
         result = results[r["doc_id"]]
         if len(result.passages) < PER_GR and (not reranked or scores[i] >= 1 or not result.passages):
             result.passages.append(Passage(r["id"], r["text"], r["page_from"], r["page_to"], r["section"], r["para"], scores[i]))

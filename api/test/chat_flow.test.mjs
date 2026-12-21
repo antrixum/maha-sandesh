@@ -27,6 +27,12 @@ const knowledge = http.createServer((req, res) => {
   req.on("data", (c) => (body += c));
   req.on("end", async () => {
     if (req.headers["x-knowledge-key"] !== "kkey") { res.statusCode = 401; return res.end("{}"); }
+    if (req.method === "GET" && req.url === "/documents/22222222-2222-4222-8222-222222222222/file") {
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", 'inline; filename="202612161845497922.pdf"');
+      return res.end("%PDF-1.4 test");
+    }
+    if (req.method === "GET") { res.statusCode = 404; return res.end("{}"); }
     const data = JSON.parse(body || "{}");
     asked.push(data);
     if (data.question.includes("crash")) { res.statusCode = 500; return res.end("{}"); }
@@ -220,4 +226,14 @@ test("admins see today's use and change the limits", { skip }, async () => {
   const changed = await call("POST", "/api/admin/chat/settings", { token: admin, body: { daily_questions: 30, daily_spend_usd: 2.5 } });
   assert.deepEqual(changed.data.settings, { enabled: true, daily_questions: 30, daily_spend_usd: 2.5 });
   await call("POST", "/api/admin/chat/settings", { token: admin, body: { daily_questions: 20, daily_spend_usd: 5 } });
+});
+
+test("a citation's document opens from our copy", { skip }, async () => {
+  const res = await fetch(`${api.base}/api/kb/documents/22222222-2222-4222-8222-222222222222/file`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "application/pdf");
+  assert.match(res.headers.get("content-disposition"), /inline/);
+  assert.equal(await res.text(), "%PDF-1.4 test");
+  assert.equal((await fetch(`${api.base}/api/kb/documents/33333333-3333-4333-8333-333333333333/file`)).status, 404);
+  assert.equal((await fetch(`${api.base}/api/kb/documents/..%2Fetc/file`)).status, 404);
 });

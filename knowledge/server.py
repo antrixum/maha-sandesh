@@ -9,6 +9,7 @@ Internal only: the API calls it, nginx never does.
        /pipeline/settings (auto_queue on or off)
   POST /search           {"question", "limit"}: the GRs and passages that answer it (search.py)
   POST /answer           {"question"}: a cited answer, checked before it is returned (answer.py)
+  GET /documents/{id}/file   our copy of a document's PDF (citations open it at the page)
   POST /chat             {"question", "history", "ref"}: the same for the chat (C.13), as lines of
                          JSON: {"type": "step", "step": "search|write|check|rewrite"} while it works,
                          then {"type": "answer", "answer": {..., "usage"}} or {"type": "error", "usage"}.
@@ -21,12 +22,13 @@ import queue
 import threading
 import time
 import uuid
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 
 import ai
 import config
@@ -168,6 +170,34 @@ async def search_route(question: str = Body(..., embed=True, min_length=2, max_l
 @app.post("/answer", dependencies=[Depends(require_key)])
 async def answer_route(question: str = Body(..., embed=True, min_length=2, max_length=1000)) -> dict:
     return await run_in_threadpool(answer.answer, question.strip())
+
+
+# ---- documents ----------------------------------------------------------------------
+
+def _document_file(doc_id: str) -> tuple[Path, str] | None:
+    with db.connection() as conn:
+        row = conn.execute("SELECT storage_path, external_id FROM kb_documents WHERE id = %s", (doc_id,)).fetchone()
+    if not row or not row[0]:
+        return None
+    root = Path(config.STORAGE_DIR).resolve()
+    path = (root / row[0]).resolve()
+    if root not in path.parents or not path.is_file():  # never a path outside our copies
+        return None
+    return path, row[1]
+
+
+@app.get("/documents/{doc_id}/file", dependencies=[Depends(require_key)])
+async def document_file(doc_id: str):
+    try:
+        uuid.UUID(doc_id)
+    except ValueError:
+        raise HTTPException(404, "no such document") from None
+    found = await run_in_threadpool(_document_file, doc_id)
+    if not found:
+        raise HTTPException(404, "We have no copy of that document.")
+    path, external_id = found
+    safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in external_id)[:80] or "document"
+    return FileResponse(path, media_type="application/pdf", filename=f"{safe}.pdf", content_disposition_type="inline")
 
 
 # ---- chat (C.13) ---------------------------------------------------------------------
