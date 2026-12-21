@@ -5,7 +5,8 @@ Internal only: the API calls it, nginx never does.
   GET /health            is the process up (no key; used by Docker)
   GET /internal/status   database, search index and AI settings (X-Knowledge-Key)
   GET /pipeline          indexing runs, stage by stage, and the queue (the admin Indexing page)
-  POST /pipeline/pause, /pipeline/resume, /pipeline/queue, /pipeline/documents/{id}/run
+  POST /pipeline/pause, /pipeline/resume, /pipeline/queue, /pipeline/documents/{id}/run,
+       /pipeline/settings (auto_queue on or off)
 """
 import hmac
 import logging
@@ -120,6 +121,15 @@ async def pipeline_queue(latest: int | None = Body(None, embed=True), ref_ids: l
     added = await run_in_threadpool(pipeline.queue_grs, ref_ids or None, None if ref_ids else latest)
     worker.wake.set()
     return {"added": added}
+
+
+@app.post("/pipeline/settings", dependencies=[Depends(require_key)])
+async def pipeline_settings(auto_queue: bool = Body(..., embed=True)) -> dict:
+    """Turns auto-queue on or off. On: new GRs are queued at once, then every minute."""
+    await run_in_threadpool(pipeline.set_setting, pipeline.AUTO_QUEUE, auto_queue)
+    added = await run_in_threadpool(pipeline.auto_queue, True) if auto_queue else None
+    worker.wake.set()
+    return {"auto_queue": auto_queue, "added": added or 0}
 
 
 @app.post("/pipeline/documents/{doc_id}/run", dependencies=[Depends(require_key)])

@@ -205,6 +205,10 @@
   .ci-badge.st-failed { background: var(--bad-bg); }
   .ci-badge.st-running { background: var(--navy-tint); }
 
+  .auto-card { padding: 14px 20px; }
+  .auto-row { display: flex; gap: 14px; align-items: flex-start; cursor: pointer; }
+  .auto-row .stack { gap: 2px; }
+  .bad-text { color: var(--bad-ink); }
   .queue-form { display: flex; gap: 6px; align-items: center; }
   .queue-form .select { width: 76px; height: 36px; }
 

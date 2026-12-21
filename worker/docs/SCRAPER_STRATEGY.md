@@ -4,6 +4,9 @@ This document explains the core mechanics, discovered loopholes, and technical s
 
 **CRITICAL WARNING FOR FUTURE DEVELOPERS:** Do not alter the filtering logic, early-stopping logic, or DOM manipulation methods without fully understanding the mechanisms described in this document. Doing so will break the scraper, trigger CAPTCHA blocks, or cause the system to silently miss data.
 
+> [!IMPORTANT]
+> **Checked 21 Dec 2026: the date filter is not applied.** The Search button runs a required-field check on the captcha (`SitePH_txtimgcode`, "Please Enter Captcha."), so without a captcha the browser never posts the search back and the site keeps showing its default list. That list is newest first (by date, then grouped by department), so the regular scrape gets the newest GRs from it, but only from the pages it reads: in production it stops after 2 pages (about 20 GRs) every 10 minutes. `backfill.py` (task C.09) reads more pages of the same public list. Do not try to get around the captcha.
+
 ---
 
 ## 1. The Captcha Loophole (DOM Injection Bypass)

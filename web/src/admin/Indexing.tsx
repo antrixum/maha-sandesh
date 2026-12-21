@@ -67,6 +67,8 @@ export function IndexingPage() {
   const togglePause = () => (data?.paused
     ? act("pause", "/api/admin/pipeline/resume", {}, () => "Indexing resumed.")
     : act("pause", "/api/admin/pipeline/pause", {}, () => "Indexing paused. A run in progress stops after its current stage."));
+  const setAutoQueue = (on: boolean) => act("auto", "/api/admin/pipeline/settings", { auto_queue: on },
+    (r) => (on ? `Auto-queue is on.${r.added ? ` ${plural(Number(r.added), "new GR")} queued.` : ""}` : "Auto-queue is off. New GRs are no longer queued by themselves."));
   const runAgain = (run: PipelineRun) => act(`run-${run.doc_id}`, `/api/admin/pipeline/documents/${run.doc_id}/run`, {},
     () => `GR ${run.external_id} is queued for a full run.`);
   const queueLatest = (n: number) => act("queue", "/api/admin/pipeline/queue", { latest: n },
@@ -107,6 +109,7 @@ export function IndexingPage() {
             <Kpi label="Failed" icon="alertRound" value={count(data.documents.failed)}
               note={data.gave_up ? `${data.gave_up} gave up after ${data.max_attempts} tries` : data.documents.failed ? "Will be tried again" : "None"} />
           </div>
+          <AutoQueueCard auto={data.auto_queue} busy={acting === "auto"} onChange={(on) => void setAutoQueue(on)} />
           <StageGuide />
           <section className="card flush" aria-labelledby="runs-h">
             <div className="toolbar">
@@ -160,6 +163,28 @@ function QueueForm({ busy, onQueue }: { busy: boolean; onQueue: (n: number) => v
       </label>
       <button type="submit" className="btn" disabled={busy} aria-busy={busy}><Icon name="plus" />Queue newest GRs</button>
     </form>
+  );
+}
+
+/** The knowledge.auto_queue feature flag, switched here. */
+function AutoQueueCard({ auto, busy, onChange }: { auto: Pipeline["auto_queue"]; busy: boolean; onChange: (on: boolean) => void }) {
+  const last = auto.error ? `Last check failed: ${auto.error}`
+    : !auto.enabled ? "Off: new GRs wait until someone queues them here."
+    : auto.checked_at ? `Checked ${fmtTime(auto.checked_at, true)}${auto.added_at ? ` · last added ${plural(auto.added, "GR")} at ${fmtTime(auto.added_at)}` : " · nothing new since the service started"}`
+    : "Checks within a minute.";
+  return (
+    <section className="card auto-card" aria-labelledby="auto-h">
+      <label className="auto-row">
+        <input type="checkbox" className="switch" role="switch" checked={auto.enabled} disabled={busy} aria-busy={busy}
+          onChange={(e) => onChange(e.target.checked)} />
+        <span className="stack">
+          <strong id="auto-h">Auto-queue new GRs</strong>
+          <span className="small muted">Every GR the scraper saves is queued for indexing within {Math.round(auto.every_seconds / 60) || 1} minute, so the chat can cite it about 10 minutes after it appears on the GR site.</span>
+          <span className={`tiny ${auto.error ? "bad-text" : "muted"}`}>{last}</span>
+        </span>
+        <span className={`chip ${auto.enabled ? "chip-ok" : "chip-neutral"} push`}>{auto.enabled ? "On" : "Off"}</span>
+      </label>
+    </section>
   );
 }
 

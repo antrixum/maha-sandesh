@@ -107,6 +107,36 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.runs[-1]["error"], "ConnectionError: Qdrant did not answer")
 
 
+class AutoQueue(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.on = True
+        pipeline._next_auto_queue[0] = 0.0
+        pipeline.state["auto_queue"].update(checked_at=None, added=0, added_at=None, error=None)
+        for target, value in (("pipeline.auto_queue_on", lambda: self.on),
+                              ("pipeline.queue_grs", lambda **kw: self.calls.append(kw) or 3)):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_queues_only_new_grs_at_most_once_a_minute(self):
+        self.assertEqual(pipeline.auto_queue(), 3)
+        self.assertIsNone(pipeline.auto_queue())  # within the minute
+        self.assertEqual(self.calls, [{"only_new": True}])
+        self.assertEqual(pipeline.state["auto_queue"]["added"], 3)
+        self.assertEqual(pipeline.auto_queue(force=True), 3)  # switched on from the admin page
+
+    def test_off_queues_nothing(self):
+        self.on = False
+        self.assertIsNone(pipeline.auto_queue())
+        self.assertEqual(self.calls, [])
+
+    def test_an_error_is_recorded_and_does_not_stop_indexing(self):
+        with patch("pipeline.queue_grs", side_effect=RuntimeError("grs is missing")):
+            self.assertIsNone(pipeline.auto_queue())
+        self.assertEqual(pipeline.state["auto_queue"]["error"], "RuntimeError: grs is missing")
+
+
 class Titles(unittest.TestCase):
     def test_letterhead_lines_are_not_the_subject(self):
         import passages

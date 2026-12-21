@@ -9,6 +9,9 @@ Five stages. Each run is recorded in kb_runs, stage by stage, for the admin Inde
   index      replace the document's pages and passages in Postgres and Qdrant, in one go,
              under the index lock
 
+New GRs: while the setting knowledge.auto_queue is on (app_settings, switched on the admin
+Indexing page), the worker queues every GR in grs that is not queued yet, once a minute (C.08).
+
 A failed document is tried again after 10 and then 20 minutes (MAX_ATTEMPTS in all), then
 waits for someone to press "Run again". Pausing, or stopping the service, cancels the run
 between stages, and the document goes back in the queue. On start, a run that a stop cut
@@ -44,6 +47,8 @@ STAGES = ("download", "read", "split", "embed", "index")
 MAX_ATTEMPTS = 3
 RETRY_MINUTES = 10  # times the attempts made so far
 IDLE_SECONDS = 30
+AUTO_QUEUE_SECONDS = 60  # how often new GRs in grs are looked for
+AUTO_QUEUE = "knowledge.auto_queue"
 WORKER_LOCK = 20_907  # held by the one process working through the queue
 SAVE_EVERY = 2.0  # seconds between progress saves while reading pages
 
@@ -185,10 +190,13 @@ def _ensure_gr_source() -> None:
                         ON CONFLICT (id) DO NOTHING""", (GR_SOURCE,))
 
 
-def queue_grs(ref_ids: list[str] | None = None, latest: int | None = None) -> int:
-    """Adds GRs from v2's grs table to the queue; ones already there are left alone. Returns how many were added."""
+def queue_grs(ref_ids: list[str] | None = None, latest: int | None = None, only_new: bool = False) -> int:
+    """Adds GRs from v2's grs table to the queue; ones already there are left alone. Returns how many were added.
+    only_new: look only at GRs not queued yet (what auto-queue does)."""
     _ensure_gr_source()
     where, params = ("g.ref_id = ANY(%(ids)s)", {"ids": ref_ids}) if ref_ids else ("true", {})
+    if only_new:
+        where += " AND NOT EXISTS (SELECT 1 FROM kb_documents k WHERE k.source_id = %(source)s AND k.external_id = g.ref_id)"
     params["limit"] = latest if latest else None
     with db.connection() as conn:
         added = conn.execute(f"""
@@ -202,6 +210,22 @@ def queue_grs(ref_ids: list[str] | None = None, latest: int | None = None) -> in
             FROM (SELECT * FROM grs g WHERE {where} ORDER BY g.ref_id DESC LIMIT %(limit)s) g
             ON CONFLICT (source_id, external_id) DO NOTHING""", {**params, "source": GR_SOURCE}).rowcount
     return added
+
+
+def setting(key: str, default=None):
+    with db.connection() as conn:
+        row = conn.execute("SELECT value FROM app_settings WHERE key = %s", (key,)).fetchone()
+    return default if row is None else row[0]
+
+
+def set_setting(key: str, value) -> None:
+    with db.connection() as conn:
+        conn.execute("INSERT INTO app_settings (key, value, updated_at) VALUES (%s, %s, now()) "
+                     "ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()", (key, Jsonb(value)))
+
+
+def auto_queue_on() -> bool:
+    return bool(setting(AUTO_QUEUE, True))
 
 
 def run_again(doc_id: str) -> bool:
@@ -317,7 +341,31 @@ def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url
 
 # ---- the worker ------------------------------------------------------------------
 
-state = {"worker": "off", "run": None, "error": None}  # for the admin page
+state = {"worker": "off", "run": None, "error": None,  # for the admin page
+         "auto_queue": {"checked_at": None, "added": 0, "added_at": None, "error": None}}
+_next_auto_queue = [0.0]
+
+
+def auto_queue(force: bool = False) -> int | None:
+    """Queues GRs from grs that are not queued yet, if the setting is on; at most once a minute.
+    Returns how many were added, or None when it did not look."""
+    if not force and time.monotonic() < _next_auto_queue[0]:
+        return None
+    _next_auto_queue[0] = time.monotonic() + AUTO_QUEUE_SECONDS
+    record = state["auto_queue"]
+    try:
+        if not auto_queue_on():
+            return None
+        added = queue_grs(only_new=True)
+        record.update(checked_at=_now(), error=None)
+        if added:
+            record.update(added=added, added_at=_now())
+            log.info("Auto-queue: %s new GR(s) queued", added)
+        return added
+    except Exception as err:  # noqa: BLE001 - shown on the admin page; indexing goes on
+        record.update(checked_at=_now(), error=describe(err))
+        log.warning("Auto-queue failed: %s", describe(err))
+        return None
 
 
 def work(stop: threading.Event, wake: threading.Event | None = None, until_empty: bool = False) -> None:
@@ -330,6 +378,7 @@ def work(stop: threading.Event, wake: threading.Event | None = None, until_empty
         state.update(worker="idle", error=None)
         halt = lambda: stop.is_set() or paused()  # noqa: E731
         while not stop.is_set():
+            auto_queue()
             doc = claim()
             if doc is None:
                 if until_empty:
@@ -396,7 +445,9 @@ def overview(status: str | None = None, before: int | None = None, limit: int = 
     for run in runs:
         run["cost_usd"] = float(run["cost_usd"]) if run["cost_usd"] is not None else None
     return {
-        "paused": paused(), "worker": dict(state), "documents": db.document_counts(), "gave_up": gave_up,
+        "paused": paused(), "worker": {k: v for k, v in state.items() if k != "auto_queue"},
+        "auto_queue": {"enabled": auto_queue_on(), "every_seconds": AUTO_QUEUE_SECONDS, **state["auto_queue"]},
+        "documents": db.document_counts(), "gave_up": gave_up,
         "runs": runs, "run_counts": {s: run_counts.get(s, 0) for s in RUN_STATUSES}, "queue": queue,
         "max_attempts": MAX_ATTEMPTS, "stages": list(STAGES),
     }

@@ -48,6 +48,8 @@ export interface Pipeline {
   enabled: boolean;
   paused: boolean;
   worker: { worker: "off" | "idle" | "working" | "paused" | "waiting" | "error"; run: string | null; error: string | null };
+  /** Feature flag knowledge.auto_queue: new GRs in the grs table are queued once a minute. */
+  auto_queue: { enabled: boolean; every_seconds: number; checked_at: string | null; added: number; added_at: string | null; error: string | null };
   documents: Record<"waiting" | "processing" | "indexed" | "failed", number>;
   gave_up: number;
   max_attempts: number;

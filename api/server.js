@@ -949,7 +949,7 @@ async function knowledgeProxy(req, res, method, pathname) {
 }
 
 app.get("/api/admin/pipeline", verifyAdminSession, (req, res) => knowledgeProxy(req, res, "GET", "/pipeline"));
-app.post(/^\/api\/admin\/pipeline\/(pause|resume|queue|documents\/[0-9a-f-]{36}\/run)$/, verifyAdminSession,
+app.post(/^\/api\/admin\/pipeline\/(pause|resume|queue|settings|documents\/[0-9a-f-]{36}\/run)$/, verifyAdminSession,
   (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin/, "")));
 
 // Starts a worker job now (scrape = check for new GRs, cleanup = remove old GRs).
