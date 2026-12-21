@@ -179,6 +179,8 @@ class OcrLoops(unittest.TestCase):
     def test_without_loop(self):
         self.assertIsNone(extract.without_loop("साधा मजकूर"))
         self.assertEqual(extract.without_loop("मजकूर " + "ab" * 100), "मजकूर")
+        rows = ("|" + "-" * 70 + "|" + "-" * 60 + "|\n") * 900  # what page 2 of 202612101055364420 did
+        self.assertEqual(extract.without_loop("तक्ता\n" + rows), "तक्ता")
 
 
 if __name__ == "__main__":

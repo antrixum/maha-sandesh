@@ -152,15 +152,24 @@ def page_image(pdf: fitz.Document, index: int, dpi: int = OCR_DPI) -> bytes:
 
 # The model sometimes repeats itself until it runs out of room (a table's ruling line drawn
 # for 500,000 characters, C.09). A run like that at the end of a page is cut off.
-_LOOP = re.compile(r"(.{1,40}?)\1{15,}\s*$", re.S)
+_LOOP = re.compile(r"(.{1,200}?)\1{10,}\s*$", re.S)
+_RULE = re.compile(r"([-=_.*|+ ])\1{9,}")  # a run of one character, as in a table's ruling lines
 OCR_TRIES = ((0.0, 8192), (0.4, 8192))  # temperature, output limit: a little randomness usually breaks a loop
 
 
 def without_loop(text: str) -> str | None:
-    """The text before a repetition that runs to its end, or None if it does not end in one."""
-    tail_from = max(0, len(text) - 20_000)
-    found = _LOOP.search(text, tail_from)
-    return text[:found.start()].rstrip() if found else None
+    """The text before a repetition that runs to its end, or None if it does not end in one.
+    Runs of one character are shortened first, so long repeated table lines are seen as repeats."""
+    if run := re.search(r"(\S)\1{200,}\s*$", text):  # one character to the end
+        return text[:run.start()].rstrip()
+    text = _RULE.sub(r"\1\1\1", text)
+    found = _LOOP.search(text, max(0, len(text) - 20_000))
+    if not found:
+        return None
+    unit, start = found.group(1), found.start()
+    while start >= len(unit) and text[start - len(unit):start] == unit:  # the loop may begin before the part searched
+        start -= len(unit)
+    return text[:start].rstrip()
 
 
 def ocr_page(image: bytes, *, ref: str | None = None) -> str:
