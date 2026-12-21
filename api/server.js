@@ -18,9 +18,12 @@ dotenv.config({ path: path.join(__dirname, "..", ".env") });
 
 // After dotenv: db.js reads DATABASE_URL when it is first imported.
 const { dbReady, migrate, query } = await import("./db.js");
+import { AttemptLimiter, hashPassword, passwordProblem, verifyPassword } from "./auth.js";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+// One proxy (nginx) in front: req.ip is the visitor's address, for rate limits.
+app.set("trust proxy", 1);
 
 app.use(cors());
 app.use(compression());
@@ -66,6 +69,7 @@ const USER_COLUMNS = new Set([
   "preferred_departments", "preferred_intents", "preferred_audiences", "preferred_regions",
   "preferred_divisions", "preferred_districts", "preferred_beneficiaries", "department_intents",
   "exclude_amendments", "is_active", "pro_sub", "messaging_consent", "messaging_consent_at", "interests",
+  "phone_verified_at",
 ]);
 
 // Inserts or updates the user with this phone; only the given columns change.
@@ -135,8 +139,10 @@ function hashCode(phone, code) {
   return createHmac("sha256", USER_SESSION_SECRET).update(`${phone}:${code}`).digest("hex");
 }
 
-function issueUserToken(phone) {
-  const body = Buffer.from(JSON.stringify({ p: phone, exp: Date.now() + USER_SESSION_TTL_MS })).toString("base64url");
+// `issuedAt` (ms) is checked against users.sessions_valid_from, so a password
+// reset or a confirmed owner taking a number back ends older sessions.
+function issueUserToken(phone, issuedAt = Date.now()) {
+  const body = Buffer.from(JSON.stringify({ p: phone, iat: issuedAt, exp: issuedAt + USER_SESSION_TTL_MS })).toString("base64url");
   const sig = createHmac("sha256", USER_SESSION_SECRET).update(body).digest("base64url");
   return `usr.${body}.${sig}`;
 }
@@ -149,21 +155,45 @@ function readUserToken(token) {
   try {
     const data = JSON.parse(Buffer.from(m[1], "base64url").toString("utf8"));
     if (!data || typeof data.p !== "string" || !(data.exp > Date.now())) return null;
-    return data.p;
+    return { phone: data.p, issuedAt: Number(data.iat) || 0 };
   } catch {
     return null;
   }
 }
 
-// Puts the signed-in phone (91XXXXXXXXXX) on req.userPhone.
-function requireUser(req, res, next) {
+// The signed-in phone (91XXXXXXXXXX) from the request's token, or null. A token
+// issued before the profile's sessions_valid_from no longer counts.
+async function sessionPhone(req) {
   const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-  const phone = readUserToken(token);
-  if (!phone) {
-    return res.status(401).json({ error: "Please sign in again.", code: "signin_required" });
+  const session = readUserToken(token);
+  if (!session) return null;
+  if (dbReady) {
+    const [row] = await query("SELECT sessions_valid_from FROM users WHERE phone = $1", [session.phone]);
+    if (row?.sessions_valid_from && session.issuedAt < new Date(row.sessions_valid_from).getTime()) return null;
   }
-  req.userPhone = phone;
-  next();
+  return session.phone;
+}
+
+// Puts the signed-in phone (91XXXXXXXXXX) on req.userPhone.
+async function requireUser(req, res, next) {
+  try {
+    const phone = await sessionPhone(req);
+    if (!phone) {
+      return res.status(401).json({ error: "Please sign in again.", code: "signin_required" });
+    }
+    req.userPhone = phone;
+    next();
+  } catch (err) {
+    console.error("session check error:", err);
+    res.status(503).json({ error: "Could not check your sign-in. Please try again." });
+  }
+}
+
+// Ends every session of this phone issued before now and returns a fresh token.
+async function restartSessions(phone) {
+  const now = Date.now();
+  await query("UPDATE users SET sessions_valid_from = $1 WHERE phone = $2", [new Date(now), phone]);
+  return issueUserToken(phone, now);
 }
 
 function maskPhone(phone10) {
@@ -204,6 +234,9 @@ function toPublicUser(user) {
     is_active: user.is_active ?? true,
     pro_sub: proSub,
     messaging_consent_at: user.messaging_consent_at || null,
+    has_password: Boolean(user.password_hash),
+    // Confirmed by a WhatsApp code. Only confirmed numbers get alerts.
+    phone_verified: Boolean(user.phone_verified_at),
     updated_at: user.updated_at || null,
   };
 }
@@ -309,15 +342,20 @@ app.post("/api/auth/request-code", async (req, res) => {
   }
 });
 
-// Check the code. On success: creates the profile (sign-up) and returns a session token.
+// Check the code. On success: creates the profile (sign-up), marks the number
+// confirmed, sets `new_password` if given (forgot password), and returns a session token.
 app.post("/api/auth/verify-code", async (req, res) => {
   try {
-    const { phone, code } = req.body || {};
+    const { phone, code, new_password } = req.body || {};
     const last10 = extractPhoneDigits(phone).slice(-10);
     const standardPhone = `91${last10}`;
     const cleanCode = String(code || "").replace(/\D/g, "");
     if (last10.length !== 10 || cleanCode.length !== 6) {
       return res.status(400).json({ error: "Enter the 6-digit code from WhatsApp." });
+    }
+    if (new_password !== undefined) {
+      const problem = passwordProblem(new_password);
+      if (problem) return res.status(400).json({ error: problem, code: "weak_password" });
     }
 
     const until = lockedUntil(standardPhone);
@@ -363,18 +401,160 @@ app.post("/api/auth/verify-code", async (req, res) => {
         interests: JSON.stringify({ first_name: fn, last_name: ln }),
         messaging_consent: true,
         messaging_consent_at: now,
+        phone_verified_at: now,
       });
     }
 
     if (!user) {
       return res.status(404).json({ error: "No alert profile uses this number.", code: "not_found" });
     }
-
     PENDING_CODES.delete(standardPhone);
-    res.json({ success: true, token: issueUserToken(standardPhone), user: toPublicUser(user), is_new: entry.purpose === "signup" });
+
+    // The number is now confirmed. A profile that was made with a password and
+    // never confirmed may have been made by someone else: unless the person is
+    // signed in to it already, its password and sessions end here.
+    let token = null;
+    if (!user.phone_verified_at) {
+      const holder = (await sessionPhone(req).catch(() => null)) === standardPhone;
+      if (!holder) {
+        await query("UPDATE users SET password_hash = NULL, password_set_at = NULL WHERE phone = $1", [user.phone]);
+        token = await restartSessions(user.phone);
+      }
+      await query("UPDATE users SET phone_verified_at = now() WHERE phone = $1", [user.phone]);
+    }
+    if (new_password !== undefined) {
+      await query("UPDATE users SET password_hash = $1, password_set_at = now() WHERE phone = $2",
+        [await hashPassword(new_password), user.phone]);
+      token = await restartSessions(user.phone);
+      PASSWORD_TRIES.succeed(user.phone);
+    }
+    user = (await findUserByPhone(last10)) || user;
+    res.json({
+      success: true,
+      token: token || issueUserToken(user.phone),
+      user: toPublicUser(user),
+      is_new: entry.purpose === "signup",
+    });
   } catch (err) {
     console.error("verify-code error:", err);
     res.status(500).json({ error: "Could not check the code. Please try again." });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// Sign-in with mobile number and password (C.28). Five wrong passwords for a
+// number lock it for 15 minutes; the answer is the same whether or not the
+// number has a profile. Codes still work while a number's password is locked.
+// -----------------------------------------------------------------------------
+
+const PASSWORD_TRIES = new AttemptLimiter({ max: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 });
+// Per address: 30 wrong passwords an hour, across numbers.
+const PASSWORD_TRIES_BY_IP = new AttemptLimiter({ max: 30, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 });
+// Per address: 5 password sign-ups an hour, so chat accounts can't be made in bulk.
+const PASSWORD_SIGNUPS_BY_IP = new AttemptLimiter({ max: 5, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 });
+
+function lockedAnswer(res, until) {
+  return res.status(429).json({ error: "Too many wrong passwords. Try again later, or sign in with a WhatsApp code.", code: "password_locked", locked_until: new Date(until).toISOString() });
+}
+
+// New profile with a password, no code. The number is not confirmed yet: it can
+// use chat, but gets no alerts until it is confirmed by a code.
+app.post("/api/auth/signup-password", async (req, res) => {
+  try {
+    const { phone, first_name, last_name, password, messaging_consent } = req.body || {};
+    const last10 = extractPhoneDigits(phone).slice(-10);
+    if (last10.length !== 10) return res.status(400).json({ error: "Enter your 10-digit mobile number." });
+    const fn = String(first_name || "").trim();
+    const ln = String(last_name || "").trim();
+    if (!fn) return res.status(400).json({ error: "Enter your first name." });
+    if (messaging_consent !== true) {
+      return res.status(400).json({ error: "Tick the box to agree to receive alerts on WhatsApp and SMS." });
+    }
+    const problem = passwordProblem(password);
+    if (problem) return res.status(400).json({ error: problem, code: "weak_password" });
+    const ipUntil = PASSWORD_SIGNUPS_BY_IP.lockedUntil(req.ip);
+    if (ipUntil) return res.status(429).json({ error: "Too many new profiles from this connection. Try again in an hour.", code: "too_many" });
+    if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
+
+    if (await findUserByPhone(last10)) {
+      return res.status(409).json({ error: "This number already has a profile. Sign in, or use Forgot password.", code: "exists" });
+    }
+    const standardPhone = `91${last10}`;
+    const hash = await hashPassword(password);
+    const now = new Date().toISOString();
+    const [created] = await query(
+      `INSERT INTO users (phone, first_name, last_name, full_name, interests, messaging_consent, messaging_consent_at, password_hash, password_set_at)
+       VALUES ($1, $2, $3, $4, $5, true, $6, $7, $6)
+       ON CONFLICT (phone) DO NOTHING RETURNING *`,
+      [standardPhone, fn, ln, `${fn} ${ln}`.trim(), JSON.stringify({ first_name: fn, last_name: ln }), now, hash],
+    );
+    if (!created) {
+      return res.status(409).json({ error: "This number already has a profile. Sign in, or use Forgot password.", code: "exists" });
+    }
+    PASSWORD_SIGNUPS_BY_IP.fail(req.ip); // counts sign-ups, not failures
+    res.json({ success: true, token: issueUserToken(standardPhone), user: toPublicUser(created), is_new: true });
+  } catch (err) {
+    console.error("signup-password error:", err);
+    res.status(500).json({ error: "Could not create your profile. Please try again." });
+  }
+});
+
+app.post("/api/auth/login-password", async (req, res) => {
+  try {
+    const { phone, password } = req.body || {};
+    const last10 = extractPhoneDigits(phone).slice(-10);
+    if (last10.length !== 10 || typeof password !== "string" || !password) {
+      return res.status(400).json({ error: "Enter your 10-digit mobile number and your password." });
+    }
+    const standardPhone = `91${last10}`;
+    const until = PASSWORD_TRIES.lockedUntil(standardPhone) || PASSWORD_TRIES_BY_IP.lockedUntil(req.ip);
+    if (until) return lockedAnswer(res, until);
+    if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
+
+    const user = await findUserByPhone(last10);
+    if (!(await verifyPassword(password.slice(0, 1024), user?.password_hash))) {
+      const lock = PASSWORD_TRIES.fail(standardPhone) || PASSWORD_TRIES_BY_IP.fail(req.ip);
+      if (lock) return lockedAnswer(res, lock);
+      return res.status(401).json({ error: "The number or password is wrong.", code: "wrong_password" });
+    }
+    PASSWORD_TRIES.succeed(standardPhone);
+    res.json({ success: true, token: issueUserToken(user.phone), user: toPublicUser(user) });
+  } catch (err) {
+    console.error("login-password error:", err);
+    res.status(500).json({ error: "Could not sign you in. Please try again." });
+  }
+});
+
+// Set or change the signed-in person's password. Changing one needs the current
+// password; setting the first one needs a number confirmed by a code. Other
+// sessions end; this one gets a new token.
+app.post("/api/me/password", requireUser, async (req, res) => {
+  try {
+    const { password, current_password } = req.body || {};
+    const problem = passwordProblem(password);
+    if (problem) return res.status(400).json({ error: problem, code: "weak_password" });
+    const user = await findUserByPhone(req.userPhone.slice(-10));
+    if (!user) return res.status(404).json({ error: "Profile not found.", code: "not_found" });
+    if (user.password_hash) {
+      const until = PASSWORD_TRIES.lockedUntil(user.phone);
+      if (until) return lockedAnswer(res, until);
+      if (!(await verifyPassword(String(current_password || "").slice(0, 1024), user.password_hash))) {
+        const lock = PASSWORD_TRIES.fail(user.phone);
+        if (lock) return lockedAnswer(res, lock);
+        // 400, not 401: the session is fine, and the portal signs people out on a 401.
+        return res.status(400).json({ error: "Your current password is wrong.", code: "wrong_password" });
+      }
+    } else if (!user.phone_verified_at) {
+      return res.status(403).json({ error: "Confirm your number with a WhatsApp code first.", code: "unverified" });
+    }
+    await query("UPDATE users SET password_hash = $1, password_set_at = now() WHERE phone = $2",
+      [await hashPassword(password), user.phone]);
+    PASSWORD_TRIES.succeed(user.phone);
+    const token = await restartSessions(user.phone);
+    res.json({ success: true, token, user: toPublicUser(await findUserByPhone(user.phone.slice(-10))) });
+  } catch (err) {
+    console.error("password change error:", err);
+    res.status(500).json({ error: "Could not save your password. Please try again." });
   }
 });
 
@@ -628,7 +808,7 @@ app.get("/api/admin/users", verifyAdminSession, async (req, res) => {
 
     const userList = (users || []).map((raw) => {
       // Legacy credential columns never leave the server.
-      const { password, dob, ...u } = raw;
+      const { password, dob, password_hash, sessions_valid_from, ...u } = raw;
       let deptIntents = u.department_intents || null;
       let proSub = u.pro_sub !== undefined && u.pro_sub !== null ? u.pro_sub : null;
       let meta = {};

@@ -45,6 +45,7 @@ export type GovernmentUserRecord = {
   preferred_beneficiaries?: string[] | null;
   exclude_amendments?: boolean | null;
   is_active?: boolean | null;
+  phone_verified_at?: string | Date | null;
   department_name?: number | null;
   department_intents?: Record<string, string[]> | null;
   interests?: string | null;

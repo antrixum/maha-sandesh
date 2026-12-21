@@ -65,6 +65,14 @@
   .phone-box input { flex: 1; min-width: 0; border: 0; padding: 0 12px; font-size: 15px; background: transparent; }
   .phone-box input:focus-visible { box-shadow: none; }
   .field-error { font-size: 13px; color: var(--bad-ink); }
+  .pass-box { position: relative; }
+  .pass-box .input { padding-right: 64px; }
+  .pass-box .link-btn { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; }
+  /* Two-way choice, e.g. sign in with a code or a password */
+  .seg { display: flex; border: 1px solid var(--field); border-radius: 4px; overflow: hidden; }
+  .seg button { flex: 1; height: 38px; border: 0; background: var(--panel); font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--field); }
+  .seg button[aria-pressed="true"] { background: var(--navy); color: #fff; font-weight: 500; }
   .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
   .check input { width: 20px; height: 20px; margin: 1px 0 0; flex: 0 0 auto; accent-color: var(--navy); }

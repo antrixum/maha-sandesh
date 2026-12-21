@@ -345,6 +345,12 @@ assert(checkUserMatch(userNewEdu, grSchoolEdu2026).matched === true, 'New Dept #
 assert(checkUserMatch(userLegacyEdu, grSchoolEduSuffixInferred).matched === true, 'Infers Dept #49 from 18-digit ref_id suffix when department_name is null');
 assert(checkUserMatch(userPwdOther, grSchoolEdu2026).matched === false, 'Dept #18 PWD subscriber rejects Dept #49 GR');
 
+// C.28: a profile made with a password and never confirmed by a code gets no alerts.
+console.log('\n[C.28] Unconfirmed numbers:');
+const grAny = Object.values(grs)[0];
+assert(checkUserMatch({ ...userAll, phone_verified_at: null }, grAny).matched === false, 'Unconfirmed number gets no alerts');
+assert(checkUserMatch({ ...userAll, phone_verified_at: '2026-12-21T10:00:00Z' }, grAny).matched === true, 'Confirmed number still matches');
+
 console.log('\n=======================================');
 console.log(`TOTAL RESULTS: ${passed} PASSED, ${failed} FAILED`);
 console.log('=======================================');

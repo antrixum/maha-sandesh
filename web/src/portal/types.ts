@@ -12,6 +12,10 @@ export interface PortalUser {
   exclude_amendments?: boolean;
   is_active?: boolean;
   pro_sub?: number | string | null;
+  /** A password is set (C.28). */
+  has_password?: boolean;
+  /** Confirmed by a WhatsApp code; only confirmed numbers get alerts. */
+  phone_verified?: boolean;
 }
 
 export interface Session { token: string; user: PortalUser }

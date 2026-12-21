@@ -53,3 +53,39 @@ export function ResendCode({ readyAt, disabled, onResend }: { readyAt: number; d
     </>
   );
 }
+
+/** Password with a Show/Hide button. `autoComplete` is "current-password" or "new-password". */
+export function PasswordInput({ id, value, onChange, autoComplete, describedBy, invalid, autoFocus }: {
+  id: string; value: string; onChange: (v: string) => void; autoComplete: "current-password" | "new-password";
+  describedBy?: string; invalid?: boolean; autoFocus?: boolean;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="pass-box">
+      <input id={id} className="input" type={shown ? "text" : "password"} autoComplete={autoComplete} maxLength={128} required
+        aria-describedby={describedBy} aria-invalid={invalid || undefined} autoFocus={autoFocus}
+        value={value} onChange={(e) => onChange(e.target.value)} />
+      <button className="link-btn" type="button" aria-controls={id} aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? "Hide" : "Show"}</button>
+    </div>
+  );
+}
+
+/** Two-way choice shown as joined buttons. */
+export function Segmented<T extends string>({ label, value, options, onChange }: {
+  label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void;
+}) {
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Same rule as passwordProblem in api/auth.js, checked before sending. */
+export function passwordProblem(password: string): string {
+  if (password.length < 8) return "Use at least 8 characters for your password.";
+  if (/^\d+$/.test(password)) return "Use letters as well as numbers in your password.";
+  return "";
+}

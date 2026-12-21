@@ -56,6 +56,12 @@ export function checkUserMatch(
     return { matched: false, reason: "user account inactive" };
   }
 
+  // A profile made with a password and never confirmed by a WhatsApp code gets no
+  // alerts (C.28). Rows from before the column existed have no such field.
+  if (user.phone_verified_at === null) {
+    return { matched: false, reason: "number not confirmed" };
+  }
+
   // 2. Corrigendum / Amendment filter
   if (user.exclude_amendments !== false && resolution.classification?.is_amendment) {
     return { matched: false, reason: "corrigendum/amendment excluded by user preference" };

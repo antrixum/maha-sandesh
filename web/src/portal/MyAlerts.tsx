@@ -5,6 +5,7 @@ import { ROLE_BY_ID, TOPIC_NAME, TOPICS } from "../data/reference";
 import { ApiError, errorText, request } from "../lib/api";
 import { listText } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
+import { Account } from "./Account";
 import { choicesFromUser, estimate, ownIntents } from "./choices";
 import { deptName, grDate, translatePath } from "./format";
 import { usePortal } from "./PortalContext";
@@ -24,6 +25,7 @@ function Alerts({ user }: { user: PortalUser }) {
 
   const s = choicesFromUser(user);
   const active = user.is_active !== false;
+  const unconfirmed = user.phone_verified === false;
   const pro = Number(user.pro_sub) === 1;
   const e = estimate(s);
 
@@ -71,14 +73,15 @@ function Alerts({ user }: { user: PortalUser }) {
           <h1 className="page-title">My alerts</h1>
           <p className="page-lead">What we send to your WhatsApp, and the latest GRs from your departments.</p>
         </div>
-        <span>{active ? <span className="status status-ok"><Icon name="check" />Alerts on</span> : <span className="status status-warn"><Icon name="pause" />Alerts paused</span>}</span>
+        <span>{unconfirmed ? <span className="status status-warn"><Icon name="alert" />Number not confirmed</span>
+          : active ? <span className="status status-ok"><Icon name="check" />Alerts on</span> : <span className="status status-warn"><Icon name="pause" />Alerts paused</span>}</span>
         <button className="btn" type="button" disabled={busy} aria-busy={busy} onClick={togglePause}>{active ? <><Icon name="pause" />Pause alerts</> : <><Icon name="play" />Resume alerts</>}</button>
       </div>
       <div className="stats">
         <Stat label="Plan" value={pro ? "Pro" : "Free"} />
         <Stat label="Departments" value={`${s.depts.length} chosen`} />
         <Stat label="Districts" value={s.districts.length ? `${s.districts.length} + statewide` : "Statewide"} />
-        <Stat label="Expected" value={active ? `${e.lo}–${e.hi} a week` : "None while paused"} />
+        <Stat label="Expected" value={unconfirmed ? "None until confirmed" : active ? `${e.lo}–${e.hi} a week` : "None while paused"} />
       </div>
       <div className="two-col">
         <section className="panel" aria-labelledby="feed-h" style={{ overflow: "hidden" }}>
@@ -106,6 +109,7 @@ function Alerts({ user }: { user: PortalUser }) {
           <div><button className="link-btn" type="button" style={{ color: "var(--bad-ink)" }} onClick={deleteProfile}>Delete my profile</button></div>
         </section>
       </div>
+      <Account user={user} />
     </div>
   );
 }

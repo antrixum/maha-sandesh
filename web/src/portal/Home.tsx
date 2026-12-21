@@ -4,10 +4,10 @@ import { Icon } from "../components/Icon";
 import { DEPARTMENTS } from "../data/reference";
 import { ApiError, errorText, request } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
-import { FieldError, PhoneInput } from "./fields";
+import { FieldError, PasswordInput, passwordProblem, PhoneInput, Segmented } from "./fields";
 import { deptName, grDate, mask, translatePath } from "./format";
 import { usePortal } from "./PortalContext";
-import type { CodeSent, Gr } from "./types";
+import type { CodeSent, Gr, Session } from "./types";
 
 export function Home() {
   useTitle("MahaSandesh: Maharashtra GR alerts on WhatsApp");
@@ -53,7 +53,9 @@ export function Home() {
 
 function SignupCard() {
   const navigate = useNavigate();
-  const { pending, setPending, signupDraft } = usePortal();
+  const { pending, setPending, signupDraft, saveSession } = usePortal();
+  const [method, setMethod] = useState<"code" | "password">("code");
+  const [password, setPassword] = useState("");
   const [phone, setPhone] = useState(pending?.phone ?? "");
   const [first, setFirst] = useState(pending?.first_name ?? "");
   const [last, setLast] = useState(pending?.last_name ?? "");
@@ -67,10 +69,29 @@ function SignupCard() {
     const last_name = last.trim();
     if (phone.length !== 10) return setError("Enter your 10-digit WhatsApp mobile number.");
     if (!first_name) return setError("Enter your first name.");
+    if (method === "password" && passwordProblem(password)) return setError(passwordProblem(password));
     if (!consent) return setError("Tick the box to agree to receive alerts on WhatsApp and SMS.");
     setError(null);
     setBusy(true);
     const person = { phone, first_name, last_name };
+    if (method === "password") {
+      try {
+        const data = await request<Session>("/api/auth/signup-password", { method: "POST", body: { ...person, password, messaging_consent: true } });
+        signupDraft.current = null;
+        setPending(null);
+        saveSession({ token: data.token, user: data.user });
+        navigate("/choose");
+      } catch (err) {
+        if (err instanceof ApiError && err.data.code === "exists") {
+          setError(<>This number already has a profile. <Link to="/sign-in">Sign in</Link>, or use Forgot password there.</>);
+        } else {
+          setError(errorText(err));
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const data = await request<CodeSent>("/api/auth/request-code", { method: "POST", body: { ...person, purpose: "signup", messaging_consent: true } });
       signupDraft.current = null; // fresh choices for a new profile
@@ -105,7 +126,9 @@ function SignupCard() {
         <div className="field">
           <label htmlFor="su-phone">WhatsApp mobile number</label>
           <PhoneInput id="su-phone" value={phone} onChange={setPhone} describedBy="su-phone-hint" />
-          <span id="su-phone-hint" className="hint">We send a 6-digit code on WhatsApp to confirm it is yours.</span>
+          <span id="su-phone-hint" className="hint">{method === "code"
+            ? "We send a 6-digit code on WhatsApp to confirm it is yours."
+            : "Alerts start once you confirm this number with a WhatsApp code, from My alerts."}</span>
         </div>
         <div className="grid-2">
           <div className="field">
@@ -117,12 +140,24 @@ function SignupCard() {
             <input id="su-last" className="input" type="text" autoComplete="family-name" value={last} onChange={(e) => setLast(e.target.value)} />
           </div>
         </div>
+        <div className="field">
+          <span className="field-label" id="su-method">Sign in with</span>
+          <Segmented label="Sign in with" value={method} onChange={(m) => { setMethod(m); setError(null); }}
+            options={[["code", "WhatsApp code"], ["password", "Password"]]} />
+        </div>
+        {method === "password" && (
+          <div className="field">
+            <label htmlFor="su-pass">Password</label>
+            <PasswordInput id="su-pass" value={password} onChange={setPassword} autoComplete="new-password" describedBy="su-pass-hint" />
+            <span id="su-pass-hint" className="hint">At least 8 characters, not only numbers.</span>
+          </div>
+        )}
         <label className="check">
           <input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>I agree to receive Government Resolution alerts, account notifications and verification codes from MahaSandesh (Antrixum Systems Pvt Ltd) by SMS and WhatsApp at the number above. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
         </label>
         <FieldError>{error}</FieldError>
-        <button className="btn btn-primary btn-lg btn-block" type="submit" disabled={busy} aria-busy={busy}><Icon name="msg" size={18} />Send code and choose alerts</button>
+        <button className="btn btn-primary btn-lg btn-block" type="submit" disabled={busy} aria-busy={busy}>{method === "code" ? <><Icon name="msg" size={18} />Send code and choose alerts</> : <><Icon name="user" size={18} />Create profile and choose alerts</>}</button>
       </form>
       <p className="small muted" style={{ margin: 0 }}>Already receiving alerts? <Link to="/sign-in">Sign in to change them</Link></p>
     </section>

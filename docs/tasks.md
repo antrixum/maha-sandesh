@@ -4,7 +4,7 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 **How we track:** `[ ]` to do, `[~]` started or partly built, `[x]` ~~done~~. A task is ticked only when its "Done when" check has passed. The tick line gets the date and commit. "Built" items below were checked in the code on 18 Dec 2026, not tested on the live site.
 
-**Next task: C.13** (Step 4, web chat). Progress, benchmarks and findings so far: [v2-progress-report.md](v2-progress-report.md).
+**Next task: C.13** (Step 4, web chat; C.28 done 22 Dec 2026). Progress, benchmarks and findings so far: [v2-progress-report.md](v2-progress-report.md).
 
 **Branch:** all work happens on `v2`. `main` stays untouched.
 
@@ -107,7 +107,8 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 
 ### Step 4: Web chat (first usable version)
 
-- [ ] **C.28 Sign in with mobile number and password** (added 18 Dec 2026), beside the WhatsApp code, so people can sign in when codes can't be sent. Do it before C.14: chat needs sign-in.
+- [x] **C.28 Sign in with mobile number and password** (added 18 Dec 2026), beside the WhatsApp code, so people can sign in when codes can't be sent. Do it before C.14: chat needs sign-in.
+  Built 22 Dec 2026: migration `006_passwords.sql` (v2's own Postgres never had the plain `password` column, so there was nothing to clear); `api/test/` covers the lock, takeover, forgot password and change password against a real Postgres; tried in the browser locally. A stranger who signs up with someone's number loses the password and every session as soon as the owner confirms the number by code.
   - Sign up with a mobile number and password, or add a password in My alerts. Someone signed in can change it.
   - Passwords are stored only as salted hashes, in a new column (`003_password.sql`); the old plain `password` column is cleared and dropped.
   - A number that already has a profile needs a WhatsApp code once before a password can be set, so nobody can take over another person's profile. "Forgot password" works the same way.

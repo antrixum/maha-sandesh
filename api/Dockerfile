@@ -17,7 +17,7 @@ WORKDIR /app/api
 COPY api/package.json api/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY api/server.js api/db.js ./
+COPY api/server.js api/db.js api/auth.js ./
 # Applied at start-up (db.js migrate()).
 COPY db/migrations /app/db/migrations
 COPY --from=web /app/web/dist /app/web/dist
