@@ -105,6 +105,47 @@ class Answers(unittest.TestCase):
              {"text": "C", "sources": [1]}], answer.sources_of(FOUND))
         self.assertEqual(problems, ["contains a link", "cites passage 9, which was not given", "cites no passage", None])
 
+    def test_unreadable_replies_never_show_unchecked_claims(self):
+        self.writes = [self.claims(("Rs 50 lakh is sanctioned.", [1]))] * 2
+        real = answer.ai.generate
+
+        def broken_check(prompt, *, purpose, **kw):
+            if purpose == "check-citations":
+                return NS(text='[{"claim": 1, "supported": tru'), None
+            return real(prompt, purpose=purpose, **kw)
+
+        with patch("ai.generate", broken_check):
+            out = answer.answer("How much?")
+        self.assertEqual(out["status"], "no_evidence")
+        self.assertEqual(out["dropped"][0]["why"], "not supported by the cited passages (could not be checked)")
+
+    def test_slow_answer_model_falls_back_to_the_fast_one(self):
+        self.writes = [self.claims(("Rs 50 lakh is sanctioned for incinerators.", [1]))]
+        real = answer.ai.generate
+        models = []
+
+        def slow_once(prompt, *, purpose, model, **kw):
+            models.append(model)
+            if purpose == "answer" and model == answer.ANSWER_MODEL:
+                raise TimeoutError("read timed out")
+            return real(prompt, purpose=purpose, model=model, **kw)
+
+        with patch("ai.generate", slow_once):
+            out = answer.answer("How much?")
+        self.assertEqual(out["status"], "answered")
+        self.assertEqual(models[:2], [answer.ANSWER_MODEL, answer.FAST_MODEL])
+
+    def test_unreadable_answer_is_no_evidence(self):
+        with patch("ai.generate", lambda prompt, **kw: (NS(text='{"found": true, "claims": [{"text": "cut'), None)):
+            self.assertEqual(answer.answer("How much?")["status"], "no_evidence")
+
+    def test_long_answers_are_capped_and_checked_in_batches(self):
+        self.writes = [self.claims(*[(f"Claim {n}.", [1]) for n in range(12)])]
+        out = answer.answer("List everything")
+        self.assertEqual(len(out["claims"]), answer.MAX_CLAIMS)
+        self.assertEqual(len(self.prompts["check-citations"]), 1)  # 8 claims, one batch
+        self.assertIn("at most 8 claims", self.prompts["answer"][0])
+
     def test_marathi_question_gets_a_marathi_answer(self):
         self.found["understood"]["lang"] = "mr"
         self.writes = [self.claims(("इन्सिनरेटरसाठी ५० लाख रुपये मंजूर.", [1]))]

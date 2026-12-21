@@ -28,6 +28,11 @@ log = logging.getLogger("knowledge.answer")
 
 GRS = 5  # GRs searched for each answer
 PASSAGE_CHARS = 1800  # of each passage given to the writer
+MAX_CLAIMS = 8  # a long list (say, award winners) goes in one claim
+CHECK_BATCH = 8  # claims checked in one call, so the reply stays short
+# The answer model sometimes takes 100 s for a short reply (C.12 run, 21 Dec 2026). Past this,
+# or if it fails, the answer is written by FAST_MODEL instead.
+WRITE_TIMEOUT_SECONDS = 30
 WRITE_VERSION = "answer-1"
 CHECK_VERSION = "support-1"
 _URL = re.compile(r"https?://|www\.", re.I)
@@ -75,8 +80,9 @@ using only the numbered GR passages below.
 
 Rules:
 - Answer in {language}, whatever language the passages are in.
-- Give the answer as a list of claims: short, plain statements of fact, most useful first. Each claim
-  cites the numbers of the passages that state it. Name the GR (its number or subject) and give the
+- Give the answer as a list of at most {max_claims} claims: short, plain statements of fact, most useful
+  first. Put a list of names or items in one claim. Each claim cites the numbers of the passages that
+  state it. Name the GR (its number or subject) and give the
   figures, dates, amounts and conditions as the passages state them.
 - Use only what the passages say. Do not add knowledge of your own, guesses or advice.
 - If the passages do not answer the question, set "found" to false and give no claims. If they answer
@@ -111,14 +117,24 @@ def write(question: str, lang: str, sources: list[dict], problems: list[str] | N
     config = types.GenerateContentConfig(
         temperature=0, max_output_tokens=4000, response_mime_type="application/json", response_schema=WRITE_SCHEMA,
         thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW),
+        http_options=types.HttpOptions(timeout=WRITE_TIMEOUT_SECONDS * 1000),
     )
     prompt = WRITE_PROMPT.format(language=LANGUAGE[lang], repair=repair, question=question.strip()[:1000],
-                                 passages=_passages_block(sources))
-    response, _ = ai.generate(prompt, purpose="answer", model=ANSWER_MODEL, config=config, prompt_version=WRITE_VERSION)
-    data = json.loads(response.text or "{}")
+                                 passages=_passages_block(sources), max_claims=MAX_CLAIMS)
+    try:
+        response, _ = ai.generate(prompt, purpose="answer", model=ANSWER_MODEL, config=config, prompt_version=WRITE_VERSION)
+    except Exception as err:  # noqa: BLE001 - slow or failing: the fast model writes it
+        log.warning("%s did not answer (%s); writing with %s", ANSWER_MODEL, type(err).__name__, FAST_MODEL)
+        response, _ = ai.generate(prompt, purpose="answer", model=FAST_MODEL, config=config, prompt_version=WRITE_VERSION)
+    try:
+        data = json.loads(response.text or "{}")
+    except ValueError:  # cut off or malformed: nothing usable, so no answer rather than a guess
+        log.warning("The answer could not be read (%s characters)", len(response.text or ""))
+        return False, []
     claims = [{"text": str(c.get("text") or "").strip(), "sources": list(dict.fromkeys(int(n) for n in c.get("sources") or []))}
               for c in data.get("claims") or []]
-    return bool(data.get("found")) and bool(claims), [c for c in claims if c["text"]]
+    claims = [c for c in claims if c["text"]][:MAX_CLAIMS]
+    return bool(data.get("found")) and bool(claims), claims
 
 
 # ---- check ----------------------------------------------------------------------------
@@ -134,7 +150,14 @@ Return JSON: a list of {{"claim": claim number, "supported": true or false, "why
 
 
 def check_support(claims: list[dict], sources: list[dict]) -> list[tuple[bool, str]]:
-    """(supported, why) for each claim, judged by Gemini against the passages it cites."""
+    """(supported, why) for each claim, judged by Gemini against the passages it cites, CHECK_BATCH at a time."""
+    verdicts = []
+    for start in range(0, len(claims), CHECK_BATCH):
+        verdicts += _check_batch(claims[start:start + CHECK_BATCH], sources)
+    return verdicts
+
+
+def _check_batch(claims: list[dict], sources: list[dict]) -> list[tuple[bool, str]]:
     from google.genai import types
     by_n = {s["n"]: s for s in sources}
     blocks = []
@@ -142,7 +165,7 @@ def check_support(claims: list[dict], sources: list[dict]) -> list[tuple[bool, s
         cited = "\n".join(f"  [{n}] {by_n[n]['text'][:PASSAGE_CHARS]}" for n in claim["sources"] if n in by_n)
         blocks.append(f"<<<CLAIM {i}\n{claim['text']}\nCITED PASSAGES:\n{cited}\nCLAIM {i}>>>")
     config = types.GenerateContentConfig(
-        temperature=0, max_output_tokens=2000, response_mime_type="application/json",
+        temperature=0, max_output_tokens=6000, response_mime_type="application/json",
         response_schema={"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
             "claim": {"type": "INTEGER"}, "supported": {"type": "BOOLEAN"}, "why": {"type": "STRING"}},
             "required": ["claim", "supported"]}},
@@ -150,8 +173,13 @@ def check_support(claims: list[dict], sources: list[dict]) -> list[tuple[bool, s
     )
     response, _ = ai.generate(CHECK_PROMPT.format(claims="\n\n".join(blocks)), purpose="check-citations",
                               model=FAST_MODEL, config=config, prompt_version=CHECK_VERSION)
-    verdicts = [(False, "not checked")] * len(claims)
-    for item in json.loads(response.text or "[]"):
+    verdicts = [(False, "could not be checked")] * len(claims)
+    try:
+        items = json.loads(response.text or "[]")
+    except ValueError:  # cut off or malformed: the claims count as unchecked, so they are not shown
+        log.warning("The citation check could not be read (%s characters)", len(response.text or ""))
+        return verdicts
+    for item in items:
         n = int(item.get("claim", 0))
         if 1 <= n <= len(claims):
             verdicts[n - 1] = (bool(item.get("supported")), str(item.get("why") or ""))
@@ -194,7 +222,8 @@ def answer(question: str) -> dict:
     lang = found["understood"]["lang"]
     sources = sources_of(found)
     result = {"question": question, "lang": lang, "status": "no_evidence", "claims": [], "sources": [], "note": NO_EVIDENCE[lang],
-              "rewritten": False, "dropped": [], "searched": found["understood"]}
+              "rewritten": False, "dropped": [], "searched": found["understood"],
+              "found_grs": [r["gr_number"] for r in found["results"]]}
 
     if sources:
         answered, claims = write(question, lang, sources)
