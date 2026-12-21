@@ -8,6 +8,7 @@ import { createLogger, formatError } from "./lib/logger.js";
 import {
   deleteExpiredResolutions,
   isDatabaseConfigured,
+  sendPendingAlerts,
 } from "./repositories/resolutionRepository.js";
 import { REGULAR_SCRAPE, type ScrapeKind, scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
 import {
@@ -210,11 +211,13 @@ async function runScrapeJob(source: "cron" | "manual", kind: ScrapeKind = REGULA
   try {
     const scrapeResult = await scrapeAndSyncResolutions(kind);
     log.info(`Scrape and sync complete (${source}): ${scrapeResult.newCount} new GR(s), ${scrapeResult.llmCallsCount} LLM calls`);
+    const waited = await sendPendingAlerts();
     run.ok = true;
     lastScrapeOkAt = new Date().toISOString();
     run.summary =
       `${scrapeResult.newCount} new GR${scrapeResult.newCount === 1 ? "" : "s"}` +
       (scrapeResult.savedQuietly ? `, ${scrapeResult.savedQuietly} older saved without alerts` : "") +
+      (waited ? `, alerts sent for ${waited} GR${waited === 1 ? "" : "s"} that waited for WhatsApp` : "") +
       (scrapeResult.totalScraped != null ? ` of ${scrapeResult.totalScraped} read on ${scrapeResult.pagesVisited} page${scrapeResult.pagesVisited === 1 ? "" : "s"}` : "");
     void sendDiscordHeartbeat(scrapeResult);
   } catch (error) {

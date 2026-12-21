@@ -7,7 +7,7 @@ import {
 import { getDepartmentCodeFromName } from "../domain/departments.js";
 import { createLogger } from "../lib/logger.js";
 import { notifyUsersOfNewResolutions } from "../services/resolutionNotifier.js";
-import { isAlertSenderReady } from "../services/messageSender.js";
+import { areAlertsEnabled, isAlertSenderReady } from "../services/messageSender.js";
 import {
   getCanonicalReferenceId,
   type ScrapedResolution,
@@ -16,6 +16,9 @@ import {
 
 const log = createLogger("resolutionRepository");
 const { resolutions: GR_TABLE, users: USERS_TABLE } = DB_TABLES;
+// Alerts waiting for the sender (migration 005, task 1.07); dropped after this many days.
+const PENDING_TABLE = "pending_alerts";
+const PENDING_MAX_AGE_DAYS = 3;
 
 export type GovernmentResolutionRecord = {
   ref_id: string;
@@ -219,19 +222,70 @@ async function syncResolutionRecords(
     return 0;
   }
 
-  if (!isAlertSenderReady()) {
-    log.warn(
-      "WhatsApp is not ready — aborting database insertion so these GRs can be retried later."
-    );
-    return 0;
-  }
-  log.info("WhatsApp ready gate passed — proceeding with DB insert");
-
+  // Saved whether or not WhatsApp is up (task 1.07); the alerts wait if it is down.
   await insertResolutionBatches(db, recordsToInsert);
   log.info(`Inserted ${recordsToInsert.length} row(s) into ${GR_TABLE}`);
 
-  await notifyUsersOfNewResolutions(users, recordsToInsert);
+  if (!(await notifyUsersOfNewResolutions(users, recordsToInsert))) {
+    await queuePendingAlerts(db, recordsToInsert);
+  }
   return recordsToInsert.length;
+}
+
+/** Keeps the alerts of saved GRs for when the sender is back. `queuedAt` keeps their age when put back. */
+async function queuePendingAlerts(
+  db: pg.Pool,
+  records: GovernmentResolutionRecord[],
+  queuedAt?: string[]
+): Promise<void> {
+  try {
+    await db.query(
+      `INSERT INTO ${PENDING_TABLE} (ref_id, classification, queued_at)
+       SELECT r, c, coalesce(q, now()) FROM unnest($1::text[], $2::jsonb[], $3::timestamptz[]) AS t(r, c, q)
+       ON CONFLICT (ref_id) DO NOTHING`,
+      [
+        records.map((r) => r.ref_id),
+        records.map((r) => (r.classification ? JSON.stringify(r.classification) : null)),
+        records.map((_, i) => queuedAt?.[i] ?? null),
+      ]
+    );
+    log.warn(`WhatsApp sender is down: ${records.length} GR(s) saved; their alerts wait until it is back`);
+  } catch (error) {
+    log.error(`Could not keep the alerts of ${records.length} saved GR(s); they will not be sent`, error);
+  }
+}
+
+/** Sends the alerts that waited while the sender was down (called after each scrape).
+ *  Returns how many GRs' alerts were sent. */
+export async function sendPendingAlerts(): Promise<number> {
+  const db = getPool();
+  if (!db || !areAlertsEnabled() || !isAlertSenderReady()) return 0;
+  try {
+    const stale = await db.query(
+      `DELETE FROM ${PENDING_TABLE} WHERE queued_at < now() - make_interval(days => $1) RETURNING ref_id`,
+      [PENDING_MAX_AGE_DAYS]
+    );
+    if (stale.rowCount) {
+      log.warn(`Dropped ${stale.rowCount} alert(s) that waited over ${PENDING_MAX_AGE_DAYS} days: ${stale.rows.map((r) => r.ref_id).join(", ")}`);
+    }
+    // Taken off the list before sending, so an alert is never sent twice.
+    const { rows } = await db.query(
+      `WITH claimed AS (DELETE FROM ${PENDING_TABLE} RETURNING ref_id, classification, queued_at)
+       SELECT g.ref_id, g.title, g.gr_date, g.pdf_link, g.department_name, c.classification, c.queued_at
+       FROM claimed c JOIN ${GR_TABLE} g USING (ref_id) ORDER BY g.ref_id`
+    );
+    if (!rows.length) return 0;
+    log.info(`Sending ${rows.length} alert(s) that waited for the WhatsApp sender`);
+    const records: GovernmentResolutionRecord[] = rows.map(({ queued_at: _, ...record }) => record);
+    if (!(await notifyUsersOfNewResolutions(await fetchAllUsers(db), records))) {
+      await queuePendingAlerts(db, records, rows.map((r) => new Date(r.queued_at).toISOString()));
+      return 0;
+    }
+    return rows.length;
+  } catch (error) {
+    log.error("Sending the waiting alerts failed", error);
+    return 0;
+  }
 }
 
 export async function deleteExpiredResolutions(

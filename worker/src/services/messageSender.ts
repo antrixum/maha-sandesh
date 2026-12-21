@@ -66,16 +66,31 @@ export async function initSenders(): Promise<void> {
 
 // ---------------------------------------------------------------- GR alerts
 
-/** New GRs are only saved while this is true, so that none goes unannounced. */
+/** True when GR alerts can go out now (or are turned off). While it is false, new GRs are
+ *  still saved and their alerts wait in pending_alerts (resolutionRepository). */
 export function isAlertSenderReady(): boolean {
   if (!areAlertsEnabled()) return true;
   return getAlertProvider() === "twilio" ? getTwilioState() === "ready" : isWhatsAppReady();
 }
 
+/** How long a scrape waits for the sender. A linked phone waiting for a QR scan never
+ *  finishes starting, and waiting for it without a limit stalled every later scrape. */
+const SENDER_WAIT_MS = 60_000;
+
 export async function ensureAlertSenderReady(): Promise<void> {
   // Twilio is still checked with alerts off, because the codes may need it.
   if (!areAlertsEnabled() && getAlertProvider() === "webjs") return;
-  await (getAlertProvider() === "twilio" ? ensureTwilioReady() : ensureWhatsAppReady());
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      getAlertProvider() === "twilio" ? ensureTwilioReady() : ensureWhatsAppReady(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`WhatsApp sender not ready within ${SENDER_WAIT_MS / 1000} s`)), SENDER_WAIT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Gives a linked phone that is still starting up a moment before a scrape. */

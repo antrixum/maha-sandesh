@@ -441,11 +441,13 @@ export function formatResolutionMessage(
   return sections.join("\n");
 }
 
+/** Sends the alerts for new GRs. Returns false when alerts are on but the sender was not
+ *  ready, so nothing was sent: the caller keeps them in pending_alerts for later. */
 export async function notifyUsersOfNewResolutions(
   users: GovernmentUserRecord[],
   newResolutions: GovernmentResolutionRecord[]
-): Promise<void> {
-  if (!newResolutions.length) return;
+): Promise<boolean> {
+  if (!newResolutions.length) return true;
 
   let isWhatsAppAvailable = false;
   if (!areAlertsEnabled()) {
@@ -516,4 +518,5 @@ export async function notifyUsersOfNewResolutions(
 
   logDeliveryFailures(twilioSids);
   log.info(`Match run complete: ${matchCount} match(es), ${messagesSent} sent, ${matchCount - messagesSent} skipped`);
+  return isWhatsAppAvailable || !areAlertsEnabled();
 }
