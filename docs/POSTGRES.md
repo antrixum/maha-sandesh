@@ -58,7 +58,7 @@ mkdir -p /root/backups && docker exec mahasandesh2-postgres pg_dump -U mahasande
 ```
 
 Restore into an empty database with `pg_restore -U mahasandesh -d mahasandesh --clean`.
-Scheduled backups are not set up yet.
+Scheduled backups are not set up yet: task C.29 in `docs/tasks.md`.
 
 ## Looking at the data
 

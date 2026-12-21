@@ -59,6 +59,11 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   Running on AG1 since 18 Dec 2026; key checks, the API connection and real Gemini calls work. Moved to AG2 on 21 Dec 2026, where `check_ai.py` logged both calls to `ai_usage` (done 21 Dec 2026).
   Done when: it runs on AG1, the API can reach it, the public cannot, and System health shows it.
 - [x] ~~**C.03 Qdrant on AG1** (§2.1, was 2.02) with its own volume, not public. Collection `kb_chunks` with meaning and keyword vectors, and filters for department, district, date, source type and status~~ (18 Dec 2026, `a98855d`; a test passage was found both ways on the server, also after a restart)
+- [ ] **C.29 Periodic backups of v2's Postgres** (added 21 Dec 2026). Today the only copy is the DigitalOcean Volume on AG2, which survives the droplet but not its own loss or a bad write. See `docs/POSTGRES.md`.
+  - Daily `pg_dump -Fc` of `mahasandesh2-postgres` by cron on AG2, kept 14 days in `/root/backups` (off the volume).
+  - Copy each dump off the droplet too (a GCS bucket in `mahasandesh-prod` or DigitalOcean Spaces), kept 90 days; a failed run alerts on Discord.
+  - Weekly snapshot of `volume-blr1-01` through the DigitalOcean API, keeping the last 4 (it also holds AG2's other apps' data, so agree this with their owners).
+  - Done when: a dump from the off-droplet copy restores into a scratch database with matching row counts, and the steps are in `docs/POSTGRES.md`.
 
 ### Step 2: Small index (about 500 recent GRs)
 
@@ -291,6 +296,6 @@ All of it (2.01 to 2.20 and Gate 2) moved to the chat track above.
 - [ ] **5.04** Run several dispatchers and knowledge servers safely (queue locking)
 - [ ] **5.05** Data residency: confirm AG2's location and decide model by model (`gemini-3.1-flash-lite` is `global` only)
 - [ ] **5.06** Success dashboard (six indicators), source freshness, scheduled evals, security log review
-- [ ] **5.07** Scheduled backups for v2's Postgres (volume snapshots and `pg_dump`, see `docs/POSTGRES.md`), Qdrant and GCS, plus a restore drill
+- [ ] **5.07** Scheduled backups for Qdrant and GCS, plus a regular restore drill (Postgres is C.29)
 - [ ] **5.08** User guide, training material and phase report template; add districts
 - [ ] **5.09** Air-gapped option: written assessment only
