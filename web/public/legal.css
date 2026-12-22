@@ -90,7 +90,8 @@ article.legal ul, article.legal ol { padding-left: 20px; }
   .main-nav { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; margin: 0 -4px; scrollbar-width: none; }
   .main-nav::-webkit-scrollbar { display: none; }
   .nav-link { padding: 8px 10px; white-space: nowrap; }
-  .header-cta { display: none; }
+  .header-cta { padding: 0 10px; }
+  .header-cta-text { display: none; }
   .legal-page { padding: 24px 16px 40px; }
   article.legal { padding: 20px; }
 }

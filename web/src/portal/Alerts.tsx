@@ -1,9 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { Icon } from "../components/Icon";
 import { ApiError, errorText, request } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 import { FieldError, PasswordInput, passwordProblem, PhoneInput, Segmented } from "./fields";
+import { ROLE_BY_ID } from "../data/reference";
+import { freshChoices } from "./choices";
 import { mask } from "./format";
 import { usePortal } from "./PortalContext";
 import type { CodeSent, Session } from "./types";
@@ -56,6 +58,8 @@ export function Alerts() {
 
 function SignupCard() {
   const navigate = useNavigate();
+  // ?role=<id> (the landing page's "who it's for"): their alerts start from that role's choices.
+  const role = ROLE_BY_ID[useSearchParams()[0].get("role") ?? ""];
   const { pending, setPending, signupDraft, saveSession } = usePortal();
   const [method, setMethod] = useState<"code" | "password">("code");
   const [password, setPassword] = useState("");
@@ -80,7 +84,7 @@ function SignupCard() {
     if (method === "password") {
       try {
         const data = await request<Session>("/api/auth/signup-password", { method: "POST", body: { ...person, password, messaging_consent: true } });
-        signupDraft.current = null;
+        signupDraft.current = role ? freshChoices(role.id) : null;
         setPending(null);
         saveSession({ token: data.token, user: data.user });
         navigate("/choose");
@@ -97,7 +101,7 @@ function SignupCard() {
     }
     try {
       const data = await request<CodeSent>("/api/auth/request-code", { method: "POST", body: { ...person, purpose: "signup", messaging_consent: true } });
-      signupDraft.current = null; // fresh choices for a new profile
+      signupDraft.current = role ? freshChoices(role.id) : null; // fresh choices for a new profile
       setPending({ ...person, sent_to: data.sent_to || mask(phone), sent_at: Date.now(), resend_in: data.resend_in || 60 });
       navigate("/choose");
     } catch (err) {
@@ -125,6 +129,7 @@ function SignupCard() {
           <h2 id="signup-h">Create your alert profile</h2>
         </div>
       </div>
+      {role && <p className="notice notice-info"><Icon name="user" /><span>Your alerts start with what matters to a <strong>{role.name.toLowerCase()}</strong>. You choose the details next.</span></p>}
       <form className="form" noValidate onSubmit={submit}>
         <div className="field">
           <label htmlFor="su-phone">WhatsApp mobile number</label>

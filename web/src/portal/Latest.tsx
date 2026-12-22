@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Icon } from "../components/Icon";
 import { DEPARTMENTS } from "../data/reference";
 import { request } from "../lib/api";
@@ -17,7 +17,7 @@ export function Latest() {
       <div className="title-row">
         <div>
           <h1 id="latest-h" className="page-title">Latest GRs</h1>
-          <p className="page-lead">Government Resolutions from gr.maharashtra.gov.in, newest first, with the official PDF and an English reading.</p>
+          <p className="page-lead">Government Resolutions from gr.maharashtra.gov.in, newest first, with the official PDF and an English reading. New GRs are checked every 10 minutes.</p>
         </div>
       </div>
       {!session && (
@@ -40,27 +40,42 @@ const MAX = 100;
 const SORTED_DEPARTMENTS = [...DEPARTMENTS].sort((a, b) => a.name.localeCompare(b.name));
 
 function LatestGrs() {
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? ""; // a GR number or words from the title (the landing page sends GR numbers here)
+  const [typed, setTyped] = useState(q);
   const [dept, setDept] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [attempt, setAttempt] = useState(0);
   const [grs, setGrs] = useState<Gr[] | null>(null);
   const [failed, setFailed] = useState(false);
 
+  useEffect(() => setTyped(q), [q]);
+  useEffect(() => { // the address follows the box, a moment after typing stops
+    if (typed.trim() === q) return undefined;
+    const timer = window.setTimeout(() => { setParams(typed.trim() ? { q: typed.trim() } : {}, { replace: true }); setLimit(PAGE); }, 350);
+    return () => window.clearTimeout(timer);
+  }, [typed, q, setParams]);
+
   useEffect(() => {
     let stale = false;
-    const q = new URLSearchParams({ limit: String(limit) });
-    if (dept) q.set("departments", dept);
-    request<{ grs?: Gr[] }>(`/api/grs?${q}`).then(
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (dept) query.set("departments", dept);
+    if (q) query.set("q", q);
+    request<{ grs?: Gr[] }>(`/api/grs?${query}`).then(
       (data) => { if (!stale) { setGrs(data.grs ?? []); setFailed(false); } },
       () => { if (!stale) { setGrs(null); setFailed(true); } },
     );
     return () => { stale = true; };
-  }, [dept, limit, attempt]);
+  }, [dept, limit, attempt, q]);
 
   return (
     <section className="panel" aria-labelledby="latest-h" style={{ overflow: "hidden" }}>
       <div className="list-head">
-        <span className="small muted" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Icon name="clock" />New GRs are checked every 10 minutes.</span>
+        <label className="gr-search">
+          <Icon name="search" />
+          <span className="sr-only">Search GRs</span>
+          <input type="search" className="input" placeholder="GR number or words from the subject" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </label>
         <label className="list-tools"><Icon name="filter" />Department
           <select className="select" value={dept} onChange={(e) => { setDept(e.target.value); setLimit(PAGE); }}>
             <option value="">All departments</option>
@@ -73,7 +88,7 @@ function LatestGrs() {
           <thead><tr><th scope="col">Date</th><th scope="col">Department</th><th scope="col">Subject</th><th scope="col">Read</th></tr></thead>
           <tbody>
             {grs ? (grs.length ? grs.map((g) => <GrRow key={g.code} gr={g} />)
-              : <MessageRow>No GRs found{dept ? " for this department yet" : ""}.</MessageRow>)
+              : <MessageRow>{q ? <>No GR matches “{q}”{dept ? " in this department" : ""}. Older GRs are still being added.</> : <>No GRs found{dept ? " for this department yet" : ""}.</>}</MessageRow>)
               : failed ? <MessageRow>We couldn't load the latest GRs. <button type="button" className="link-btn" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Try again</button></MessageRow>
               : Array.from({ length: 6 }, (_, i) => <SkeletonRow key={i} />)}
           </tbody>

@@ -295,6 +295,15 @@ test("the landing page's figures are public and count GRs", { skip }, async () =
   assert.ok(r.data.grs >= 1 && r.data.grs_this_week >= 1 && r.data.departments >= 1);
 });
 
+test("the GR list finds a GR by number and by words in its title", { skip }, async () => {
+  await sql("INSERT INTO grs (ref_id, title, title_mr, department_name) VALUES ('202612111602518447', 'Soft Loan Scheme 2026 for sugar factories', 'सॉफ्ट लोन योजना', 2) ON CONFLICT DO NOTHING");
+  const byNumber = await call("GET", "/api/grs?q=" + encodeURIComponent("GR 2026 1211 1602 5184 47"));
+  assert.deepEqual(byNumber.data.grs.map((g) => g.code), ["202612111602518447"]);
+  assert.ok((await call("GET", "/api/grs?q=soft%20loan")).data.grs.some((g) => g.code === "202612111602518447"));
+  assert.ok((await call("GET", "/api/grs?q=" + encodeURIComponent("सॉफ्ट"))).data.grs.some((g) => g.code === "202612111602518447"));
+  assert.equal((await call("GET", "/api/grs?q=100%25_nothing")).data.grs.length, 0, "% and _ are plain characters");
+});
+
 // ---- answer feedback (C.16) ----
 
 test("a Wrong answer appears in admin with its question and sources, and can be added to the test set", { skip }, async () => {

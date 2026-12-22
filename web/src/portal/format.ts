@@ -11,4 +11,5 @@ export function grDate(ddmmyyyy: string | null): string {
 export const mask = (p10: string): string => `+91 ${p10.slice(0, 2)}XXX XX${p10.slice(-3)}`;
 export const clock = (d: Date): string => d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 export const deptName = (code: number | null): string => (code != null && DEPT_BY_CODE[code]?.name) || "Other department";
+export const deptNameMr = (code: number | null): string => (code != null && DEPT_BY_CODE[code]?.mr) || deptName(code);
 export const translatePath = (code: string): string => `/translate?code=${encodeURIComponent(code)}`;

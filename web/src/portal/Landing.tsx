@@ -1,44 +1,152 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { Icon } from "../components/Icon";
+import { Icon, type IconName } from "../components/Icon";
+import { ROLE_BY_ID } from "../data/reference";
 import { request } from "../lib/api";
 import { EXAMPLES } from "./chatApi";
-import { deptName, grDate, translatePath } from "./format";
+import { deptName, deptNameMr, grDate } from "./format";
 import type { Gr } from "./types";
 
 /** A question typed on the landing page, asked for real once they have signed in (Chat reads it). */
 export const ASK_DRAFT_KEY = "ms_ask_draft";
+const LANG_KEY = "ms_lang";
+/** A GR number, typed with or without spaces or "GR": opened on Latest GRs, with no sign-in. */
+const GR_NUMBER = /^\s*(gr\s*)?[\d\s]{18,}$/i;
 
-
+type Lang = "en" | "mr";
 interface Stats { grs: number; grs_this_week: number; departments: number; documents_cited: number }
 
-/** Ask, for someone not signed in: what MahaSandesh does, with a question box that leads to sign-in. */
+// Every word on the page, in both languages.
+const TEXT = {
+  en: {
+    tag: "Free · English and मराठी",
+    h1: "Ask anything about Maharashtra government decisions",
+    lead: "Answers written only from official Government Resolutions, with the GR and page behind every statement. Ask in English or Marathi.",
+    label: "Your question or a GR number", placeholder: "Type your question, or a GR number", ask: "Ask",
+    tryLabel: "Try a real question:",
+    note: "Free with your mobile number: we send a code on WhatsApp, no app to install. Know the GR number? Type it to open the GR, no sign-in needed.",
+    exampleLabel: "A real answer from the chat", answeredOn: "Answered on 21 Dec 2026", checked: "Every statement checked against the GR",
+    page: "page", openGr: "Open the GR",
+    figures: ["new GRs in the last 7 days", "government departments covered", "documents the chat can cite"],
+    figuresLabel: "MahaSandesh in figures",
+    whoEyebrow: "Who it's for", whoTitle: "Alerts set up for your work",
+    whoLead: "Pick yours: your alerts start with the departments and topics that matter to it. You can change everything afterwards.",
+    perWeek: (n: string) => `about ${n} GRs a week`,
+    howEyebrow: "How an answer is made", howTitle: "From your question to the paragraph that answers it",
+    steps: [
+      ["You ask", "In English or Marathi, in your own words. Follow-up questions keep the context."],
+      ["We find the GRs", "Every GR is searched by meaning and by keywords, then the best passages are picked."],
+      ["The answer is written", "Only from those passages, never from general knowledge. Each statement cites its GR and page."],
+      ["Every statement is checked", "Each one is checked against the passage it cites. Anything not supported is left out."],
+    ],
+    moreEyebrow: "More than answers", moreTitle: "Never miss a GR that concerns you",
+    alertsTitle: "GR alerts on WhatsApp", alertsText: "Choose your work, departments and district. When a matching GR is published, you get a short summary and the PDF the same day.", alertsBtn: "Get free alerts",
+    trTitle: "Read any GR in English", trText: "Most GRs are only in Marathi. Open one in English, laid out like the original, with official terms kept consistent.", trBtn: "Translate a GR",
+    recent: "Published recently", recentEmpty: "The latest GRs appear here.", recentAll: "See all latest GRs",
+    finalTitle: "Ask your first question", finalText: "Free with your mobile number. Answers you can check, from the GRs themselves.",
+    signIn: "Sign in to ask", getAlerts: "Get WhatsApp alerts",
+  },
+  mr: {
+    tag: "मोफत · मराठी आणि English",
+    h1: "महाराष्ट्र शासनाच्या निर्णयांबद्दल काहीही विचारा",
+    lead: "उत्तरे फक्त अधिकृत शासन निर्णयांमधूनच लिहिली जातात, आणि प्रत्येक विधानासोबत त्याचा शासन निर्णय व पान दिले जाते. मराठी किंवा इंग्रजीत विचारा.",
+    label: "तुमचा प्रश्न किंवा शासन निर्णय क्रमांक", placeholder: "तुमचा प्रश्न किंवा शासन निर्णय क्रमांक लिहा", ask: "विचारा",
+    tryLabel: "हे खरे प्रश्न विचारून पाहा:",
+    note: "मोबाईल क्रमांकाने मोफत: आम्ही WhatsApp वर कोड पाठवतो, कोणतेही ॲप लागत नाही. शासन निर्णय क्रमांक माहीत आहे? तो लिहा, साइन इन न करता शासन निर्णय उघडेल.",
+    exampleLabel: "चॅटचे एक खरे उत्तर", answeredOn: "२१ डिसेंबर २०२६ रोजी दिलेले उत्तर", checked: "प्रत्येक विधान शासन निर्णयाशी तपासलेले",
+    page: "पान", openGr: "शासन निर्णय उघडा",
+    figures: ["गेल्या ७ दिवसांतील नवीन शासन निर्णय", "शासकीय विभाग", "चॅट संदर्भ देऊ शकेल असे दस्तऐवज"],
+    figuresLabel: "महासंदेश आकडेवारी",
+    whoEyebrow: "कोणासाठी", whoTitle: "तुमच्या कामानुसार सूचना",
+    whoLead: "तुमचे काम निवडा: त्याच्याशी संबंधित विभाग आणि विषयांनुसार तुमच्या सूचना सुरू होतील. नंतर सर्व काही बदलता येते.",
+    perWeek: (n: string) => `आठवड्याला सुमारे ${n} शासन निर्णय`,
+    howEyebrow: "उत्तर कसे तयार होते", howTitle: "तुमच्या प्रश्नापासून त्याचे उत्तर असलेल्या परिच्छेदापर्यंत",
+    steps: [
+      ["तुम्ही विचारता", "मराठी किंवा इंग्रजीत, तुमच्या शब्दांत. पुढचे प्रश्न आधीच्या संदर्भासह समजले जातात."],
+      ["आम्ही शासन निर्णय शोधतो", "प्रत्येक शासन निर्णय अर्थानुसार आणि शब्दांनुसार शोधला जातो, आणि सर्वात योग्य परिच्छेद निवडले जातात."],
+      ["उत्तर लिहिले जाते", "फक्त त्या परिच्छेदांमधूनच, सामान्य माहितीतून कधीच नाही. प्रत्येक विधानासोबत त्याचा शासन निर्णय व पान दिले जाते."],
+      ["प्रत्येक विधान तपासले जाते", "प्रत्येक विधान त्याच्या संदर्भ परिच्छेदाशी तपासले जाते. आधार नसलेले काहीही वगळले जाते."],
+    ],
+    moreEyebrow: "उत्तरांपलीकडे", moreTitle: "तुमच्याशी संबंधित एकही शासन निर्णय चुकवू नका",
+    alertsTitle: "WhatsApp वर शासन निर्णयांच्या सूचना", alertsText: "तुमचे काम, विभाग आणि जिल्हा निवडा. जुळणारा शासन निर्णय प्रसिद्ध होताच त्याच दिवशी तुम्हाला थोडक्यात सारांश आणि PDF मिळेल.", alertsBtn: "मोफत सूचना मिळवा",
+    trTitle: "कोणताही शासन निर्णय इंग्रजीत वाचा", trText: "बहुतेक शासन निर्णय फक्त मराठीत असतात. मूळ मांडणीसह, अधिकृत संज्ञा कायम ठेवून तो इंग्रजीत उघडा.", trBtn: "शासन निर्णयाचे भाषांतर",
+    recent: "नुकतेच प्रसिद्ध", recentEmpty: "नवीन शासन निर्णय येथे दिसतील.", recentAll: "सर्व नवीन शासन निर्णय पाहा",
+    finalTitle: "तुमचा पहिला प्रश्न विचारा", finalText: "मोबाईल क्रमांकाने मोफत. तपासता येणारी उत्तरे, थेट शासन निर्णयांमधून.",
+    signIn: "साइन इन करून विचारा", getAlerts: "WhatsApp सूचना मिळवा",
+  },
+} as const;
+type Words = (typeof TEXT)[Lang];
+
+// Real answers from the test run of 21 Dec 2026 (knowledge/evals/results/2026-12-21-c12-baseline.json),
+// where every check passed: the question, the answer's statements and the GR page they cite.
+const EXAMPLE_ANSWER: Record<Lang, { q: string; claims: string[]; gr: string; page: string; title: string }> = {
+  en: {
+    q: "Are private sugar factories eligible for interest subsidy under the Soft Loan Scheme 2026?",
+    claims: [
+      "Private sugar factories are not eligible for interest subsidy under the Soft Loan Scheme 2026.",
+      "Only loans approved and distributed by banks or financial institutions (NCDC) to cooperative sugar factories up to 31 December 2026 are eligible for the interest subsidy.",
+    ],
+    gr: "202612111602518447", page: "1", title: "Soft Loan Scheme 2026 for cooperative sugar factories in the State",
+  },
+  mr: {
+    q: "पाटबंधारे प्रकल्पग्रस्तांच्या पर्यायी जमिनीच्या अर्जांवर जिल्हाधिकाऱ्यांनी किती महिन्यांत शिफारस सादर करावी?",
+    claims: [
+      "सन १९७६ पूर्वीच्या तसेच नंतरच्या पाटबंधारे प्रकल्पातील शिल्लक प्रकल्पग्रस्तांनी पर्यायी जमिनीसाठी अर्ज केला असल्यास, संबंधित जिल्हाधिकाऱ्यांनी त्यांची पात्रता तपासून पुढील ३ महिन्यांत स्पष्ट शिफारस राज्यस्तरीय समितीसमोर सादर करावी.",
+    ],
+    gr: "202612181816013841", page: "३", title: "Allotment of alternative land to project-affected persons of irrigation projects",
+  },
+};
+
+const WHO: { role: string; icon: IconName; en: string; mr: string; descMr: string }[] = [
+  { role: "CITIZEN_PUBLIC", icon: "users", en: "Farmers and citizens", mr: "शेतकरी व नागरिक", descMr: "शेती व कल्याणकारी योजना, सार्वजनिक सेवा" },
+  { role: "BUREAUCRACY_OFFICIALS", icon: "building", en: "Government employees", mr: "शासकीय कर्मचारी", descMr: "सेवा नियम, बदल्या, संवर्ग" },
+  { role: "STUDENTS_EDUCATION", icon: "star", en: "Students and teachers", mr: "विद्यार्थी व शिक्षक", descMr: "शिक्षण, भरती, शिष्यवृत्ती" },
+  { role: "COMMERCIAL_VENDOR", icon: "tag", en: "Contractors and businesses", mr: "कंत्राटदार व व्यावसायिक", descMr: "निविदा, कामे, खरेदी" },
+  { role: "CONSULTANTS_ADVISORY", icon: "file", en: "Advisers, lawyers and journalists", mr: "सल्लागार, वकील व पत्रकार", descMr: "धोरण, नियमन, समित्या" },
+];
+
+function startLang(): Lang {
+  const saved = localStorage.getItem(LANG_KEY);
+  if (saved === "en" || saved === "mr") return saved;
+  return navigator.language?.toLowerCase().startsWith("mr") ? "mr" : "en";
+}
+
+/** Ask, for someone not signed in: what MahaSandesh does, in English or Marathi, with a question box that leads to sign-in. */
 export function Landing() {
+  const [lang, setLang] = useState<Lang>(startLang);
+  const t = TEXT[lang];
+  const choose = (l: Lang) => { setLang(l); localStorage.setItem(LANG_KEY, l); };
   return (
-    <div className="landing">
-      <Hero />
+    <div className="landing" lang={lang === "mr" ? "mr" : undefined}>
+      <Hero t={t} lang={lang} onLang={choose} />
       <div className="container landing-body">
-        <Figures />
-        <HowItWorks />
-        <Features />
-        <FinalCall />
+        <Figures t={t} />
+        <Who t={t} lang={lang} />
+        <HowItWorks t={t} />
+        <Features t={t} lang={lang} />
+        <FinalCall t={t} />
       </div>
     </div>
   );
 }
 
-function Hero() {
+function LangSwitch({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
+  return (
+    <div className="lang-switch" role="group" aria-label="Language / भाषा">
+      <button type="button" aria-pressed={lang === "en"} onClick={() => onLang("en")} lang="en">English</button>
+      <button type="button" aria-pressed={lang === "mr"} onClick={() => onLang("mr")} lang="mr">मराठी</button>
+    </div>
+  );
+}
+
+function Hero({ t, lang, onLang }: { t: Words; lang: Lang; onLang: (l: Lang) => void }) {
   const navigate = useNavigate();
   const [text, setText] = useState("");
-  const [hint, setHint] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => setHint((h) => (h + 1) % EXAMPLES.length), 4000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const q = text.trim();
+    if (GR_NUMBER.test(q)) return navigate(`/latest?q=${q.replace(/\D/g, "")}`); // no sign-in to open a GR
     if (q) sessionStorage.setItem(ASK_DRAFT_KEY, q.slice(0, 1000));
     navigate("/sign-in?next=/");
   }
@@ -47,100 +155,59 @@ function Hero() {
     <section className="hero-band" aria-labelledby="landing-h">
       <div className="hero-inner">
         <div className="hero-copy">
-          <span className="tag"><Icon name="shield" size={14} />Free · English and मराठी</span>
-          <h1 id="landing-h">Ask anything about Maharashtra government decisions</h1>
-          <p className="hero-lead">Answers written only from official Government Resolutions, with the GR and page behind every statement. Ask in English or Marathi.</p>
+          <div className="hero-top">
+            <span className="tag"><Icon name="shield" size={14} />{t.tag}</span>
+            <LangSwitch lang={lang} onLang={onLang} />
+          </div>
+          <h1 id="landing-h">{t.h1}</h1>
+          <p className="hero-lead">{t.lead}</p>
           <form className="ask-box" onSubmit={submit} role="search">
-            <label htmlFor="landing-q" className="sr-only">Your question</label>
+            <label htmlFor="landing-q" className="sr-only">{t.label}</label>
             <Icon name="msg" size={20} />
-            <input id="landing-q" type="text" autoComplete="off" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)}
-              placeholder={EXAMPLES[hint].q} lang={!text ? EXAMPLES[hint].lang : undefined} />
-            <button className="btn btn-primary btn-lg" type="submit">Ask<Icon name="arrow" size={18} /></button>
+            <input id="landing-q" type="text" autoComplete="off" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t.placeholder} />
+            <button className="btn btn-primary btn-lg" type="submit">{t.ask}<Icon name="arrow" size={18} /></button>
           </form>
           <div className="try">
-            <span className="small muted">Try:</span>
+            <span className="small">{t.tryLabel}</span>
             {EXAMPLES.map((e) => (
-              <button key={e.q} type="button" className="try-chip" lang={e.lang} onClick={() => setText(e.q)}>{e.q}</button>
+              <button key={e.q} type="button" className="try-chip" lang={e.lang} title={e.q} onClick={() => setText(e.q)}>{e.label}</button>
             ))}
           </div>
-          <p className="small muted hero-note"><Icon name="lock" size={14} />Free with your mobile number. We send a code on WhatsApp; no app to install.</p>
+          <p className="small hero-note"><Icon name="lock" size={14} /><span>{t.note}</span></p>
         </div>
-        <HeroVisual />
+        <ExampleAnswer t={t} lang={lang} />
       </div>
     </section>
   );
 }
 
-/** An answer card citing a GR page, drawn rather than invented: the answer text is shown as lines. */
-function HeroVisual() {
+/** A real answer, as the chat gave it, in place of a drawing: proof before anyone signs in. */
+function ExampleAnswer({ t, lang }: { t: Words; lang: Lang }) {
+  const a = EXAMPLE_ANSWER[lang];
   return (
-    <div className="hero-visual" aria-hidden="true">
-      <svg viewBox="0 0 460 420" className="hero-svg">
-        <defs>
-          <linearGradient id="lp-fade" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#FFFFFF" />
-            <stop offset="1" stopColor="#F2F7FF" />
-          </linearGradient>
-          <filter id="lp-shadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#1E3A6E" floodOpacity="0.14" />
-          </filter>
-        </defs>
-        {/* The GR, behind */}
-        <g transform="translate(232 24) rotate(4)" filter="url(#lp-shadow)">
-          <rect width="200" height="270" rx="6" fill="url(#lp-fade)" stroke="#E3E1DB" />
-          <circle cx="100" cy="30" r="12" fill="none" stroke="#1E3A6E" strokeWidth="2" opacity="0.5" />
-          <rect x="60" y="50" width="80" height="6" rx="3" fill="#1E3A6E" opacity="0.35" />
-          <rect x="40" y="62" width="120" height="5" rx="2.5" fill="#8F95A1" opacity="0.4" />
-          {[90, 102, 114, 126].map((y) => <rect key={y} x="20" y={y} width={y === 126 ? 110 : 160} height="5" rx="2.5" fill="#8F95A1" opacity="0.35" />)}
-          <rect x="14" y="142" width="172" height="44" rx="4" fill="#1E3A6E" opacity="0.1" />
-          {[150, 162, 174].map((y) => <rect key={y} x="20" y={y} width={y === 174 ? 120 : 160} height="5" rx="2.5" fill="#1E3A6E" opacity="0.55" />)}
-          {[202, 214, 226, 238].map((y) => <rect key={y} x="20" y={y} width={y === 238 ? 90 : 160} height="5" rx="2.5" fill="#8F95A1" opacity="0.35" />)}
-          <text x="186" y="262" textAnchor="end" fontSize="10" fill="#5A6170" fontFamily="IBM Plex Sans, sans-serif">page 2</text>
-        </g>
-        {/* The question */}
-        <g filter="url(#lp-shadow)">
-          <rect x="96" y="20" width="230" height="48" rx="10" fill="#1E3A6E" />
-          <rect x="114" y="34" width="150" height="6" rx="3" fill="#FFFFFF" opacity="0.9" />
-          <rect x="114" y="48" width="100" height="6" rx="3" fill="#FFFFFF" opacity="0.6" />
-        </g>
-        {/* The answer, citing it */}
-        <g filter="url(#lp-shadow)">
-          <rect x="20" y="88" width="300" height="200" rx="10" fill="#FFFFFF" stroke="#E3E1DB" />
-          <circle cx="44" cy="112" r="11" fill="#E8EEF7" />
-          <path d="M39 112l3.5 3.5 7-7" fill="none" stroke="#1E3A6E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="62" y="108" width="110" height="7" rx="3.5" fill="#1B1F27" opacity="0.75" />
-          {[136, 150].map((y) => <rect key={y} x="38" y={y} width={y === 150 ? 170 : 262} height="6" rx="3" fill="#5A6170" opacity="0.45" />)}
-          <rect x="214" y="145" width="30" height="16" rx="4" fill="#1E3A6E" />
-          <text x="229" y="157" textAnchor="middle" fontSize="11" fontWeight="600" fill="#FFFFFF" fontFamily="IBM Plex Sans, sans-serif">1</text>
-          {[176, 190].map((y) => <rect key={y} x="38" y={y} width={y === 190 ? 130 : 262} height="6" rx="3" fill="#5A6170" opacity="0.45" />)}
-          <rect x="174" y="185" width="30" height="16" rx="4" fill="#E8EEF7" stroke="#1E3A6E" />
-          <text x="189" y="197" textAnchor="middle" fontSize="11" fontWeight="600" fill="#1E3A6E" fontFamily="IBM Plex Sans, sans-serif">2</text>
-          <line x1="38" y1="218" x2="302" y2="218" stroke="#EEF0F3" />
-          <rect x="38" y="232" width="122" height="38" rx="6" fill="#F2F7FF" stroke="#E8EEF7" />
-          <rect x="48" y="242" width="14" height="18" rx="2" fill="none" stroke="#1E3A6E" strokeWidth="1.5" />
-          <rect x="70" y="243" width="76" height="6" rx="3" fill="#1E3A6E" opacity="0.6" />
-          <rect x="70" y="254" width="50" height="5" rx="2.5" fill="#5A6170" opacity="0.4" />
-          <rect x="168" y="232" width="122" height="38" rx="6" fill="#F2F7FF" stroke="#E8EEF7" />
-          <rect x="178" y="242" width="14" height="18" rx="2" fill="none" stroke="#1E3A6E" strokeWidth="1.5" />
-          <rect x="200" y="243" width="76" height="6" rx="3" fill="#1E3A6E" opacity="0.6" />
-          <rect x="200" y="254" width="50" height="5" rx="2.5" fill="#5A6170" opacity="0.4" />
-        </g>
-        {/* Citation 1 points at the passage it comes from */}
-        <path d="M244 153 C 280 150, 270 190, 300 192" fill="none" stroke="#1E3A6E" strokeWidth="2" strokeDasharray="4 4" className="cite-line" />
-        <circle cx="300" cy="192" r="4" fill="#1E3A6E" />
-        {/* Checked */}
-        <g transform="translate(40 318)" filter="url(#lp-shadow)">
-          <rect width="236" height="40" rx="20" fill="#FFFFFF" stroke="#E3E1DB" />
-          <circle cx="22" cy="20" r="12" fill="#E6F4EA" />
-          <path d="M16 20l4 4 8-8" fill="none" stroke="#1E6B3A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          <text x="44" y="25" fontSize="13" fontWeight="500" fill="#1B1F27" fontFamily="IBM Plex Sans, sans-serif">Every statement checked</text>
-        </g>
-      </svg>
-    </div>
+    <figure className="example-answer" aria-label={t.exampleLabel}>
+      <figcaption className="example-label"><Icon name="msg" size={14} />{t.exampleLabel}</figcaption>
+      <p className="example-q" lang={lang === "mr" ? "mr" : "en"}>{a.q}</p>
+      <div className="example-a" lang={lang === "mr" ? "mr" : "en"}>
+        {a.claims.map((c) => <p key={c}>{c} <span className="cite-chip" aria-label="source 1">1</span></p>)}
+        <Link className="example-source" to={`/latest?q=${a.gr}`}>
+          <span className="cite-chip">1</span>
+          <span className="stack">
+            <strong>GR {a.gr} · {t.page} {a.page}</strong>
+            <span className="tiny" lang="en">{a.title}</span>
+          </span>
+          <span className="example-open">{t.openGr}<Icon name="arrow" size={14} /></span>
+        </Link>
+      </div>
+      <div className="example-foot">
+        <span className="checked"><Icon name="check" size={14} />{t.checked}</span>
+        <span className="tiny">{t.answeredOn}</span>
+      </div>
+    </figure>
   );
 }
 
-function Figures() {
+function Figures({ t }: { t: Words }) {
   const [stats, setStats] = useState<Stats | null>(null);
   useEffect(() => {
     let stale = false;
@@ -148,41 +215,61 @@ function Figures() {
     return () => { stale = true; };
   }, []);
   const n = (v: number | undefined) => (v === undefined ? "…" : v.toLocaleString("en-IN"));
-  const items: [string, string][] = [
-    [n(stats?.grs), "GRs saved from gr.maharashtra.gov.in"],
-    [n(stats?.grs_this_week), "new GRs in the last 7 days"],
-    [n(stats?.departments), "government departments covered"],
-    ["10 min", "between checks for new GRs"],
-  ];
+  const values = [n(stats?.grs_this_week), n(stats?.departments), n(stats?.documents_cited)];
   return (
-    <section className="figures" aria-label="MahaSandesh in figures">
-      {items.map(([value, label]) => (
-        <div key={label} className="figure"><span className="figure-value">{value}</span><span className="figure-label">{label}</span></div>
+    <section className="figures" aria-label={t.figuresLabel}>
+      {values.map((value, i) => (
+        <div key={t.figures[i]} className="figure"><span className="figure-value">{value}</span><span className="figure-label">{t.figures[i]}</span></div>
       ))}
     </section>
   );
 }
 
-const STEPS = [
-  { title: "You ask", text: "In English or Marathi, in your own words. Follow-up questions keep the context.", art: <ArtQuestion /> },
-  { title: "We find the GRs", text: "Every GR is searched by meaning and by keywords, then the best passages are picked.", art: <ArtSearch /> },
-  { title: "The answer is written", text: "Only from those passages, never from general knowledge. Each statement cites its GR and page.", art: <ArtWrite /> },
-  { title: "Every statement is checked", text: "Each one is checked against the passage it cites. Anything not supported is left out.", art: <ArtCheck /> },
-];
+function Who({ t, lang }: { t: Words; lang: Lang }) {
+  return (
+    <section className="landing-section" aria-labelledby="who-h">
+      <SectionHead eyebrow={t.whoEyebrow} title={t.whoTitle} id="who-h">{t.whoLead}</SectionHead>
+      <ul className="who-grid">
+        {WHO.map((w) => {
+          const role = ROLE_BY_ID[w.role];
+          return (
+            <li key={w.role}>
+              <Link className="who-card" to={`/alerts?role=${w.role}`}>
+                <span className="tile"><Icon name={w.icon} size={20} /></span>
+                <strong>{w[lang]}</strong>
+                {role && <span className="small">{lang === "mr" ? w.descMr : role.desc}</span>}
+                {role && <span className="tiny who-est">{t.perWeek(role.est)}</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
-function HowItWorks() {
+function SectionHead({ eyebrow, title, id, children }: { eyebrow: string; title: string; id: string; children?: ReactNode }) {
+  return (
+    <div className="section-head">
+      <span className="eyebrow">{eyebrow}</span>
+      <h2 id={id} className="section-title">{title}</h2>
+      {children && <p className="section-lead">{children}</p>}
+    </div>
+  );
+}
+
+const STEP_ART = [<ArtQuestion key="q" />, <ArtSearch key="s" />, <ArtWrite key="w" />, <ArtCheck key="c" />];
+
+function HowItWorks({ t }: { t: Words }) {
   return (
     <section className="landing-section" aria-labelledby="how-answer-h">
-      <div className="section-head">
-        <span className="eyebrow">How an answer is made</span>
-        <h2 id="how-answer-h" className="section-title">From your question to the paragraph that answers it</h2>
-      </div>
+      <SectionHead eyebrow={t.howEyebrow} title={t.howTitle} id="how-answer-h" />
       <ol className="flow">
-        {STEPS.map((s, i) => (
-          <li key={s.title} className="flow-step">
-            <div className="flow-art">{s.art}<span className="flow-no">{i + 1}</span></div>
-            <h3>{s.title}</h3>
-            <p>{s.text}</p>
+        {t.steps.map(([title, text], i) => (
+          <li key={title} className="flow-step">
+            <div className="flow-art">{STEP_ART[i]}<span className="flow-no">{i + 1}</span></div>
+            <h3>{title}</h3>
+            <p>{text}</p>
           </li>
         ))}
       </ol>
@@ -190,7 +277,7 @@ function HowItWorks() {
   );
 }
 
-function Features() {
+function Features({ t, lang }: { t: Words; lang: Lang }) {
   const [grs, setGrs] = useState<Gr[] | null>(null);
   useEffect(() => {
     let stale = false;
@@ -199,52 +286,52 @@ function Features() {
   }, []);
   return (
     <section className="landing-section" aria-labelledby="more-h">
-      <div className="section-head">
-        <span className="eyebrow">More than answers</span>
-        <h2 id="more-h" className="section-title">Never miss a GR that concerns you</h2>
-      </div>
+      <SectionHead eyebrow={t.moreEyebrow} title={t.moreTitle} id="more-h" />
       <div className="feature-grid">
         <article className="panel feature">
           <ArtWhatsApp />
-          <h3>GR alerts on WhatsApp</h3>
-          <p>Choose your work, departments and district. When a matching GR is published, you get a short summary and the PDF the same day.</p>
-          <Link className="btn btn-primary" to="/alerts"><Icon name="bell" />Get free alerts</Link>
+          <h3>{t.alertsTitle}</h3>
+          <p>{t.alertsText}</p>
+          <Link className="btn btn-primary" to="/alerts"><Icon name="bell" />{t.alertsBtn}</Link>
         </article>
         <article className="panel feature">
           <ArtTranslate />
-          <h3>Read any GR in English</h3>
-          <p>Most GRs are only in Marathi. Open one in English, laid out like the original, with official terms kept consistent.</p>
-          <Link className="btn" to="/translate"><Icon name="translate" />Translate a GR</Link>
+          <h3>{t.trTitle}</h3>
+          <p>{t.trText}</p>
+          <Link className="btn" to="/translate"><Icon name="translate" />{t.trBtn}</Link>
         </article>
         <article className="panel feature feature-live">
-          <div className="live-head"><span className="live-dot" />Published recently</div>
+          <div className="live-head"><span className="live-dot" />{t.recent}</div>
           <ul className="live-list">
             {grs === null ? Array.from({ length: 4 }, (_, i) => <li key={i}><div className="skeleton" /><div className="skeleton" style={{ width: "50%", marginTop: 6 }} /></li>)
-              : grs.length ? grs.map((g) => (
-                <li key={g.code}>
-                  <Link to={translatePath(g.code)} className="live-title">{g.title}</Link>
-                  <span className="tiny muted">{deptName(g.department)} · {grDate(g.date)}</span>
-                </li>
-              ))
-              : <li className="small muted">The latest GRs appear here.</li>}
+              : grs.length ? grs.map((g) => {
+                const title = lang === "mr" && g.title_mr ? g.title_mr : g.title;
+                return (
+                  <li key={g.code}>
+                    <Link to={`/latest?q=${g.code}`} className="live-title" lang={title === g.title_mr ? "mr" : "en"}>{title}</Link>
+                    <span className="tiny">{lang === "mr" ? deptNameMr(g.department) : deptName(g.department)} · {grDate(g.date)}</span>
+                  </li>
+                );
+              })
+              : <li className="small">{t.recentEmpty}</li>}
           </ul>
-          <Link className="btn" to="/latest"><Icon name="list" />See all latest GRs</Link>
+          <Link className="btn" to="/latest"><Icon name="list" />{t.recentAll}</Link>
         </article>
       </div>
     </section>
   );
 }
 
-function FinalCall() {
+function FinalCall({ t }: { t: Words }) {
   return (
     <section className="final-call" aria-labelledby="final-h">
       <div>
-        <h2 id="final-h">Ask your first question</h2>
-        <p>Free with your mobile number. Answers you can check, from the GRs themselves.</p>
+        <h2 id="final-h">{t.finalTitle}</h2>
+        <p>{t.finalText}</p>
       </div>
       <div className="row-wrap gap-8">
-        <Link className="btn btn-lg btn-light" to="/sign-in?next=/"><Icon name="login" />Sign in to ask</Link>
-        <Link className="btn btn-lg btn-ghost-light" to="/alerts">Create a free profile</Link>
+        <Link className="btn btn-lg btn-light" to="/sign-in?next=/"><Icon name="login" />{t.signIn}</Link>
+        <Link className="btn btn-lg btn-ghost-light" to="/alerts"><Icon name="bell" />{t.getAlerts}</Link>
       </div>
     </section>
   );

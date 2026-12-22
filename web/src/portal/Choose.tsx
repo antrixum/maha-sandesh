@@ -25,7 +25,9 @@ function ChooseForm({ signup }: { signup: boolean }) {
   useTitle("Choose your alerts · MahaSandesh");
   const navigate = useNavigate();
   const { session, signupDraft, refreshMe, authed, updateUser, toast } = usePortal();
-  const [s, set] = useState<Choices>(() => (session ? editableChoices(session.user ?? {}) : signupDraft.current ?? freshChoices()));
+  // Signed in straight after a password sign-up, choices made for a role (?role= on /alerts) wait in the draft.
+  const [s, set] = useState<Choices>(() => (session ? signupDraft.current ?? editableChoices(session.user ?? {}) : signupDraft.current ?? freshChoices()));
+  useEffect(() => { if (session) signupDraft.current = null; }, [session, signupDraft]); // used once
   const [deptError, setDeptError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

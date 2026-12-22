@@ -42,8 +42,8 @@ export function removeRole(s: Choices, id: string): Choices {
   };
 }
 
-export function freshChoices(): Choices {
-  return addRole({ roles: [], topics: [], depts: [], deptIntents: {}, districts: [], skip: true }, "CITIZEN_PUBLIC");
+export function freshChoices(role = "CITIZEN_PUBLIC"): Choices {
+  return addRole({ roles: [], topics: [], depts: [], deptIntents: {}, districts: [], skip: true }, ROLE_BY_ID[role] ? role : "CITIZEN_PUBLIC");
 }
 
 export function choicesFromUser(u: PortalUser): Choices {

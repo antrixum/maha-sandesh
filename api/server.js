@@ -579,11 +579,17 @@ app.get("/api/grs", async (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
     const depts = String(req.query.departments || "")
       .split(",").map((d) => parseInt(d, 10)).filter((d) => Number.isInteger(d));
+    // q: a GR number (18 digits, spaces and "GR" allowed) finds that GR; other words search the titles.
+    const q = String(req.query.q || "").trim().slice(0, 100);
+    const number = /^(gr\s*)?[\d\s]{18,}$/i.test(q) ? q.replace(/\D/g, "") : "";
+    const words = !number && q.length >= 2 ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
     const data = await query(
       `SELECT ref_id, title, title_mr, gr_date, pdf_link, department_name FROM grs
-       WHERE cardinality($1::int[]) = 0 OR department_name = ANY($1)
+       WHERE (cardinality($1::int[]) = 0 OR department_name = ANY($1))
+         AND ($3 = '' OR ref_id = $3)
+         AND ($4::text IS NULL OR title ILIKE $4 OR title_mr ILIKE $4)
        ORDER BY ref_id DESC LIMIT $2`,
-      [depts, limit],
+      [depts, limit, number, words],
     );
     res.setHeader("Cache-Control", "public, max-age=60");
     res.json({

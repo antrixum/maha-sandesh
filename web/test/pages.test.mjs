@@ -77,6 +77,22 @@ test("signed out: asked to sign in or sign up, never shown someone's alerts", as
   await page.locator(".ask-box button").click();
   await page.waitForURL((u) => u.pathname === "/sign-in" && u.searchParams.get("next") === "/");
   assert.equal(await page.evaluate(() => sessionStorage.getItem("ms_ask_draft")), "Which GRs this month sanction funds for school buildings?");
+  // A GR number opens that GR on Latest GRs, with no sign-in.
+  await open(page, "/");
+  await page.fill("#landing-q", "GR 202612111602518447");
+  await page.locator(".ask-box button").click();
+  await page.waitForURL((u) => u.pathname === "/latest" && u.searchParams.get("q") === "202612111602518447");
+  // English / मराठी switch, remembered.
+  await open(page, "/");
+  await page.getByRole("button", { name: "मराठी" }).click();
+  assert.match(await page.locator("main").first().innerText(), /महाराष्ट्र शासनाच्या निर्णयांबद्दल काहीही विचारा/);
+  await open(page, "/");
+  assert.match(await page.locator("main").first().innerText(), /काहीही विचारा/, "the language is remembered");
+  await page.getByRole("button", { name: "English" }).click();
+  // "Who it's for" starts the sign-up with that role.
+  await page.locator('a[href="/alerts?role=STUDENTS_EDUCATION"]').click();
+  await page.waitForURL((u) => u.pathname === "/alerts");
+  assert.match(await page.locator("main").first().innerText(), /what matters to a student or teacher/);
   assert.match(seen["/alerts"].text, /Create your alert profile/);
   assert.equal(seen["/settings"].path, "/sign-in");
   assert.equal(seen["/my-alerts"].path, "/sign-in", "the old address still works");

@@ -130,9 +130,11 @@ export function sourceLink(s: ChatSource): string | null {
 
 export const hasDevanagari = (text: string) => /[\u0900-\u097f]/.test(text);
 
-/** Example questions the chat can answer from GRs it has (shown on the landing page and the empty chat). */
+/** Example questions the chat answered fully in the test run of 21 Dec 2026 (knowledge/evals): shown on
+ *  the landing page (by their short label) and in the empty chat. Change them only for questions that pass. */
 export const EXAMPLES = [
-  { lang: "en", q: "From which academic year can the aided ashram school at Rohile in Trimbakeshwar start classes 11 and 12?" },
-  { lang: "mr", q: "महाराष्ट्र जीवन प्राधिकरणाच्या ८० वर्षांवरील निवृत्तीवेतनधारकांना निवृत्तीवेतनातील वाढ लागू आहे का?" },
-  { lang: "en", q: "Which GRs this month sanction funds for school buildings?" },
+  { lang: "en", label: "Soft loans for sugar factories", q: "Are private sugar factories eligible for interest subsidy under the Soft Loan Scheme 2026?" },
+  { lang: "mr", label: "८० वर्षांवरील निवृत्तीवेतनधारक", q: "महाराष्ट्र जीवन प्राधिकरणाच्या ८० वर्षांवरील निवृत्तीवेतनधारकांना निवृत्तीवेतनातील वाढ लागू आहे का?" },
+  { lang: "en", label: "Land for irrigation project-affected families", q: "Who heads the state-level committee for allotting alternative land to project-affected persons of irrigation projects?" },
+  { lang: "mr", label: "विद्यार्थी अपघात अनुदान योजना", q: "राजीव गांधी विद्यार्थी अपघात सानुग्रह अनुदान योजनेच्या शुद्धीपत्रकात कोणता बदल करण्यात आला आहे?" },
 ];

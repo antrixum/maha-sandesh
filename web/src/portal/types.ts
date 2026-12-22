@@ -33,6 +33,7 @@ export interface PendingSignup {
 export interface Gr {
   code: string;
   title: string;
+  title_mr?: string | null;
   date: string | null;
   pdf: string | null;
   department: number | null;
