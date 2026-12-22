@@ -25,11 +25,6 @@ const TEXT = {
     label: "Your question or a GR number", placeholder: "Type your question, or a GR number", ask: "Ask",
     tryLabel: "Try a real question:",
     note: "Free with your mobile number: we send a code on WhatsApp, no app to install. Know the GR number? Type it to open the GR, no sign-in needed.",
-    realEyebrow: "See it work", realTitle: "A real answer, with its source",
-    realLead: "This is what the chat answered when it was tested on 21 December 2026, word for word.",
-    realPoints: ["Each statement carries the number of its source", "The source is a GR page you can open", "Nothing in it comes from outside the GR"],
-    exampleLabel: "A real answer from the chat", answeredOn: "Answered on 21 Dec 2026", checked: "Every statement checked against the GR",
-    page: "page", openGr: "Open the GR",
     figures: ["new GRs in the last 7 days", "government departments covered", "documents the chat can cite"],
     figuresLabel: "MahaSandesh in figures",
     whoEyebrow: "Who it's for", whoTitle: "Alerts set up for your work",
@@ -56,11 +51,6 @@ const TEXT = {
     label: "तुमचा प्रश्न किंवा शासन निर्णय क्रमांक", placeholder: "तुमचा प्रश्न किंवा शासन निर्णय क्रमांक लिहा", ask: "विचारा",
     tryLabel: "हे खरे प्रश्न विचारून पाहा:",
     note: "मोबाईल क्रमांकाने मोफत: आम्ही WhatsApp वर कोड पाठवतो, कोणतेही ॲप लागत नाही. शासन निर्णय क्रमांक माहीत आहे? तो लिहा, साइन इन न करता शासन निर्णय उघडेल.",
-    realEyebrow: "प्रत्यक्ष पाहा", realTitle: "एक खरे उत्तर, त्याच्या स्रोतासह",
-    realLead: "२१ डिसेंबर २०२६ रोजी चाचणीत चॅटने दिलेले हे उत्तर, जसेच्या तसे.",
-    realPoints: ["प्रत्येक विधानासोबत त्याच्या स्रोताचा क्रमांक", "स्रोत म्हणजे उघडता येणारे शासन निर्णयाचे पान", "शासन निर्णयाबाहेरचे काहीही नाही"],
-    exampleLabel: "चॅटचे एक खरे उत्तर", answeredOn: "२१ डिसेंबर २०२६ रोजी दिलेले उत्तर", checked: "प्रत्येक विधान शासन निर्णयाशी तपासलेले",
-    page: "पान", openGr: "शासन निर्णय उघडा",
     figures: ["गेल्या ७ दिवसांतील नवीन शासन निर्णय", "शासकीय विभाग", "चॅट संदर्भ देऊ शकेल असे दस्तऐवज"],
     figuresLabel: "महासंदेश आकडेवारी",
     whoEyebrow: "कोणासाठी", whoTitle: "तुमच्या कामानुसार सूचना",
@@ -82,26 +72,6 @@ const TEXT = {
   },
 } as const;
 type Words = (typeof TEXT)[Lang];
-
-// Real answers from the test run of 21 Dec 2026 (knowledge/evals/results/2026-12-21-c12-baseline.json),
-// where every check passed: the question, the answer's statements and the GR page they cite.
-const EXAMPLE_ANSWER: Record<Lang, { q: string; claims: string[]; gr: string; page: string; title: string }> = {
-  en: {
-    q: "Are private sugar factories eligible for interest subsidy under the Soft Loan Scheme 2026?",
-    claims: [
-      "Private sugar factories are not eligible for interest subsidy under the Soft Loan Scheme 2026.",
-      "Only loans approved and distributed by banks or financial institutions (NCDC) to cooperative sugar factories up to 31 December 2026 are eligible for the interest subsidy.",
-    ],
-    gr: "202612111602518447", page: "1", title: "Soft Loan Scheme 2026 for cooperative sugar factories in the State",
-  },
-  mr: {
-    q: "पाटबंधारे प्रकल्पग्रस्तांच्या पर्यायी जमिनीच्या अर्जांवर जिल्हाधिकाऱ्यांनी किती महिन्यांत शिफारस सादर करावी?",
-    claims: [
-      "सन १९७६ पूर्वीच्या तसेच नंतरच्या पाटबंधारे प्रकल्पातील शिल्लक प्रकल्पग्रस्तांनी पर्यायी जमिनीसाठी अर्ज केला असल्यास, संबंधित जिल्हाधिकाऱ्यांनी त्यांची पात्रता तपासून पुढील ३ महिन्यांत स्पष्ट शिफारस राज्यस्तरीय समितीसमोर सादर करावी.",
-    ],
-    gr: "202612181816013841", page: "३", title: "Allotment of alternative land to project-affected persons of irrigation projects",
-  },
-};
 
 const WHO: { role: string; icon: IconName; en: string; mr: string; descMr: string }[] = [
   { role: "CITIZEN_PUBLIC", icon: "users", en: "Farmers and citizens", mr: "शेतकरी व नागरिक", descMr: "शेती व कल्याणकारी योजना, सार्वजनिक सेवा" },
@@ -127,7 +97,6 @@ export function Landing() {
       <Hero t={t} lang={lang} onLang={choose} />
       <div className="container landing-body">
         <Figures t={t} />
-        <RealAnswer t={t} lang={lang} />
         <Who t={t} lang={lang} />
         <HowItWorks t={t} />
         <Features t={t} lang={lang} />
@@ -254,47 +223,6 @@ function HeroVisual({ checked }: { checked: string }) {
         </g>
       </svg>
     </div>
-  );
-}
-
-/** A real answer from the chat, beside what it shows: proof before anyone signs in. */
-function RealAnswer({ t, lang }: { t: Words; lang: Lang }) {
-  return (
-    <section className="landing-section real-answer" aria-labelledby="real-h">
-      <div className="real-copy">
-        <SectionHead eyebrow={t.realEyebrow} title={t.realTitle} id="real-h">{t.realLead}</SectionHead>
-        <ul className="real-points">
-          {t.realPoints.map((p) => <li key={p}><Icon name="check" size={16} />{p}</li>)}
-        </ul>
-      </div>
-      <ExampleAnswer t={t} lang={lang} />
-    </section>
-  );
-}
-
-/** A real answer, as the chat gave it. */
-function ExampleAnswer({ t, lang }: { t: Words; lang: Lang }) {
-  const a = EXAMPLE_ANSWER[lang];
-  return (
-    <figure className="example-answer" aria-label={t.exampleLabel}>
-      <figcaption className="example-label"><Icon name="msg" size={14} />{t.exampleLabel}</figcaption>
-      <p className="example-q" lang={lang === "mr" ? "mr" : "en"}>{a.q}</p>
-      <div className="example-a" lang={lang === "mr" ? "mr" : "en"}>
-        {a.claims.map((c) => <p key={c}>{c} <span className="cite-chip" aria-label="source 1">1</span></p>)}
-        <Link className="example-source" to={`/latest?q=${a.gr}`}>
-          <span className="cite-chip">1</span>
-          <span className="stack">
-            <strong>GR {a.gr} · {t.page} {a.page}</strong>
-            <span className="tiny" lang="en">{a.title}</span>
-          </span>
-          <span className="example-open">{t.openGr}<Icon name="arrow" size={14} /></span>
-        </Link>
-      </div>
-      <div className="example-foot">
-        <span className="checked"><Icon name="check" size={14} />{t.checked}</span>
-        <span className="tiny">{t.answeredOn}</span>
-      </div>
-    </figure>
   );
 }
 
