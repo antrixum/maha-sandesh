@@ -13,20 +13,47 @@
   <link rel="stylesheet" href="/legal.css">
 </head>
 <body>
-  <header class="legal-header">
-    <div class="inner">
-      <a class="brand" href="/"><span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"></path></svg></span>MahaSandesh</a>
-      <nav>
-        <a href="/terms" aria-current="page">Terms</a>
-        <a href="/privacy">Privacy</a>
-        <a href="/sms-consent">SMS Consent</a>
-      </nav>
+  <a class="sr-only" href="#main">Skip to content</a>
+  <div class="topband"></div>
+  <!-- Same header as the portal (web/src/portal/PortalLayout.tsx); plain HTML so carriers can read the page without JavaScript. -->
+  <header class="site-header">
+    <a class="brand" href="/">
+      <span class="brand-mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"></path></svg></span>
+      <span class="brand-text">
+        <span class="brand-name">MahaSandesh <span lang="mr">महासंदेश</span></span>
+        <span class="brand-sub">Maharashtra GR alerts on WhatsApp</span>
+      </span>
+    </a>
+    <nav class="main-nav" aria-label="Main">
+      <a class="nav-link" href="/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"></path></svg>Ask</a>
+      <a class="nav-link" href="/latest"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></svg>Latest GRs</a>
+      <a class="nav-link" href="/translate"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h8M8 3v2M10 5c-.7 3.5-3 6.3-6 8M6 9c1 1.8 2.6 3.2 4.5 4M13 21l4-9 4 9M14.5 18h5"></path></svg>Translate a GR</a>
+    </nav>
+    <div class="header-end" id="header-end">
+      <a class="btn btn-primary header-cta" href="/alerts"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21h4"></path></svg>Get WhatsApp alerts</a>
+      <a class="btn" href="/sign-in"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"></path></svg>Sign in</a>
     </div>
   </header>
+  <script>
+    // Signed in (the portal's session): show their name, linking to Settings, as the portal does.
+    try {
+      var s = JSON.parse(localStorage.getItem("ms_session") || "null");
+      if (s && s.token) {
+        var name = (s.user && s.user.first_name || "").trim() || "Account";
+        var a = document.createElement("a"); a.className = "btn account-btn"; a.href = "/settings";
+        var av = document.createElement("span"); av.className = "avatar"; av.setAttribute("aria-hidden", "true"); av.textContent = name.charAt(0).toUpperCase();
+        var nm = document.createElement("span"); nm.className = "account-name"; nm.textContent = name;
+        a.append(av, nm); document.getElementById("header-end").replaceChildren(a);
+      }
+    } catch (e) {}
+  </script>
 
-  <main class="legal">
-    <h1>Terms of Service</h1>
-    <p class="updated">Last updated: 7 December 2026</p>
+  <main id="main" class="legal-page">
+    <div class="legal-head">
+      <h1>Terms of Service</h1>
+      <p class="updated">Last updated: 7 December 2026</p>
+    </div>
+    <article class="legal panel">
 
     <p>These Terms govern your use of MahaSandesh (also shown as "MahaGRInfo") at <a href="https://mahasandesh.antrixum.com">mahasandesh.antrixum.com</a>, operated by <strong>Antrixum Systems Pvt Ltd</strong> ("Antrixum", "we", "us"). By creating an account or using the service you agree to these Terms and to our <a href="/privacy">Privacy Policy</a>.</p>
 
@@ -81,11 +108,14 @@
     <p>Antrixum Systems Pvt Ltd<br>
       Email: <a href="mailto:antrixum@gmail.com">antrixum@gmail.com</a><br>
       Phone: +91 77039 43868</p>
+    </article>
   </main>
 
-  <footer class="legal-footer">
-    © 2026 Antrixum Systems Pvt Ltd ·
-    <a href="/">Home</a><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a><a href="/sms-consent">SMS Consent</a>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span class="disclaimer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin-top: 2px; flex: 0 0 auto"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 11v5M12 8h.01"></path></svg><span>MahaSandesh is an independent service of Antrixum Systems Pvt Ltd. It is not an official Government of Maharashtra website.</span></span>
+      <span class="footer-links"><a href="/how">How matching works</a><a href="/terms" aria-current="page">Terms</a><a href="/privacy">Privacy</a><a href="/sms-consent">SMS consent</a><a class="quiet" href="/admin">Admin sign-in</a></span>
+    </div>
   </footer>
 </body>
 </html>
