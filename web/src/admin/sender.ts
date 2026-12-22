@@ -8,6 +8,10 @@ export interface SenderStatus {
   provider?: string;
   /** false: the worker saves new GRs but alerts nobody. */
   alertsEnabled?: boolean;
+  /** The admin switch (app_settings alerts.gr_whatsapp). */
+  alertsSwitchedOn?: boolean;
+  /** false: GR_ALERTS_ENABLED=false in the worker's env file, which the switch can't override. */
+  alertsEnvEnabled?: boolean;
   linkedNumber?: string | null;
   qrSvg?: string | null;
   qrIssuedAt?: string | null;
@@ -38,7 +42,9 @@ export function senderView(wa: SenderStatus): SenderView {
   if (wa.provider !== "twilio") {
     if (wa.state === "ready") {
       const from = wa.linkedNumber ? ` from ${e164(wa.linkedNumber)}` : "";
-      return { pill: "Linked", tone: "ok", text: `Alerts and sign-in codes are sent${from} by the linked phone.`, banner: null };
+      const text = wa.alertsEnabled === false ? `Sign-in codes are sent${from} by the linked phone. GR alerts are turned off.`
+        : `Alerts and sign-in codes are sent${from} by the linked phone.`;
+      return { pill: "Linked", tone: "ok", text, banner: null };
     }
     return {
       ...(LINKED_PHONE[wa.state] ?? STARTING),

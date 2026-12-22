@@ -206,6 +206,7 @@
   .ci-badge.st-running { background: var(--navy-tint); }
 
   .auto-card { padding: 14px 20px; }
+  .alerts-confirm { margin: 10px 0 0 36px; align-items: center; }
   .auto-row { display: flex; gap: 14px; align-items: flex-start; cursor: pointer; }
   .auto-row .stack { gap: 2px; }
   .bad-text { color: var(--bad-ink); }

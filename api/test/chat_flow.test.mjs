@@ -274,6 +274,18 @@ test("admins upload a PDF, list documents and remove one, through the knowledge 
   assert.equal((await call("POST", "/api/admin/knowledge/documents/44444444-4444-4444-8444-444444444444/remove", { body: {} })).status, 401);
 });
 
+test("admins switch GR WhatsApp alerts off and on (migration 010)", { skip }, async () => {
+  const admin = (await call("POST", "/api/admin/login", { body: { username: "admin", password: "admin-test-pass" } })).data.token;
+  const flag = async () => (await sql("SELECT value FROM app_settings WHERE key = 'alerts.gr_whatsapp'"))[0].value;
+  assert.equal(await flag(), true, "on by default");
+  assert.equal((await call("POST", "/api/admin/whatsapp/alerts", { body: { enabled: false } })).status, 401);
+  assert.equal((await call("POST", "/api/admin/whatsapp/alerts", { token: admin, body: { enabled: "no" } })).status, 400);
+  assert.deepEqual((await call("POST", "/api/admin/whatsapp/alerts", { token: admin, body: { enabled: false } })).data, { success: true, enabled: false });
+  assert.equal(await flag(), false);
+  await call("POST", "/api/admin/whatsapp/alerts", { token: admin, body: { enabled: true } });
+  assert.equal(await flag(), true);
+});
+
 // ---- answer feedback (C.16) ----
 
 test("a Wrong answer appears in admin with its question and sources, and can be added to the test set", { skip }, async () => {

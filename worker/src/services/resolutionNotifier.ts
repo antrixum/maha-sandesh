@@ -457,7 +457,7 @@ export async function notifyUsersOfNewResolutions(
 
   let isWhatsAppAvailable = false;
   if (!areAlertsEnabled()) {
-    log.info("GR alerts are turned off (GR_ALERTS_ENABLED): matches will be logged only");
+    log.info("GR alerts are turned off (admin switch or GR_ALERTS_ENABLED): matches will be logged only");
   } else {
     try {
       await ensureAlertSenderReady();

@@ -798,6 +798,24 @@ app.get("/api/admin/whatsapp", verifyAdminSession, async (req, res) => {
   }
 });
 
+// Feature flag: GR alerts on WhatsApp (app_settings alerts.gr_whatsapp, migration 010). The worker
+// reads it before each check for new GRs and on every status call, so the sender card shows it at once.
+app.post("/api/admin/whatsapp/alerts", verifyAdminSession, async (req, res) => {
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== "boolean") return res.status(400).json({ error: "enabled must be true or false." });
+  if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
+  try {
+    await query(
+      `INSERT INTO app_settings (key, value, updated_at) VALUES ('alerts.gr_whatsapp', $1, now())
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`, [JSON.stringify(enabled)]);
+    console.log(`GR WhatsApp alerts switched ${enabled ? "on" : "off"} on the admin page`);
+    res.json({ success: true, enabled });
+  } catch (err) {
+    console.error("GR alerts switch error:", err);
+    res.status(500).json({ error: "The setting could not be saved." });
+  }
+});
+
 // Admin Get All Users & Subscriptions
 app.get("/api/admin/users", verifyAdminSession, async (req, res) => {
   try {

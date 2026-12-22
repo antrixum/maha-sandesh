@@ -7,7 +7,7 @@ import {
 import { getDepartmentCodeFromName } from "../domain/departments.js";
 import { createLogger } from "../lib/logger.js";
 import { notifyUsersOfNewResolutions } from "../services/resolutionNotifier.js";
-import { areAlertsEnabled, isAlertSenderReady } from "../services/messageSender.js";
+import { areAlertsEnabled, isAlertSenderReady, setAlertsSwitch } from "../services/messageSender.js";
 import {
   getCanonicalReferenceId,
   type ScrapedResolution,
@@ -104,6 +104,20 @@ function getPool(): pg.Pool | null {
     pool.on("error", (err) => log.error(`Postgres pool error: ${err.message}`));
   }
   return pool;
+}
+
+const ALERTS_SETTING = "alerts.gr_whatsapp";
+
+/** Reads the admin switch for GR alerts (migration 010). If it can't be read, the last value stays. */
+export async function refreshAlertsSwitch(): Promise<void> {
+  const db = getPool();
+  if (!db) return;
+  try {
+    const { rows } = await db.query<{ value: unknown }>("SELECT value FROM app_settings WHERE key = $1", [ALERTS_SETTING]);
+    setAlertsSwitch(rows[0]?.value !== false);
+  } catch (error) {
+    log.warn(`Could not read the GR alerts switch; keeping the last value: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 export function isDatabaseConfigured(): boolean {

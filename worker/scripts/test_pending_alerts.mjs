@@ -29,7 +29,7 @@ Object.assign(process.env, {
 const admin = new pg.Client({ connectionString: url });
 await admin.connect();
 await admin.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
-for (const file of ['001_core.sql', '005_pending_alerts.sql']) {
+for (const file of ['001_core.sql', '004_app_settings.sql', '005_pending_alerts.sql', '010_gr_alerts_flag.sql']) {
   await admin.query(readFileSync(new URL(`../../db/migrations/${file}`, import.meta.url), 'utf8'));
 }
 await admin.query(`INSERT INTO users (phone, full_name, role_preset, is_active) VALUES ('919800000001', 'Test', 'ALL_RESOLUTIONS', true)`);
@@ -79,6 +79,23 @@ assert.equal(await repo.syncNewResolutionRecords([gr('202612211100000003')]), 1)
 assert.equal(sent.length, 2);
 assert.equal((await admin.query('SELECT count(*)::int AS n FROM pending_alerts')).rows[0].n, 0);
 assert.equal((await admin.query('SELECT count(*)::int AS n FROM grs')).rows[0].n, 3);
+
+// The admin switch off (migration 010): the GR is saved, nobody is alerted, and nothing waits.
+await admin.query(`UPDATE app_settings SET value = 'false' WHERE key = 'alerts.gr_whatsapp'`);
+await repo.refreshAlertsSwitch();
+assert.equal(sender.areAlertsEnabled(), false);
+assert.deepEqual(sender.getSenderStates().alerts, { enabled: false, switchedOn: false, envEnabled: true, provider: 'twilio', state: 'ready' });
+assert.equal(await repo.syncNewResolutionRecords([gr('202612211200000004')]), 1, 'saved with alerts off');
+assert.equal(sent.length, 2, 'nobody alerted');
+assert.equal((await admin.query('SELECT count(*)::int AS n FROM pending_alerts')).rows[0].n, 0, 'not kept for later');
+
+// On again: the next GR is alerted; the one saved while off never is.
+await admin.query(`UPDATE app_settings SET value = 'true' WHERE key = 'alerts.gr_whatsapp'`);
+await repo.refreshAlertsSwitch();
+assert.equal(sender.areAlertsEnabled(), true);
+assert.equal(await repo.sendPendingAlerts(), 0);
+assert.equal(await repo.syncNewResolutionRecords([gr('202612211300000005')]), 1);
+assert.equal(sent.length, 3);
 
 await admin.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
 await admin.end();

@@ -3,7 +3,9 @@ import { Link } from "react-router";
 import { Icon } from "../components/Icon";
 import { DIVISIONS, ROLE_NAMES, ROLES } from "../data/reference";
 import { useTitle } from "../lib/useTitle";
+import { errorText } from "../lib/api";
 import { useConsole } from "./ConsoleContext";
+import { SessionExpired } from "./session";
 import { count, deptName, fmtDate, fmtDateTime, fmtTime, maskPhone } from "./format";
 import { senderView, type SenderView } from "./sender";
 import { Bars, Chip, EmptyState, ErrorState, Kpi, SearchBox, Skeleton, type Bar } from "./ui";
@@ -27,6 +29,7 @@ export function Subscribers() {
         </div>
       </div>
       <SenderCard />
+      <AlertsSwitchCard />
       <div className="kpis kpis-5">{users && <Kpis users={users} />}</div>
 
       <section className="card flush" aria-labelledby="tbl-h">
@@ -151,6 +154,53 @@ function Charts({ users, failed }: { users: Subscriber[] | null; failed: boolean
         <Bars rows={roles} empty="No active subscribers." />
       </section>
     </div>
+  );
+}
+
+/** The alerts.gr_whatsapp feature flag: GR alerts on WhatsApp, on or off. */
+function AlertsSwitchCard() {
+  const { api, toast, sender: { status, error, refresh } } = useConsole();
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const envOff = status?.alertsEnvEnabled === false;
+  const on = status ? (status.alertsSwitchedOn ?? status.alertsEnabled !== false) : null;
+  const change = async (enabled: boolean) => {
+    setAsking(false);
+    setBusy(true);
+    try {
+      await api("/api/admin/whatsapp/alerts", { method: "POST", body: { enabled } });
+      toast(enabled ? "GR alerts are on. They go out from the next check for new GRs." : "GR alerts are off.");
+      refresh();
+    } catch (err) {
+      if (!(err instanceof SessionExpired)) toast(`Could not change that: ${errorText(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const note = envOff ? "Turned off in the worker's env file (GR_ALERTS_ENABLED=false), which this switch can't override."
+    : error || on === null ? "The worker has not reported the switch yet."
+    : on ? "New GRs are sent to every matching subscriber within minutes of appearing on the GR site."
+    : "Off: new GRs are saved, and sign-in codes still go out, but nobody is alerted. GRs that arrive while it is off are never alerted later.";
+  const live = !envOff && on === true;
+  return (
+    <section className="card auto-card" aria-labelledby="alerts-h">
+      <label className="auto-row">
+        <input type="checkbox" className="switch" role="switch" checked={live} disabled={busy || envOff || on === null} aria-busy={busy}
+          onChange={(e) => (e.target.checked ? void change(true) : setAsking(true))} />
+        <span className="stack">
+          <strong id="alerts-h">GR alerts on WhatsApp</strong>
+          <span className="small muted">{note}</span>
+        </span>
+        <span className={`chip ${live ? "chip-ok" : "chip-neutral"} push`}>{on === null && !envOff ? "Unknown" : live ? "On" : "Off"}</span>
+      </label>
+      {asking && (
+        <div className="row-wrap gap-12 alerts-confirm" role="group" aria-label="Turn GR alerts off?">
+          <span className="small">Turn GR alerts off? Nobody is alerted about GRs that arrive while they are off, not even later.</span>
+          <button type="button" className="btn btn-sm btn-danger" onClick={() => void change(false)}>Turn off</button>
+          <button type="button" className="btn btn-sm" onClick={() => setAsking(false)}>Keep on</button>
+        </div>
+      )}
+    </section>
   );
 }
 

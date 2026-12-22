@@ -8,6 +8,7 @@ import { createLogger, formatError } from "./lib/logger.js";
 import {
   deleteExpiredResolutions,
   isDatabaseConfigured,
+  refreshAlertsSwitch,
   sendPendingAlerts,
 } from "./repositories/resolutionRepository.js";
 import { REGULAR_SCRAPE, type ScrapeKind, scrapeAndSyncResolutions } from "./services/resolutionScraper.js";
@@ -202,6 +203,7 @@ async function runScrapeJob(source: "cron" | "manual", kind: ScrapeKind = REGULA
     return;
   }
 
+  await refreshAlertsSwitch();
   await waitForAlertSender(30_000);
 
   isScrapeRunning = true;
@@ -326,6 +328,7 @@ app.get("/internal/whatsapp", async (request: Request, response: Response) => {
     return;
   }
   try {
+    await refreshAlertsSwitch();
     response.json(await getSenderStatus());
   } catch (error) {
     log.error("WhatsApp status failed", error);
@@ -470,7 +473,7 @@ app.listen(config.port, () => {
 
 log.info(`Server started — WhatsApp initializing, database=${isDatabaseConfigured() ? "configured" : "NOT configured"}`);
 
-void initSenders();
+void refreshAlertsSwitch().then(initSenders);
 
 let isShuttingDown = false;
 

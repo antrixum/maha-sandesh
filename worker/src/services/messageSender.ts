@@ -38,9 +38,18 @@ export function getAlertProvider(): SenderProvider {
   return whatsappProvider === "twilio" && twilio.missing.length === 0 ? "twilio" : "webjs";
 }
 
-/** GR_ALERTS_ENABLED=false stops alerts only; sign-in codes still go out. */
+// The admin switch (app_settings alerts.gr_whatsapp, migration 010), as last read from the
+// database by refreshAlertsSwitch (resolutionRepository) before each scrape and status check.
+let alertsSwitch = true;
+
+export function setAlertsSwitch(on: boolean): void {
+  if (on !== alertsSwitch) log.info(`GR alerts switched ${on ? "on" : "off"} on the admin page`);
+  alertsSwitch = on;
+}
+
+/** Off when GR_ALERTS_ENABLED=false or the admin switch is off. Stops alerts only; sign-in codes still go out. */
 export function areAlertsEnabled(): boolean {
-  return loadConfig().grAlertsEnabled;
+  return loadConfig().grAlertsEnabled && alertsSwitch;
 }
 
 export function getCodeProvider(): SenderProvider {
@@ -170,6 +179,8 @@ export function getSenderStates() {
   return {
     alerts: {
       enabled: areAlertsEnabled(),
+      switchedOn: alertsSwitch,
+      envEnabled: loadConfig().grAlertsEnabled,
       provider: getAlertProvider(),
       state: stateOf(getAlertProvider()),
     },
@@ -180,6 +191,9 @@ export function getSenderStates() {
 export type SenderStatus = WhatsAppStatus & {
   provider: SenderProvider;
   alertsEnabled: boolean;
+  /** The admin switch; alerts also need GR_ALERTS_ENABLED (alertsEnvEnabled). */
+  alertsSwitchedOn: boolean;
+  alertsEnvEnabled: boolean;
   codes: { provider: SenderProvider; state: SenderState; linkedNumber: string | null };
 };
 
@@ -203,6 +217,8 @@ export async function getSenderStatus(): Promise<SenderStatus> {
     ...alerts,
     provider,
     alertsEnabled: areAlertsEnabled(),
+    alertsSwitchedOn: alertsSwitch,
+    alertsEnvEnabled: loadConfig().grAlertsEnabled,
     qrSvg: web?.qrSvg ?? null,
     qrIssuedAt: web?.qrIssuedAt ?? null,
     codes: { provider: codeProvider, state: codes.state, linkedNumber: codes.linkedNumber },
