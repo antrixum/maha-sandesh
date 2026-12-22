@@ -40,9 +40,10 @@ python translator/build_glossary_vectors.py
 cd web && npm install && npm run dev
 npm run typecheck
 npm run build        # typecheck + web/dist, which the API serves; VITE_API_BASE=https://... for a separate host
+npm test             # after a build: every portal page signed in and signed out, nav from every page (Playwright Chromium, fake API)
 ```
 
-For `worker/`, see its own section below. Apart from the worker's tests and `api/`'s `npm test`, there is no test suite and no lint script. `.oxlintrc.json` exists but oxlint is not a dependency.
+For `worker/`, see its own section below. Tests: the worker's, `api/`'s `npm test` (needs `TEST_DATABASE_URL`), `knowledge/`'s unittest, and `web/`'s `npm test` (`web/test/pages.test.mjs`: what a signed-in and a signed-out visitor are offered on each page; add a check there when a page changes with sign-in). CI runs all of them before any deploy (a Postgres service for the API tests). There is no lint script. `.oxlintrc.json` exists but oxlint is not a dependency.
 
 ## Architecture
 

@@ -112,6 +112,15 @@ jobs:
     env:
       PUPPETEER_SKIP_DOWNLOAD: "true"
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    # A throwaway Postgres for the API's flow tests (they drop its schema).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
 
@@ -129,13 +138,23 @@ jobs:
           python-version: '3.12'
 
       - name: API syntax check
-        run: node --check api/server.js && node --check api/db.js
+        run: for f in api/*.js; do node --check "$f"; done
 
-      - name: Web app typecheck and build
+      - name: API tests (sign-in, passwords, chat, limits, feedback, knowledge admin)
+        working-directory: api
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+        run: |
+          npm ci
+          npm test
+
+      - name: Web app typecheck, build, and every page signed in and out (Chromium)
         working-directory: web
         run: |
           npm ci
           npm run build
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD= npx playwright install --with-deps chromium
+          npm test
 
       - name: Translator compile check
         run: python -m py_compile translator/*.py

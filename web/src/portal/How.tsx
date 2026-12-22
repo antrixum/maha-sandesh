@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { Icon } from "../components/Icon";
 import { useTitle } from "../lib/useTitle";
+import { usePortal } from "./PortalContext";
 
 const STEPS: readonly (readonly [title: string, what: string, example: string])[] = [
   ["Your alerts are on", "Your profile is active and not paused. If you chose to skip corrigendums, typo fixes and date extensions stop here.", "An original GR, not a corrigendum, so it carries on."],
@@ -17,6 +18,7 @@ const CASES: readonly (readonly [result: string, tone: string, who: string, chos
 ];
 
 export function How() {
+  const { session } = usePortal();
   useTitle("How matching works · MahaSandesh");
   return (
     <div className="container tight narrow">
@@ -67,8 +69,8 @@ export function How() {
           <li>Corrigendums are skipped unless you turn that off.</li>
         </ul>
         <div className="actions">
-          <Link className="btn btn-primary" to="/my-alerts">Change my alerts</Link>
-          <Link className="btn" to="/alerts">Create an alert profile</Link>
+          {session ? <Link className="btn btn-primary" to="/my-alerts">Change my alerts</Link>
+            : <><Link className="btn btn-primary" to="/alerts">Create an alert profile</Link><Link className="btn" to="/sign-in">Sign in to change yours</Link></>}
         </div>
       </section>
     </div>

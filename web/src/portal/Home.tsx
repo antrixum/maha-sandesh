@@ -11,6 +11,7 @@ import type { CodeSent, Gr, Session } from "./types";
 
 export function Home() {
   useTitle("MahaSandesh: Maharashtra GR alerts on WhatsApp");
+  const { session } = usePortal();
   return (
     <div className="container">
       <section className="panel hero">
@@ -24,7 +25,7 @@ export function Home() {
             <li><span className="tile"><Icon name="pause" size={20} /></span><span>Pause or change your alerts any time. Reply STOP on WhatsApp to stop.</span></li>
           </ul>
         </div>
-        <SignupCard />
+        {session ? <YourAlertsCard /> : <SignupCard />}
       </section>
       <LatestGrs />
       <section aria-labelledby="how-h" className="stack" style={{ gap: 16 }}>
@@ -48,6 +49,34 @@ export function Home() {
         </div>
       </section>
     </div>
+  );
+}
+
+/** Signed in: their own alerts, not a sign-up form. */
+function YourAlertsCard() {
+  const { session } = usePortal();
+  const user = session?.user;
+  const departments = user?.preferred_departments?.length ?? 0;
+  const state = !user ? "" : user.is_active === false ? "Your alerts are paused."
+    : user.phone_verified === false ? "Your number is not confirmed yet, so no alerts are sent. Confirm it on My alerts."
+    : user.role_preset === "ALL_RESOLUTIONS" ? "You get every GR."
+    : departments ? `You get GRs from ${departments} ${departments === 1 ? "department" : "departments"} that match your choices.`
+    : "You get GRs that match your choices.";
+  return (
+    <section className="panel signup-card" aria-labelledby="yours-h">
+      <div className="card-head">
+        <span className="tile tile-solid"><Icon name="bell" size={22} /></span>
+        <div className="stack" style={{ gap: 2 }}>
+          <span className="eyebrow">Signed in{user?.first_name ? ` as ${user.first_name}` : ""}</span>
+          <h2 id="yours-h">Your alert profile</h2>
+        </div>
+      </div>
+      <p className="small">Alerts go to WhatsApp on {mask((user?.phone ?? "").slice(-10))}. {state}</p>
+      <div className="stack" style={{ gap: 8 }}>
+        <Link className="btn btn-primary btn-block" to="/my-alerts"><Icon name="bell" />Change my alerts</Link>
+        <Link className="btn btn-block" to="/"><Icon name="msg" />Ask a question</Link>
+      </div>
+    </section>
   );
 }
 
