@@ -25,6 +25,9 @@ const TEXT = {
     label: "Your question or a GR number", placeholder: "Type your question, or a GR number", ask: "Ask",
     tryLabel: "Try a real question:",
     note: "Free with your mobile number: we send a code on WhatsApp, no app to install. Know the GR number? Type it to open the GR, no sign-in needed.",
+    realEyebrow: "See it work", realTitle: "A real answer, with its source",
+    realLead: "This is what the chat answered when it was tested on 21 December 2026, word for word.",
+    realPoints: ["Each statement carries the number of its source", "The source is a GR page you can open", "Nothing in it comes from outside the GR"],
     exampleLabel: "A real answer from the chat", answeredOn: "Answered on 21 Dec 2026", checked: "Every statement checked against the GR",
     page: "page", openGr: "Open the GR",
     figures: ["new GRs in the last 7 days", "government departments covered", "documents the chat can cite"],
@@ -53,6 +56,9 @@ const TEXT = {
     label: "तुमचा प्रश्न किंवा शासन निर्णय क्रमांक", placeholder: "तुमचा प्रश्न किंवा शासन निर्णय क्रमांक लिहा", ask: "विचारा",
     tryLabel: "हे खरे प्रश्न विचारून पाहा:",
     note: "मोबाईल क्रमांकाने मोफत: आम्ही WhatsApp वर कोड पाठवतो, कोणतेही ॲप लागत नाही. शासन निर्णय क्रमांक माहीत आहे? तो लिहा, साइन इन न करता शासन निर्णय उघडेल.",
+    realEyebrow: "प्रत्यक्ष पाहा", realTitle: "एक खरे उत्तर, त्याच्या स्रोतासह",
+    realLead: "२१ डिसेंबर २०२६ रोजी चाचणीत चॅटने दिलेले हे उत्तर, जसेच्या तसे.",
+    realPoints: ["प्रत्येक विधानासोबत त्याच्या स्रोताचा क्रमांक", "स्रोत म्हणजे उघडता येणारे शासन निर्णयाचे पान", "शासन निर्णयाबाहेरचे काहीही नाही"],
     exampleLabel: "चॅटचे एक खरे उत्तर", answeredOn: "२१ डिसेंबर २०२६ रोजी दिलेले उत्तर", checked: "प्रत्येक विधान शासन निर्णयाशी तपासलेले",
     page: "पान", openGr: "शासन निर्णय उघडा",
     figures: ["गेल्या ७ दिवसांतील नवीन शासन निर्णय", "शासकीय विभाग", "चॅट संदर्भ देऊ शकेल असे दस्तऐवज"],
@@ -121,6 +127,7 @@ export function Landing() {
       <Hero t={t} lang={lang} onLang={choose} />
       <div className="container landing-body">
         <Figures t={t} />
+        <RealAnswer t={t} lang={lang} />
         <Who t={t} lang={lang} />
         <HowItWorks t={t} />
         <Features t={t} lang={lang} />
@@ -175,13 +182,97 @@ function Hero({ t, lang, onLang }: { t: Words; lang: Lang; onLang: (l: Lang) => 
           </div>
           <p className="small hero-note"><Icon name="lock" size={14} /><span>{t.note}</span></p>
         </div>
-        <ExampleAnswer t={t} lang={lang} />
+        <HeroVisual checked={lang === "mr" ? "प्रत्येक विधान तपासलेले" : "Every statement checked"} />
       </div>
     </section>
   );
 }
 
-/** A real answer, as the chat gave it, in place of a drawing: proof before anyone signs in. */
+/** An answer card citing a GR page, drawn rather than invented: the answer text is shown as lines. */
+function HeroVisual({ checked }: { checked: string }) {
+  return (
+    <div className="hero-visual" aria-hidden="true">
+      <svg viewBox="0 0 460 420" className="hero-svg">
+        <defs>
+          <linearGradient id="lp-fade" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#FFFFFF" />
+            <stop offset="1" stopColor="#F2F7FF" />
+          </linearGradient>
+          <filter id="lp-shadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#1E3A6E" floodOpacity="0.14" />
+          </filter>
+        </defs>
+        {/* The GR, behind */}
+        <g transform="translate(232 24) rotate(4)" filter="url(#lp-shadow)">
+          <rect width="200" height="270" rx="6" fill="url(#lp-fade)" stroke="#E3E1DB" />
+          <circle cx="100" cy="30" r="12" fill="none" stroke="#1E3A6E" strokeWidth="2" opacity="0.5" />
+          <rect x="60" y="50" width="80" height="6" rx="3" fill="#1E3A6E" opacity="0.35" />
+          <rect x="40" y="62" width="120" height="5" rx="2.5" fill="#8F95A1" opacity="0.4" />
+          {[90, 102, 114, 126].map((y) => <rect key={y} x="20" y={y} width={y === 126 ? 110 : 160} height="5" rx="2.5" fill="#8F95A1" opacity="0.35" />)}
+          <rect x="14" y="142" width="172" height="44" rx="4" fill="#1E3A6E" opacity="0.1" />
+          {[150, 162, 174].map((y) => <rect key={y} x="20" y={y} width={y === 174 ? 120 : 160} height="5" rx="2.5" fill="#1E3A6E" opacity="0.55" />)}
+          {[202, 214, 226, 238].map((y) => <rect key={y} x="20" y={y} width={y === 238 ? 90 : 160} height="5" rx="2.5" fill="#8F95A1" opacity="0.35" />)}
+          <text x="186" y="262" textAnchor="end" fontSize="10" fill="#5A6170" fontFamily="IBM Plex Sans, sans-serif">page 2</text>
+        </g>
+        {/* The question */}
+        <g filter="url(#lp-shadow)">
+          <rect x="96" y="20" width="230" height="48" rx="10" fill="#1E3A6E" />
+          <rect x="114" y="34" width="150" height="6" rx="3" fill="#FFFFFF" opacity="0.9" />
+          <rect x="114" y="48" width="100" height="6" rx="3" fill="#FFFFFF" opacity="0.6" />
+        </g>
+        {/* The answer, citing it */}
+        <g filter="url(#lp-shadow)">
+          <rect x="20" y="88" width="300" height="200" rx="10" fill="#FFFFFF" stroke="#E3E1DB" />
+          <circle cx="44" cy="112" r="11" fill="#E8EEF7" />
+          <path d="M39 112l3.5 3.5 7-7" fill="none" stroke="#1E3A6E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="62" y="108" width="110" height="7" rx="3.5" fill="#1B1F27" opacity="0.75" />
+          {[136, 150].map((y) => <rect key={y} x="38" y={y} width={y === 150 ? 170 : 262} height="6" rx="3" fill="#5A6170" opacity="0.45" />)}
+          <rect x="214" y="145" width="30" height="16" rx="4" fill="#1E3A6E" />
+          <text x="229" y="157" textAnchor="middle" fontSize="11" fontWeight="600" fill="#FFFFFF" fontFamily="IBM Plex Sans, sans-serif">1</text>
+          {[176, 190].map((y) => <rect key={y} x="38" y={y} width={y === 190 ? 130 : 262} height="6" rx="3" fill="#5A6170" opacity="0.45" />)}
+          <rect x="174" y="185" width="30" height="16" rx="4" fill="#E8EEF7" stroke="#1E3A6E" />
+          <text x="189" y="197" textAnchor="middle" fontSize="11" fontWeight="600" fill="#1E3A6E" fontFamily="IBM Plex Sans, sans-serif">2</text>
+          <line x1="38" y1="218" x2="302" y2="218" stroke="#EEF0F3" />
+          <rect x="38" y="232" width="122" height="38" rx="6" fill="#F2F7FF" stroke="#E8EEF7" />
+          <rect x="48" y="242" width="14" height="18" rx="2" fill="none" stroke="#1E3A6E" strokeWidth="1.5" />
+          <rect x="70" y="243" width="76" height="6" rx="3" fill="#1E3A6E" opacity="0.6" />
+          <rect x="70" y="254" width="50" height="5" rx="2.5" fill="#5A6170" opacity="0.4" />
+          <rect x="168" y="232" width="122" height="38" rx="6" fill="#F2F7FF" stroke="#E8EEF7" />
+          <rect x="178" y="242" width="14" height="18" rx="2" fill="none" stroke="#1E3A6E" strokeWidth="1.5" />
+          <rect x="200" y="243" width="76" height="6" rx="3" fill="#1E3A6E" opacity="0.6" />
+          <rect x="200" y="254" width="50" height="5" rx="2.5" fill="#5A6170" opacity="0.4" />
+        </g>
+        {/* Citation 1 points at the passage it comes from */}
+        <path d="M244 153 C 280 150, 270 190, 300 192" fill="none" stroke="#1E3A6E" strokeWidth="2" strokeDasharray="4 4" className="cite-line" />
+        <circle cx="300" cy="192" r="4" fill="#1E3A6E" />
+        {/* Checked */}
+        <g transform="translate(40 318)" filter="url(#lp-shadow)">
+          <rect width="236" height="40" rx="20" fill="#FFFFFF" stroke="#E3E1DB" />
+          <circle cx="22" cy="20" r="12" fill="#E6F4EA" />
+          <path d="M16 20l4 4 8-8" fill="none" stroke="#1E6B3A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <text x="44" y="25" fontSize="13" fontWeight="500" fill="#1B1F27" fontFamily="IBM Plex Sans, IBM Plex Sans Devanagari, sans-serif">{checked}</text>
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+/** A real answer from the chat, beside what it shows: proof before anyone signs in. */
+function RealAnswer({ t, lang }: { t: Words; lang: Lang }) {
+  return (
+    <section className="landing-section real-answer" aria-labelledby="real-h">
+      <div className="real-copy">
+        <SectionHead eyebrow={t.realEyebrow} title={t.realTitle} id="real-h">{t.realLead}</SectionHead>
+        <ul className="real-points">
+          {t.realPoints.map((p) => <li key={p}><Icon name="check" size={16} />{p}</li>)}
+        </ul>
+      </div>
+      <ExampleAnswer t={t} lang={lang} />
+    </section>
+  );
+}
+
+/** A real answer, as the chat gave it. */
 function ExampleAnswer({ t, lang }: { t: Words; lang: Lang }) {
   const a = EXAMPLE_ANSWER[lang];
   return (

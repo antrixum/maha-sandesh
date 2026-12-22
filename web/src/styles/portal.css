@@ -363,6 +363,15 @@
   .who-card .tile { background: var(--navy-tint); }
   .who-card strong { font-size: 15px; }
   .who-est { margin-top: auto; font-weight: 600; color: var(--navy) !important; }
+  .hero-visual { display: flex; justify-content: center; }
+  .hero-svg { width: 100%; max-width: 460px; height: auto; }
+  .cite-line { animation: cite-dash 1.6s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { .cite-line { animation: none; } }
+  .landing-section.real-answer { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 40px; align-items: center; }
+  .real-copy { display: flex; flex-direction: column; gap: 20px; }
+  .real-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .real-points li { display: flex; gap: 10px; align-items: flex-start; }
+  .real-points svg { flex: 0 0 auto; margin-top: 3px; color: var(--ok-ink); }
   .landing-body { gap: 64px; }
   .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: -24px; }
   .figure { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px 20px; display: flex; flex-direction: column; gap: 4px; }
@@ -405,7 +414,8 @@
     .flow, .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .flow::before { display: none; }
     .who-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .example-answer { max-width: 620px; }
+    .landing-section.real-answer { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .hero-svg { max-width: 380px; }
   }
   @media (max-width: 640px) {
     .hero-inner { padding: 24px 16px 40px; gap: 24px; }
@@ -419,6 +429,7 @@
     .figure-label { font-size: 12px; }
     .who-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .example-q { max-width: 100%; }
+    .hero-svg { max-width: 300px; }
     .flow, .feature-grid { grid-template-columns: minmax(0, 1fr); }
     .flow-step { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-items: start; }
     .flow-art { grid-row: span 2; height: 84px; }
@@ -555,3 +566,4 @@
   }
 }
 
+@keyframes cite-dash { to { stroke-dashoffset: -16; } }
