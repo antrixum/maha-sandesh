@@ -107,7 +107,9 @@ jobs:
 
   test:
     needs: changes
-    if: needs.changes.outputs.services != '[]'
+    # TESTS ARE OFF for now (asked for on 22 Dec 2026, to go faster; to be turned back on when asked).
+    # Turn them on again: remove "false &&" below. The builds still typecheck the web app and worker.
+    if: false && needs.changes.outputs.services != '[]'
     # Not ubuntu-latest: Playwright 1.60 (web page tests) has no Chromium for Ubuntu 26.04 yet.
     runs-on: ubuntu-24.04
     env:
@@ -181,7 +183,10 @@ jobs:
 
   build:
     needs: [changes, test]
-    if: needs.changes.outputs.services != '[]'
+    # Builds when the tests passed or were skipped (they are off for now, see test).
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      needs.changes.outputs.services != '[]' && needs.test.result != 'failure'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
