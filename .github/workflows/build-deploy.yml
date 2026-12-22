@@ -108,7 +108,8 @@ jobs:
   test:
     needs: changes
     if: needs.changes.outputs.services != '[]'
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: Playwright 1.60 (web page tests) has no Chromium for Ubuntu 26.04 yet.
+    runs-on: ubuntu-24.04
     env:
       PUPPETEER_SKIP_DOWNLOAD: "true"
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
