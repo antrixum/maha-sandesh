@@ -17,13 +17,17 @@ export function App() {
     <Routes>
       <Route path="/admin/*" element={<Suspense fallback={null}><AdminApp /></Suspense>} />
       <Route element={<PortalLayout />}>
-        <Route index element={<Home />} />
+        {/* Ask is the landing page. One layout route for / and /chat/<id>, so going from a new
+            question to its conversation's address as the answer arrives keeps the page. */}
+        <Route element={<Chat />}>
+          <Route index element={null} />
+          <Route path="chat/:id?" element={null} />
+        </Route>
+        <Route path="alerts" element={<Home />} />
         <Route path="latest" element={<Home />} />
         <Route path="choose" element={<Choose />} />
         <Route path="sign-in" element={<SignIn />} />
         <Route path="my-alerts" element={<MyAlerts />} />
-        {/* One route, so going from /chat to /chat/<id> as an answer arrives keeps the page */}
-        <Route path="chat/:id?" element={<Chat />} />
         <Route path="translate" element={<Translate />} />
         <Route path="how" element={<How />} />
         <Route path="*" element={<Navigate to="/" replace />} />

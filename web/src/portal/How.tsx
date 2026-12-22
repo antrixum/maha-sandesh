@@ -68,7 +68,7 @@ export function How() {
         </ul>
         <div className="actions">
           <Link className="btn btn-primary" to="/my-alerts">Change my alerts</Link>
-          <Link className="btn" to="/">Create an alert profile</Link>
+          <Link className="btn" to="/alerts">Create an alert profile</Link>
         </div>
       </section>
     </div>

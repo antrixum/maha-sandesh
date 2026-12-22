@@ -21,8 +21,8 @@ export function SignIn() {
   const [sent, setSent] = useState<Sent | null>(null);
   const [changing, setChanging] = useState(false);
   const [params] = useSearchParams();
-  // Only our own pages: ?next=/chat comes back to the chat after signing in.
-  const next = /^\/chat(\/[0-9a-f-]{36})?$/.test(params.get("next") ?? "") ? params.get("next")! : "/my-alerts";
+  // Only our own pages: ?next=/ (Ask) or /chat/<id> comes back to the chat after signing in.
+  const next = /^\/(chat(\/[0-9a-f-]{36})?)?$/.test(params.get("next") ?? "") ? params.get("next")! : "/my-alerts";
   if (session) return <Navigate to={next} replace />;
   const onLocked = (until?: string) => setLockedUntil(lockSignIn(until));
   return (
@@ -85,7 +85,7 @@ function PasswordStep({ phone, setPhone, onMode }: { phone: string; setPhone: (v
       </form>
       <p className="small muted" style={{ margin: 0 }}>
         <button className="link-btn" type="button" onClick={() => onMode("reset")}>Forgot password?</button>{" · "}
-        Not registered yet? <Link to="/">Create a profile</Link>
+        Not registered yet? <Link to="/alerts">Create a profile</Link>
       </p>
     </section>
   );
@@ -111,7 +111,7 @@ function PhoneStep({ phone, setPhone, reset, autoFocus, onSent, onLocked, onMode
       const data = err instanceof ApiError ? err.data : {};
       if (data.code === "locked") onLocked(data.locked_until);
       else if (data.code === "too_soon") onSent({ phone, to: mask(phone), readyAt: readyIn(data.resend_in) });
-      else if (data.code === "not_found") setError(<>No alert profile uses this number. <Link to="/">Create one</Link>.</>);
+      else if (data.code === "not_found") setError(<>No alert profile uses this number. <Link to="/alerts">Create one</Link>.</>);
       else setError(errorText(err));
     } finally {
       setBusy(false);
@@ -136,7 +136,7 @@ function PhoneStep({ phone, setPhone, reset, autoFocus, onSent, onLocked, onMode
       </form>
       <p className="small muted" style={{ margin: 0 }}>{reset
         ? <button className="link-btn" type="button" onClick={() => onMode("password")}>Back to sign in with password</button>
-        : <>Not registered yet? <Link to="/">Create an alert profile</Link></>}</p>
+        : <>Not registered yet? <Link to="/alerts">Create an alert profile</Link></>}</p>
     </section>
   );
 }

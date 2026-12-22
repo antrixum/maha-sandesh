@@ -22,7 +22,7 @@ const CAVEAT = {
 
 export function Chat() {
   const { session } = usePortal();
-  useTitle("Ask about GRs · MahaSandesh");
+  useTitle("Ask · MahaSandesh");
   if (!session) return <SignedOut />;
   return <ChatApp token={session.token} />;
 }
@@ -32,12 +32,12 @@ function SignedOut() {
     <div className="container narrow tight">
       <section className="panel panel-pad chat-welcome">
         <span className="tile tile-solid"><Icon name="msg" size={22} /></span>
-        <h1 className="page-title">Ask about GRs</h1>
-        <p className="page-lead">Ask a question in English or Marathi. The answer comes from Maharashtra Government Resolutions, and every statement cites the GR and page it comes from.</p>
+        <h1 className="page-title">Ask</h1>
+        <p className="page-lead">Ask a question in English or Marathi. Answers come from official Maharashtra government documents, and every statement cites the document and page it comes from.</p>
         <p className="notice notice-info"><Icon name="lock" /><span>The chat is for signed-in users. It is free: sign in with your mobile number.</span></p>
         <div className="row-wrap gap-8">
-          <Link className="btn btn-primary btn-lg" to="/sign-in?next=/chat"><Icon name="login" />Sign in to ask</Link>
-          <Link className="btn btn-lg" to="/">Create a free profile</Link>
+          <Link className="btn btn-primary btn-lg" to="/sign-in?next=/"><Icon name="login" />Sign in to ask</Link>
+          <Link className="btn btn-lg" to="/alerts">Create a free profile</Link>
         </div>
       </section>
     </div>
@@ -136,7 +136,7 @@ function ChatApp({ token }: { token: string }) {
           setStatus((s) => (s ? { ...s, left: s.left + 1, used: Math.max(0, s.used - 1) } : s));
           if (event.conversation_deleted) {
             setConversations((list) => (list ?? []).filter((c) => c.id !== streamed.current));
-            navigate("/chat", { replace: true });
+            navigate("/", { replace: true });
           }
         }
       });
@@ -157,7 +157,7 @@ function ChatApp({ token }: { token: string }) {
       await authed(`/api/chat/conversations/${c.id}`, { method: "DELETE" });
       setConversations((list) => (list ?? []).filter((x) => x.id !== c.id));
       toast("Conversation deleted.");
-      if (c.id === id) navigate("/chat");
+      if (c.id === id) navigate("/");
     } catch (err) {
       toast(`Could not delete it: ${errorText(err)}`);
     }
@@ -180,7 +180,7 @@ function ChatApp({ token }: { token: string }) {
     <div className="chat">
       <aside className={`chat-side panel${historyOpen ? " open" : ""}`} aria-label="Your conversations">
         <div className="chat-side-head">
-          <Link className="btn btn-primary btn-block" to="/chat" onClick={(e) => { if (pending) { e.preventDefault(); toast("Wait for the answer first."); return; } setHistoryOpen(false); }}><Icon name="plus" />New question</Link>
+          <Link className="btn btn-primary btn-block" to="/" onClick={(e) => { if (pending) { e.preventDefault(); toast("Wait for the answer first."); return; } setHistoryOpen(false); }}><Icon name="plus" />New question</Link>
         </div>
         <h2 className="chat-side-title">History</h2>
         {conversations === null ? <p className="small muted chat-side-note">{listError || "Loading…"}</p>
@@ -200,7 +200,7 @@ function ChatApp({ token }: { token: string }) {
       <section className="chat-main" aria-label="Conversation">
         <div className="chat-top">
           <button type="button" className="btn btn-sm chat-history-btn" aria-expanded={historyOpen} onClick={() => setHistoryOpen((o) => !o)}><Icon name="list" />History</button>
-          <h1 className="chat-title" lang={current && hasDevanagari(current.title) ? "mr" : undefined}>{id ? current?.title ?? "Conversation" : "Ask about GRs"}</h1>
+          <h1 className="chat-title" lang={current && hasDevanagari(current.title) ? "mr" : undefined}>{id ? current?.title ?? "Conversation" : "Ask"}</h1>
           {status && <span className="small muted chat-left">{status.left} of {status.limit} questions left today</span>}
         </div>
 
@@ -226,14 +226,14 @@ function ChatApp({ token }: { token: string }) {
           <div className="chat-compose-row">
             <label className="sr-only" htmlFor="chat-q">{id ? "Ask a follow-up question" : "Your question"}</label>
             <textarea id="chat-q" ref={input} className="input chat-input" rows={2} maxLength={QUESTION_MAX} value={text}
-              placeholder={id ? "Ask a follow-up question…" : "Ask about any GR, in English or मराठी…"}
+              placeholder={id ? "Ask a follow-up question…" : "Ask a question, in English or मराठी…"}
               lang={hasDevanagari(text) ? "mr" : undefined}
               disabled={!!pending} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} />
             <button type="submit" className="btn btn-primary btn-lg" disabled={!!pending || text.trim().length < 2 || !!blocked} aria-busy={!!pending}>
               <Icon name="arrow" />Ask
             </button>
           </div>
-          <p className="tiny muted">Answers cite the GRs and pages they come from. Check the GR before official use.</p>
+          <p className="tiny muted">Answers cite the documents and pages they come from. Check the source before official use.</p>
         </form>
       </section>
 
@@ -245,7 +245,7 @@ function ChatApp({ token }: { token: string }) {
 function Welcome({ onPick }: { onPick: (q: string) => void }) {
   return (
     <div className="chat-welcome">
-      <p className="page-lead">Ask a question in English or Marathi. The answer is written only from Maharashtra Government Resolutions (GRs), and each statement cites the GR and page it comes from. You can ask follow-up questions.</p>
+      <p className="page-lead">Ask a question in English or Marathi. The answer is written only from official Maharashtra government documents (today, mainly Government Resolutions, GRs), and each statement cites the document and page it comes from. You can ask follow-up questions.</p>
       <p className="small muted">For example:</p>
       <ul className="chat-examples">
         {EXAMPLES.map((e) => <li key={e.q}><button type="button" className="link-btn" lang={e.lang} onClick={() => onPick(e.q)}>{e.q}</button></li>)}

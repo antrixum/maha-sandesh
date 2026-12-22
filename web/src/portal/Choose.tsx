@@ -15,7 +15,7 @@ export function Choose() {
   const { session, pending, exitTo } = usePortal();
   // Fixed on arrival: confirming the code starts a session but must not turn sign-up into editing.
   const [signup] = useState(() => !session);
-  if (!session && !pending) return <Navigate to={exitTo("/")} replace />;
+  if (!session && !pending) return <Navigate to={exitTo("/alerts")} replace />;
   return <ChooseForm signup={signup} />;
 }
 
@@ -146,7 +146,7 @@ function ChooseForm({ signup }: { signup: boolean }) {
           <FieldError>{error}</FieldError>
           <div className="actions">
             <button ref={saveButton} className="btn btn-primary btn-lg" type="button" disabled={busy} aria-busy={busy} onClick={save}><Icon name="check" size={18} /><span>{signup ? "Save and start alerts" : "Save changes"}</span></button>
-            <Link className="btn btn-lg" to={signup ? "/" : "/my-alerts"}><Icon name="arrowL" size={18} />Back</Link>
+            <Link className="btn btn-lg" to={signup ? "/alerts" : "/my-alerts"}><Icon name="arrowL" size={18} />Back</Link>
           </div>
         </div>
         <Preview s={s} />

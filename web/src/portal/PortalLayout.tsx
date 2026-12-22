@@ -39,6 +39,8 @@ function Shell() {
 
 function Header() {
   const { session, signOut } = usePortal();
+  const { pathname } = useLocation();
+  const asking = pathname === "/" || pathname.startsWith("/chat");
   const name = session?.user?.first_name;
   return (
     <header className="site-header">
@@ -50,8 +52,10 @@ function Header() {
         </span>
       </Link>
       <nav className="main-nav" aria-label="Main">
-        <NavLink className="nav-link" to="/" end><Icon name="list" size={18} />Latest GRs</NavLink>
-        <NavLink className="nav-link" to="/chat"><Icon name="msg" size={18} />Ask about GRs</NavLink>
+        {/* Active on / and on a conversation's /chat/<id> */}
+        <Link className={`nav-link${asking ? " active" : ""}`} to="/" aria-current={asking ? "page" : undefined}><Icon name="msg" size={18} />Ask</Link>
+        <NavLink className="nav-link" to="/alerts"><Icon name="bell" size={18} />WhatsApp alerts</NavLink>
+        <NavLink className="nav-link" to="/latest"><Icon name="list" size={18} />Latest GRs</NavLink>
         <NavLink className="nav-link" to="/translate"><Icon name="translate" size={18} />Translate a GR</NavLink>
         <NavLink className="nav-link" to="/how"><Icon name="help" size={18} />How matching works</NavLink>
       </nav>
