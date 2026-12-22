@@ -20,6 +20,8 @@ body {
   font-family: "IBM Plex Sans", "IBM Plex Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 15px;
   line-height: 1.6;
+  /* The footer sits at the bottom of the window when the page is shorter than it. */
+  min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
 }
 a { color: var(--navy); }
 a:hover { color: var(--navy-hover); }
@@ -62,7 +64,7 @@ a:hover { color: var(--navy-hover); }
 .footer-links a[aria-current="page"] { color: var(--ink); text-decoration: none; font-weight: 500; }
 
 /* The page: title on the page background, the text in a panel, like the portal's pages. */
-.legal-page { max-width: 880px; margin: 0 auto; padding: 32px 24px 56px; display: flex; flex-direction: column; gap: 24px; }
+.legal-page { flex: 1 0 auto; width: 100%; max-width: 880px; margin: 0 auto; padding: 32px 24px 56px; display: flex; flex-direction: column; gap: 24px; }
 .legal-head h1 { font-size: 28px; font-weight: 600; line-height: 1.2; margin: 0; }
 .legal-head .updated { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
