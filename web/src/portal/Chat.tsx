@@ -4,17 +4,13 @@ import { Icon } from "../components/Icon";
 import { ApiError, errorText } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 import {
-  ask, hasDevanagari, pagesText, sourceLabel, sourceLink, STEP_TEXT,
+  ask, EXAMPLES, hasDevanagari, pagesText, sourceLabel, sourceLink, STEP_TEXT,
   type ChatAnswer, type ChatMessage, type ChatSource, type ChatStatus, type Conversation, type Rating, type Step,
 } from "./chatApi";
+import { ASK_DRAFT_KEY, Landing } from "./Landing";
 import { usePortal } from "./PortalContext";
 
 const QUESTION_MAX = 1000;
-const EXAMPLES = [
-  { lang: "en", q: "From which academic year can the aided ashram school at Rohile in Trimbakeshwar start classes 11 and 12?" },
-  { lang: "mr", q: "महाराष्ट्र जीवन प्राधिकरणाच्या ८० वर्षांवरील निवृत्तीवेतनधारकांना निवृत्तीवेतनातील वाढ लागू आहे का?" },
-  { lang: "en", q: "Which GRs this month sanction funds for school buildings?" },
-];
 const CAVEAT = {
   en: "Check the GR itself before official use. A newer GR may have changed this: the chat does not yet know which GRs replace others.",
   mr: "अधिकृत वापरापूर्वी मूळ शासन निर्णय तपासा. नंतरच्या शासन निर्णयाने यात बदल झालेला असू शकतो: कोणता शासन निर्णय कोणता बदलतो हे चॅटला अजून माहीत नाही.",
@@ -23,25 +19,8 @@ const CAVEAT = {
 export function Chat() {
   const { session } = usePortal();
   useTitle("Ask · MahaSandesh");
-  if (!session) return <SignedOut />;
+  if (!session) return <Landing />;
   return <ChatApp token={session.token} />;
-}
-
-function SignedOut() {
-  return (
-    <div className="container narrow tight">
-      <section className="panel panel-pad chat-welcome">
-        <span className="tile tile-solid"><Icon name="msg" size={22} /></span>
-        <h1 className="page-title">Ask</h1>
-        <p className="page-lead">Ask a question in English or Marathi. Answers come from official Maharashtra government documents, and every statement cites the document and page it comes from.</p>
-        <p className="notice notice-info"><Icon name="lock" /><span>The chat is for signed-in users. It is free: sign in with your mobile number.</span></p>
-        <div className="row-wrap gap-8">
-          <Link className="btn btn-primary btn-lg" to="/sign-in?next=/"><Icon name="login" />Sign in to ask</Link>
-          <Link className="btn btn-lg" to="/alerts">Create a free profile</Link>
-        </div>
-      </section>
-    </div>
-  );
 }
 
 interface Pending { question: string; step: Step | null; started: boolean }
@@ -81,6 +60,13 @@ function ChatApp({ token }: { token: string }) {
     }
   }, [authed]);
   useEffect(() => { void loadList(); void loadStatus(); }, [loadList, loadStatus]);
+  useEffect(() => { // a question typed on the landing page before signing in
+    const draft = sessionStorage.getItem(ASK_DRAFT_KEY);
+    if (!draft) return;
+    sessionStorage.removeItem(ASK_DRAFT_KEY);
+    setText(draft);
+    input.current?.focus();
+  }, []);
 
   useEffect(() => {
     setHistoryOpen(false);

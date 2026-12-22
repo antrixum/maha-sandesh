@@ -286,6 +286,15 @@ test("admins switch GR WhatsApp alerts off and on (migration 010)", { skip }, as
   assert.equal(await flag(), true);
 });
 
+test("the landing page's figures are public and count GRs", { skip }, async () => {
+  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
+  await sql("INSERT INTO grs (ref_id, title, department_name) VALUES ($1, 'Stats test', 7) ON CONFLICT DO NOTHING", [`${today}999999999`]);
+  const r = await call("GET", "/api/stats");
+  assert.equal(r.status, 200);
+  for (const key of ["grs", "grs_this_week", "departments", "documents_cited"]) assert.equal(typeof r.data[key], "number", key);
+  assert.ok(r.data.grs >= 1 && r.data.grs_this_week >= 1 && r.data.departments >= 1);
+});
+
 // ---- answer feedback (C.16) ----
 
 test("a Wrong answer appears in admin with its question and sources, and can be added to the test set", { skip }, async () => {

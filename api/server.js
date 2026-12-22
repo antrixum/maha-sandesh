@@ -603,6 +603,29 @@ app.get("/api/grs", async (req, res) => {
   }
 });
 
+// Public figures for the landing page, worked out at most every 5 minutes. GR numbers start
+// with their date (YYYYMMDD...), so "this week" is a prefix comparison.
+let statsCache = { at: 0, data: null };
+app.get("/api/stats", async (req, res) => {
+  try {
+    if (!dbReady) return res.status(503).json({ error: "Database not connected." });
+    if (!statsCache.data || Date.now() - statsCache.at > 5 * 60_000) {
+      const since = new Date(Date.now() + 5.5 * 3600_000 - 7 * 86400_000).toISOString().slice(0, 10).replace(/-/g, ""); // IST
+      const [grs] = await query(
+        `SELECT count(*)::int AS total, count(*) FILTER (WHERE ref_id >= $1)::int AS week,
+                count(DISTINCT department_name)::int AS departments FROM grs`, [since]);
+      const [kb] = await query(
+        `SELECT count(*)::int AS indexed FROM kb_documents WHERE index_status = 'indexed' AND removed_at IS NULL`).catch(() => [{ indexed: 0 }]);
+      statsCache = { at: Date.now(), data: { grs: grs.total, grs_this_week: grs.week, departments: grs.departments, documents_cited: kb.indexed } };
+    }
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(statsCache.data);
+  } catch (err) {
+    console.error("Stats error:", err);
+    res.status(500).json({ error: "Could not load the figures." });
+  }
+});
+
 // Update Preferences
 app.post("/api/preferences", requireUser, async (req, res) => {
   try {

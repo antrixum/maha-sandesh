@@ -70,7 +70,13 @@ test("signed out: asked to sign in or sign up, never shown someone's alerts", as
   const { page, errors, close } = await visitor(false);
   const seen = {};
   for (const address of PAGES) seen[address] = await open(page, address);
-  assert.match(seen["/"].text, /Sign in to ask/);
+  assert.match(seen["/"].text, /Ask anything about Maharashtra government decisions[\s\S]*How an answer is made[\s\S]*Sign in to ask/);
+  // A question typed on the landing page goes to sign-in and waits there for the chat.
+  await open(page, "/");
+  await page.fill("#landing-q", "Which GRs this month sanction funds for school buildings?");
+  await page.locator(".ask-box button").click();
+  await page.waitForURL((u) => u.pathname === "/sign-in" && u.searchParams.get("next") === "/");
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("ms_ask_draft")), "Which GRs this month sanction funds for school buildings?");
   assert.match(seen["/alerts"].text, /Create your alert profile/);
   assert.equal(seen["/settings"].path, "/sign-in");
   assert.equal(seen["/my-alerts"].path, "/sign-in", "the old address still works");
@@ -128,7 +134,8 @@ test("every nav link works from every page, in both states", async () => {
     const { page, errors, close } = await visitor(signedIn);
     await open(page, "/");
     const links = await page.locator("header nav a").evaluateAll((as) => as.map((a) => [a.textContent.trim(), a.getAttribute("href")]));
-    assert.ok(links.length >= 4, "the nav has its links");
+    assert.deepEqual(links.map(([name]) => name), ["Ask", "Latest GRs", "Translate a GR"], "the nav has its links");
+    assert.equal(await page.locator("footer a", { hasText: "How matching works" }).getAttribute("href"), "/how");
     for (const from of PAGES) {
       for (const [name, href] of links) {
         await open(page, from);

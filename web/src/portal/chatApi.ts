@@ -129,3 +129,10 @@ export function sourceLink(s: ChatSource): string | null {
 }
 
 export const hasDevanagari = (text: string) => /[\u0900-\u097f]/.test(text);
+
+/** Example questions the chat can answer from GRs it has (shown on the landing page and the empty chat). */
+export const EXAMPLES = [
+  { lang: "en", q: "From which academic year can the aided ashram school at Rohile in Trimbakeshwar start classes 11 and 12?" },
+  { lang: "mr", q: "महाराष्ट्र जीवन प्राधिकरणाच्या ८० वर्षांवरील निवृत्तीवेतनधारकांना निवृत्तीवेतनातील वाढ लागू आहे का?" },
+  { lang: "en", q: "Which GRs this month sanction funds for school buildings?" },
+];
