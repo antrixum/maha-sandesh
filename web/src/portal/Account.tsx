@@ -6,7 +6,7 @@ import { clock, mask } from "./format";
 import { usePortal } from "./PortalContext";
 import type { CodeSent, PortalUser, Session } from "./types";
 
-/** My alerts: confirming the number by code (needed for alerts), and the password. */
+/** Settings: confirming the number by code (needed for alerts), and the password. */
 export function Account({ user }: { user: PortalUser }) {
   return (
     <section className="panel panel-pad stack" style={{ gap: 16 }} aria-labelledby="acct-h">

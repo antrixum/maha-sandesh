@@ -11,14 +11,15 @@ import { deptName, grDate, translatePath } from "./format";
 import { usePortal } from "./PortalContext";
 import type { Gr, PortalUser } from "./types";
 
-export function MyAlerts() {
+/** Settings, from the account menu: the WhatsApp alerts and how they sign in. */
+export function Settings() {
   const { session, exitTo } = usePortal();
   if (!session) return <Navigate to={exitTo("/sign-in")} replace />;
   return <Alerts user={session.user ?? {}} />;
 }
 
 function Alerts({ user }: { user: PortalUser }) {
-  useTitle("My alerts · MahaSandesh");
+  useTitle("Settings · MahaSandesh");
   const { authed, updateUser, refreshMe, signOut, toast, confirm } = usePortal();
   const [busy, setBusy] = useState(false);
   useEffect(() => { void refreshMe(); }, [refreshMe]);
@@ -70,8 +71,8 @@ function Alerts({ user }: { user: PortalUser }) {
     <div className="container tight">
       <div className="title-row">
         <div>
-          <h1 className="page-title">My alerts</h1>
-          <p className="page-lead">What we send to your WhatsApp, and the latest GRs from your departments.</p>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-lead">Your WhatsApp alerts, the latest GRs from your departments, and how you sign in.</p>
         </div>
         <span>{unconfirmed ? <span className="status status-warn"><Icon name="alert" />Number not confirmed</span>
           : active ? <span className="status status-ok"><Icon name="check" />Alerts on</span> : <span className="status status-warn"><Icon name="pause" />Alerts paused</span>}</span>

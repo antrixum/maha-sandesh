@@ -12,6 +12,9 @@ import type { CodeSent, Session } from "./types";
 interface Sent { phone: string; to: string; readyAt: number }
 type Mode = "code" | "password" | "reset";
 
+/** Pages that sign-in may return to. */
+export const SIGN_IN_RETURN = /^\/(chat(\/[0-9a-f-]{36})?|latest|translate|how|settings)?$/;
+
 export function SignIn() {
   useTitle("Sign in · MahaSandesh");
   const { session } = usePortal();
@@ -21,8 +24,8 @@ export function SignIn() {
   const [sent, setSent] = useState<Sent | null>(null);
   const [changing, setChanging] = useState(false);
   const [params] = useSearchParams();
-  // Only our own pages: ?next=/ (Ask) or /chat/<id> comes back to the chat after signing in.
-  const next = /^\/(chat(\/[0-9a-f-]{36})?)?$/.test(params.get("next") ?? "") ? params.get("next")! : "/my-alerts";
+  // Only our own pages (SIGN_IN_RETURN): ?next=/ (Ask), /chat/<id> or another page comes back there after signing in.
+  const next = SIGN_IN_RETURN.test(params.get("next") ?? "") ? params.get("next")! : "/settings";
   if (session) return <Navigate to={next} replace />;
   const onLocked = (until?: string) => setLockedUntil(lockSignIn(until));
   return (
@@ -52,7 +55,7 @@ function PasswordStep({ phone, setPhone, onMode }: { phone: string; setPhone: (v
     setBusy(true);
     try {
       const data = await request<Session>("/api/auth/login-password", { method: "POST", body: { phone, password } });
-      saveSession({ token: data.token, user: data.user }); // SignIn then goes to My alerts
+      saveSession({ token: data.token, user: data.user }); // SignIn then goes to next, or Settings
     } catch (err) {
       const data = err instanceof ApiError ? err.data : {};
       if (data.code === "password_locked") {
@@ -168,7 +171,7 @@ function CodeStep({ sent, reset, setSent, onLocked, onChangeNumber }: {
       const body = reset ? { phone: sent.phone, code, new_password: password } : { phone: sent.phone, code };
       const data = await request<Session>("/api/auth/verify-code", { method: "POST", body });
       if (reset) toast("Your new password is set.");
-      saveSession({ token: data.token, user: data.user }); // SignIn then goes to My alerts
+      saveSession({ token: data.token, user: data.user }); // SignIn then goes to next, or Settings
     } catch (err) {
       setInvalid(true);
       fail(err);

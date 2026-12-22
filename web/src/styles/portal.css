@@ -23,7 +23,24 @@
   .nav-link:hover { background: var(--line-soft); color: var(--ink); }
   .nav-link[aria-current="page"] { background: var(--line-soft); }
   .header-end { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .who { font-size: 13px; color: var(--muted); }
+  .account { position: relative; }
+  .account-btn { padding: 0 10px 0 4px; gap: 8px; }
+  .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+  .account-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+  .account-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .account-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 220px; padding: 6px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgb(16 24 40 / 0.12);
+    display: flex; flex-direction: column;
+  }
+  .account-who { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; border-bottom: 1px solid var(--line-soft); margin-bottom: 4px; font-size: 13px; }
+  .menu-item {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 4px; border: 0; background: none;
+    color: var(--ink); font: inherit; font-weight: 500; text-decoration: none; text-align: left; cursor: pointer;
+  }
+  .menu-item:hover, .menu-item[aria-current="page"] { background: var(--line-soft); color: var(--ink); }
+  .alerts-promo { display: flex; align-items: center; gap: 16px; padding: 16px 20px; flex-wrap: wrap; }
+  .alerts-promo .stack { flex: 1 1 280px; }
 
   /* ---------- Buttons and fields ---------- */
   .btn {
@@ -305,6 +322,8 @@
   @media (max-width: 640px) {
     .site-header { padding: 8px 16px; gap: 8px 12px; }
     .brand-sub { display: none; }
+    .header-cta { display: none; } /* Latest GRs and Ask carry their own sign-up button on a phone */
+    .alerts-promo .tile { display: none; }
     .main-nav { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; margin: 0 -4px; scrollbar-width: none; }
     .main-nav::-webkit-scrollbar { display: none; }
     .nav-link { padding: 8px 10px; white-space: nowrap; }

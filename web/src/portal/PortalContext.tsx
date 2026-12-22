@@ -51,7 +51,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => localStorage.removeItem("maha_gr_user"), []); // pre-redesign session (birth-year sign-in)
   useEffect(() => {
-    if (pathname !== "/my-alerts" && pathname !== "/choose") exit.current = null;
+    if (pathname !== "/settings" && pathname !== "/choose") exit.current = null;
   }, [pathname]);
 
   const saveSession = useCallback((s: Session | null) => {

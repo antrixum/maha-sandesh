@@ -69,7 +69,7 @@ export function How() {
           <li>Corrigendums are skipped unless you turn that off.</li>
         </ul>
         <div className="actions">
-          {session ? <Link className="btn btn-primary" to="/my-alerts">Change my alerts</Link>
+          {session ? <Link className="btn btn-primary" to="/settings">Change my alerts</Link>
             : <><Link className="btn btn-primary" to="/alerts">Create an alert profile</Link><Link className="btn" to="/sign-in">Sign in to change yours</Link></>}
         </div>
       </section>

@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { Icon } from "../components/Icon";
+import { mask } from "./format";
 import { PortalProvider, usePortal } from "./PortalContext";
+import { SIGN_IN_RETURN } from "./SignIn";
 import "../styles/portal.css";
 
 export function PortalLayout() {
@@ -18,7 +20,7 @@ function Shell() {
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   useEffect(() => {
-    if (pathname !== "/latest") window.scrollTo(0, 0); // Home scrolls to the list itself
+    window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
   }, [pathname]);
   return (
@@ -38,10 +40,9 @@ function Shell() {
 }
 
 function Header() {
-  const { session, signOut } = usePortal();
+  const { session } = usePortal();
   const { pathname } = useLocation();
   const asking = pathname === "/" || pathname.startsWith("/chat");
-  const name = session?.user?.first_name;
   return (
     <header className="site-header">
       <Link className="brand" to="/">
@@ -54,22 +55,59 @@ function Header() {
       <nav className="main-nav" aria-label="Main">
         {/* Active on / and on a conversation's /chat/<id> */}
         <Link className={`nav-link${asking ? " active" : ""}`} to="/" aria-current={asking ? "page" : undefined}><Icon name="msg" size={18} />Ask</Link>
-        <NavLink className="nav-link" to="/alerts"><Icon name="bell" size={18} />WhatsApp alerts</NavLink>
         <NavLink className="nav-link" to="/latest"><Icon name="list" size={18} />Latest GRs</NavLink>
         <NavLink className="nav-link" to="/translate"><Icon name="translate" size={18} />Translate a GR</NavLink>
         <NavLink className="nav-link" to="/how"><Icon name="help" size={18} />How matching works</NavLink>
       </nav>
       <div className="header-end">
-        {session ? (
+        {session ? <AccountMenu /> : (
           <>
-            <span className="who">{name ? `Signed in as ${name}` : "Signed in"}</span>
-            <Link className="btn" to="/my-alerts"><Icon name="bell" />My alerts</Link>
-            <button className="btn" type="button" onClick={() => signOut("/", "Signed out.")}><Icon name="logout" />Sign out</button>
+            {pathname !== "/alerts" && <Link className="btn btn-primary header-cta" to="/alerts"><Icon name="bell" />Get WhatsApp alerts</Link>}
+            <Link className="btn" to={SIGN_IN_RETURN.test(pathname) ? `/sign-in?next=${encodeURIComponent(pathname)}` : "/sign-in"}><Icon name="login" />Sign in</Link>
           </>
-        ) : (
-          <Link className="btn" to="/sign-in"><Icon name="login" />Sign in</Link>
         )}
       </div>
     </header>
+  );
+}
+
+/** The usual account menu: who is signed in, Settings (alerts and sign-in), Sign out. */
+function AccountMenu() {
+  const { session, signOut } = usePortal();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const user = session?.user;
+  const name = user?.first_name?.trim() || "Account";
+
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); button.current?.focus(); } };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", key); };
+  }, [open]);
+
+  return (
+    <div className="account" ref={box}>
+      <button ref={button} type="button" className="btn account-btn" aria-expanded={open} aria-controls="account-menu" onClick={() => setOpen(!open)}>
+        <span className="avatar" aria-hidden="true">{name.charAt(0).toUpperCase()}</span>
+        <span className="account-name">{name}</span>
+        <Icon name="chevron" size={16} />
+      </button>
+      {open && (
+        <div className="account-menu" id="account-menu">
+          <div className="account-who">
+            <span>Signed in as <strong>{user?.first_name || "you"}</strong></span>
+            {user?.phone && <span className="tiny muted">WhatsApp {mask(user.phone.slice(-10))}</span>}
+          </div>
+          <Link className="menu-item" to="/settings" onClick={() => setOpen(false)} aria-current={pathname === "/settings" ? "page" : undefined}><Icon name="bell" />Settings</Link>
+          <button type="button" className="menu-item" onClick={() => signOut("/", "Signed out.")}><Icon name="logout" />Sign out</button>
+        </div>
+      )}
+    </div>
   );
 }

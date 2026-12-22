@@ -65,7 +65,7 @@ function ChooseForm({ signup }: { signup: boolean }) {
       const data = await authed<{ user: PortalUser }>("/api/preferences", { method: "POST", body: toPreferences(s) });
       updateUser(data.user);
       toast("Saved. Your alerts follow these choices from now on.");
-      navigate("/my-alerts");
+      navigate("/settings");
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -146,7 +146,7 @@ function ChooseForm({ signup }: { signup: boolean }) {
           <FieldError>{error}</FieldError>
           <div className="actions">
             <button ref={saveButton} className="btn btn-primary btn-lg" type="button" disabled={busy} aria-busy={busy} onClick={save}><Icon name="check" size={18} /><span>{signup ? "Save and start alerts" : "Save changes"}</span></button>
-            <Link className="btn btn-lg" to={signup ? "/alerts" : "/my-alerts"}><Icon name="arrowL" size={18} />Back</Link>
+            <Link className="btn btn-lg" to={signup ? "/alerts" : "/settings"}><Icon name="arrowL" size={18} />Back</Link>
           </div>
         </div>
         <Preview s={s} />

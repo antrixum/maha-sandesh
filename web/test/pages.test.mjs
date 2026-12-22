@@ -63,7 +63,7 @@ async function open(page, address) {
   return { path: new URL(page.url()).pathname, text: await page.locator("main").first().innerText() };
 }
 
-const PAGES = ["/", "/chat", "/alerts", "/latest", "/how", "/translate", "/sign-in", "/my-alerts", "/choose"];
+const PAGES = ["/", "/chat", "/alerts", "/latest", "/how", "/translate", "/sign-in", "/settings", "/my-alerts", "/choose"];
 const SIGN_UP = /Create your alert profile|Create a free profile|Sign in to ask/;
 
 test("signed out: asked to sign in or sign up, never shown someone's alerts", async () => {
@@ -72,10 +72,19 @@ test("signed out: asked to sign in or sign up, never shown someone's alerts", as
   for (const address of PAGES) seen[address] = await open(page, address);
   assert.match(seen["/"].text, /Sign in to ask/);
   assert.match(seen["/alerts"].text, /Create your alert profile/);
-  assert.equal(seen["/my-alerts"].path, "/sign-in");
+  assert.equal(seen["/settings"].path, "/sign-in");
+  assert.equal(seen["/my-alerts"].path, "/sign-in", "the old address still works");
+  assert.match(seen["/latest"].text, /Get free alerts/);
+  assert.doesNotMatch(seen["/latest"].text, /Create your alert profile/, "Latest GRs is the list, not the sign-up page");
+  assert.doesNotMatch(seen["/alerts"].text, /Show more GRs|Subject/, "WhatsApp alerts is the sign-up page, not the GR list");
+  await open(page, "/latest");
+  const header = await page.locator("header").innerText();
+  assert.match(header, /Get WhatsApp alerts/);
+  assert.match(header, /Sign in/);
+  assert.equal(await page.locator(".account-btn").count(), 0);
   assert.equal(seen["/choose"].path, "/alerts");
   assert.match(seen["/how"].text, /Create an alert profile/);
-  for (const [address, { text }] of Object.entries(seen)) assert.doesNotMatch(text, /Your alert profile|Change my alerts/, address);
+  for (const [address, { text }] of Object.entries(seen)) assert.doesNotMatch(text, /Pause alerts|Delete my profile/, address);
   assert.deepEqual(errors, []);
   await close();
 });
@@ -86,10 +95,29 @@ test("signed in: no page offers the sign-up form", async () => {
     const { path: landed, text } = await open(page, address);
     assert.doesNotMatch(text, SIGN_UP, `${address} (landed on ${landed}) offers sign-up to a signed-in person`);
     assert.equal(await page.locator("#su-phone").count(), 0, `${address} shows the sign-up form`);
-    assert.match(await page.locator("header").innerText(), /Signed in as Asha/, address);
+    const header = await page.locator("header").innerText();
+    assert.match(header, /Asha/, address);
+    assert.doesNotMatch(header, /Get WhatsApp alerts|Sign in/, `${address}: the header offers sign-up or sign-in`);
   }
-  assert.match((await open(page, "/alerts")).text, /Your alert profile[\s\S]*Change my alerts/);
-  assert.equal((await open(page, "/sign-in")).path, "/my-alerts");
+  // WhatsApp alerts is sign-up only: a signed-in person goes to their Settings.
+  assert.equal((await open(page, "/alerts")).path, "/settings");
+  assert.equal((await open(page, "/my-alerts")).path, "/settings");
+  assert.match((await open(page, "/settings")).text, /Settings[\s\S]*Pause alerts[\s\S]*Your choices/);
+  assert.equal((await open(page, "/sign-in")).path, "/settings");
+  assert.equal((await open(page, "/sign-in?next=/latest")).path, "/latest");
+  assert.equal((await open(page, "/sign-in?next=//evil.test")).path, "/settings");
+
+  // The account menu: who is signed in, Settings, Sign out; Escape closes it.
+  await open(page, "/latest");
+  await page.locator(".account-btn").click();
+  const menu = page.locator("#account-menu");
+  assert.match(await menu.innerText(), /Signed in as Asha[\s\S]*Settings[\s\S]*Sign out/);
+  await page.keyboard.press("Escape");
+  assert.equal(await menu.count(), 0);
+  await page.locator(".account-btn").click();
+  await menu.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL((u) => u.pathname === "/settings");
+  await menu.waitFor({ state: "detached", timeout: 2000 });
   assert.match((await open(page, "/")).text, /20 of 20 questions left today/);
   assert.deepEqual(errors, []);
   await close();

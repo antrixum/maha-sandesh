@@ -2,10 +2,11 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { PortalLayout } from "./portal/PortalLayout";
 import { Chat } from "./portal/Chat";
-import { Home } from "./portal/Home";
+import { Alerts } from "./portal/Alerts";
+import { Latest } from "./portal/Latest";
 import { Choose } from "./portal/Choose";
 import { SignIn } from "./portal/SignIn";
-import { MyAlerts } from "./portal/MyAlerts";
+import { Settings } from "./portal/Settings";
 import { Translate } from "./portal/Translate";
 import { How } from "./portal/How";
 
@@ -23,11 +24,12 @@ export function App() {
           <Route index element={null} />
           <Route path="chat/:id?" element={null} />
         </Route>
-        <Route path="alerts" element={<Home />} />
-        <Route path="latest" element={<Home />} />
+        <Route path="alerts" element={<Alerts />} />
+        <Route path="latest" element={<Latest />} />
         <Route path="choose" element={<Choose />} />
         <Route path="sign-in" element={<SignIn />} />
-        <Route path="my-alerts" element={<MyAlerts />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="my-alerts" element={<Navigate to="/settings" replace />} />
         <Route path="translate" element={<Translate />} />
         <Route path="how" element={<How />} />
         <Route path="*" element={<Navigate to="/" replace />} />
