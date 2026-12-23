@@ -36,6 +36,7 @@ from urllib.parse import urlparse
 from psycopg.types.json import Jsonb
 
 import acts
+import charters
 import config
 import db
 import embedding
@@ -299,8 +300,9 @@ def process(doc: dict, halt=lambda: False) -> str:
 
         with run.stage("split", halt) as s:
             numbered = [(p.no, p.text) for p in pages]
-            # An Act or a set of regulations is cited by section; other documents by heading and clause.
-            parts = (acts.split(numbered) if doc["doc_type"] in ("act", "rule") else []) or passages.split(numbered)
+            # An Act or a set of regulations is cited by section, a charter by service; other documents by heading and clause.
+            by_kind = {"act": acts.split, "rule": acts.split, "charter": charters.split}.get(doc["doc_type"])
+            parts = (by_kind(numbered) if by_kind else []) or passages.split(numbered)
             if not parts:
                 raise ValueError("The text did not split into any passages.")
             # A GR's title comes from its text (its subject line); other documents keep the one their source gives.

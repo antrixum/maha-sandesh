@@ -201,5 +201,17 @@ class Answers(unittest.TestCase):
         self.assertEqual(self.searched, ["And for widows?"])
 
 
+class Wording(unittest.TestCase):
+    def test_an_act_is_named_not_numbered(self):
+        self.assertEqual(answer.label({"doc_type": "act", "gr_number": "mmc-1949", "title": "MMC Act, 1949", "title_en": None}), "MMC Act, 1949")
+        self.assertEqual(answer.label({"doc_type": "circular", "gr_number": "PMC-1", "title": "x"}), "Circular PMC-1")
+
+    def test_the_check_sees_the_title_and_heading(self):
+        head = answer._head({"doc_type": "charter", "gr_number": "PMC-1", "title": "सनद", "title_en": "Charter", "published_at": None,
+                             "page_from": 1, "page_to": 2, "section": "सेवा: नविन नळ जोड", "para": None})
+        for part in ("Charter PMC-1", "page 1-2", "सेवा: नविन नळ जोड", "Title: Charter"):
+            self.assertIn(part, head)
+
+
 if __name__ == "__main__":
     unittest.main()

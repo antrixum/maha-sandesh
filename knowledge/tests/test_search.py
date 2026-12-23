@@ -37,6 +37,7 @@ class Search(unittest.TestCase):
         self.understood = {"departments": [], "district": None, "published_from": None, "published_to": None, "marathi": "प्रश्न"}
         self.scores = {1: 3, 2: 0, 3: 2, 4: 1, 5: 1}
         self.searched = {}
+        self.searches = []
         self.fail = set()
 
         def generate(prompt, *, purpose, **kw):
@@ -48,7 +49,9 @@ class Search(unittest.TestCase):
             return NS(text=json.dumps([{"n": n, "score": self.scores.get(n, 0)} for n in range(1, count + 2)])), None
 
         def find(**kw):
-            self.searched = kw
+            self.searches.append(kw)
+            if kw["filters"].build() is None:  # the search over everything
+                self.searched = kw
             return [index.Hit(r["id"], 1.0, {}) for r in ROWS]
 
         def rows(where, params):
@@ -82,12 +85,29 @@ class Search(unittest.TestCase):
         out = search.search("sewerage projects")
         self.assertEqual(self.grs(out)[:3], [GR_A, GR_B, GR_C])  # B (dept 25) before C at equal score 1
 
-    def test_dates_filter_and_department_does_not(self):
+    def test_dates_add_candidates_and_never_filter_the_rest(self):
         self.understood.update(published_from="2026-12-01", published_to="2026-12-31", departments=[25])
         search.search("GRs from December")
-        filters = self.searched["filters"]
-        self.assertEqual((filters.published_from, filters.published_to), (date(2026, 12, 1), date(2026, 12, 31)))
-        self.assertEqual(filters.departments, [])
+        self.assertTrue(self.searched, "one search is over everything")
+        dated = [s["filters"] for s in self.searches if s["filters"].published_from]
+        self.assertEqual([(f.published_from, f.published_to) for f in dated], [(date(2026, 12, 1), date(2026, 12, 31))])
+        self.assertFalse([s for s in self.searches if s["filters"].departments])
+
+    def test_every_kind_of_source_has_its_own_places(self):
+        search.search("tree cutting")
+        kinds = {tuple(s["filters"].doc_types) for s in self.searches if s["filters"].doc_types}
+        self.assertEqual(kinds, {types for types, _ in search.KINDS.values()})
+
+    def test_parts_are_searched_by_themselves_and_take_turns(self):
+        self.understood["parts"] = [{"question": "first?", "marathi": "एक"}, {"question": "second?", "marathi": "दोन"}]
+        out = search.search("first and second?")
+        self.assertEqual({s["text"] for s in self.searches}, {"first? एक", "second? दोन"})
+        self.assertEqual(len(self.grs(out)), 3)
+
+    def test_taking_turns(self):
+        a, b, c = ({"id": x, "doc_id": x} for x in "abc")
+        ordered = search._take_turns([[(a, 3.0), (b, 3.0)], [(c, 3.0), (a, 1.0)]])
+        self.assertEqual([r["id"] for r, _ in ordered], ["a", "c", "b"])
 
     def test_without_gemini_search_still_answers_in_search_order(self):
         self.fail = {"understand", "rerank"}
