@@ -19,7 +19,7 @@ Agreed 23 Dec 2026. The demo is Ask only, for Pune (PMC). Existing GRs stay, and
 - [ ] **M.05 PMC connector** (`knowledge/connectors/pmc.py`): small pages, slow rate, daily, picks up changed files, reports its counts.
   Done when: a second run adds nothing, and a new circular appears within a day.
   *23 Dec: built. On PMC's live site a second run added nothing (Acts, disclosures, reports, projects). Every source starts switched off. Still to see: a new circular arriving within a day, on v2.*
-  *23 Dec, later: the M.08 push broke the department lookup, so the next daily check would have failed; fixed, and tried on the live lists. Goes out with the next push.
+  *23 Dec, later: the M.08 push broke the department lookup, so the next daily check would have failed; fixed, and tried on the live lists. One broken entry in PMC's committee decisions hangs their site; the connector now leaves out only that entry and counts it. Both go out with the next push.*
 - [x] **M.06 Pipeline for non-GR documents**: keep the source's title, split Acts by section, check the text test on English PDFs, read web pages as well as PDFs.
   Done when: a question on the MMC Act cites the right section and page.
   *23 Dec: built. MMC Act: 560 sections, no OCR needed; UDCPR: 585 numbered parts. Section 63 is stored with its page. On v2 a real question on section 63 cited it at page 84.*
@@ -57,6 +57,7 @@ Agreed 23 Dec 2026. The demo is Ask only, for Pune (PMC). Existing GRs stay, and
 - [ ] **M.11a Pay lists**: *you decide.* PMC's RTI disclosures print named employees' pay and retirement dates (about 98 passages, 94 of them in the Water Supply one). They are public, but Ask can now quote them. Suggested: leave those pages out before loading 31 more departments.
 - [ ] **M.11 Load the rest**: every department's disclosures, charters, reports and projects; circulars and committee decisions from Jan 2025, without staffing ones.
   Done when: at least 95% are indexed and each failure has a reason.
+  *Estimate, 23 Dec, from PMC's lists and a sample of about 60 files: 688 circulars, 171 disclosures and charters, 93 reports, 41 projects and about 340 committee papers (over half are agendas), so 14,000 to 19,000 pages, more than the 8,000-10,000 first guessed for both steps. About $20-35. Around a quarter of the reports sampled have dead links on PMC's site.*
 - [ ] **M.11b Older circulars and decisions by title only**; when one is among the best matches, its full text is read and indexed for next time, and the answer says it was found but not yet read.
 - [ ] **M.11c Department duties** drawn from the RTI s.4 disclosures, each with its page. *You: check the 36 summaries.*
 - [ ] **M.11d Schemes, projects and places in the graph**, only if M.09 showed that following links improves answers. *23 Dec: it did not, on questions that ordinary search already answers. Decide after M.11e.*

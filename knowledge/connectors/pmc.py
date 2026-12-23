@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Iterator
 from datetime import date, datetime
 from html.parser import HTMLParser
@@ -33,6 +34,7 @@ SITE = "https://www.pmc.gov.in/en"
 ISSUER = "Pune Municipal Corporation"
 PAGE_SIZE = 50
 PAUSE_SECONDS = 1.0
+MAX_FAILURES = 8  # requests of one page of a list
 MAX_LIST_PAGES = 400  # a stop, should the listing ever repeat itself
 
 # Orders about individual employees, by title.
@@ -56,11 +58,11 @@ def is_staffing(*titles: str | None) -> bool:
 
 # ---- reading the listing -----------------------------------------------------------
 
-def get_json(path: str, tries: int = 3) -> dict:
+def get_json(path: str, tries: int = 3, timeout: int = 60) -> dict:
     for attempt in range(1, tries + 1):
         try:
             request = urllib.request.Request(API + path, headers={"User-Agent": extract.USER_AGENT, "Accept": "application/json"})
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read())
         except urllib.error.HTTPError as err:
             if err.code < 500 or attempt == tries:
@@ -72,22 +74,47 @@ def get_json(path: str, tries: int = 3) -> dict:
     raise AssertionError("unreachable")
 
 
-def listing(kind: str) -> Iterator[dict]:
+def _entries(kind: str, lang: str, page: int, size: int = PAGE_SIZE, failures: list | None = None) -> tuple[list[dict], int, int]:
+    """(entries, pages in all, entries left out) of one page of a list. A broken entry makes the site
+    hang on the page that holds it, so a page that fails is read in smaller pieces and only that
+    entry is left out. Many failures mean the site is down: then the check fails."""
+    failures = [] if failures is None else failures
+    try:
+        data = get_json(f"/api/listing-api/{kind}?page_no={page}&limit={size}&order=desc&lang={lang}", tries=1, timeout=30 if size == PAGE_SIZE else 12)
+        return data.get("data", {}).get("nodes") or [], int(data.get("meta", {}).get("total_pages") or 0), 0
+    except (urllib.error.URLError, TimeoutError, OSError) as err:  # HTTPError is a URLError
+        failures.append(err)
+        if len(failures) > MAX_FAILURES or (isinstance(err, urllib.error.HTTPError) and err.code < 500):
+            raise
+    if size == 1:
+        return [], 0, 1
+    smaller = 10 if size > 10 else 1
+    parts, nodes, total, lost = size // smaller, [], 0, 0
+    for part in range((page - 1) * parts + 1, page * parts + 1):
+        time.sleep(PAUSE_SECONDS)
+        found, pages, missing = _entries(kind, lang, part, smaller, failures)
+        nodes += found
+        total, lost = max(total, -(-pages // parts)), lost + missing
+    return nodes, total, lost
+
+
+def listing(kind: str, skipped: Counter | None = None) -> Iterator[dict]:
     """Every entry of one type, newest first, with its Marathi title added as title_mr."""
     seen: set[str] = set()
     for page in range(1, MAX_LIST_PAGES + 1):
-        path = f"/api/listing-api/{kind}?page_no={page}&limit={PAGE_SIZE}&order=desc"
-        data = get_json(f"{path}&lang=en")
-        nodes = [n for n in data.get("data", {}).get("nodes") or [] if n.get("nid")]
+        nodes, total, lost = _entries(kind, "en", page)
+        nodes = [n for n in nodes if n.get("nid")]
+        if lost and skipped is not None:
+            skipped["the site did not answer"] += lost
         fresh = [n for n in nodes if n["nid"] not in seen]
         if not fresh:
             return
         time.sleep(PAUSE_SECONDS)
-        marathi = {n.get("nid"): n.get("title") for n in get_json(f"{path}&lang=mr").get("data", {}).get("nodes") or []}
+        marathi = {n.get("nid"): n.get("title") for n in _entries(kind, "mr", page)[0]}
         for node in fresh:
             seen.add(node["nid"])
             yield {**node, "title_mr": marathi.get(node["nid"])}
-        if page >= int(data.get("meta", {}).get("total_pages") or 0):
+        if page >= total:
             return
         time.sleep(PAUSE_SECONDS)
 
@@ -129,7 +156,7 @@ def _documents(kinds: dict[str, tuple[str, int]], *, dated: bool = False, by_dep
 
     def items() -> Iterator[Item]:
         for kind, (doc_type, authority) in kinds.items():
-            for node in listing(kind):
+            for node in listing(kind, out.skipped):
                 published = when(node.get("display_date"))
                 if oldest and published and published < oldest:
                     out.skipped["older than the start date"] += 1
@@ -237,7 +264,7 @@ def projects() -> Listing:
     out, wanted = Listing(()), wanted_departments()
 
     def items() -> Iterator[Item]:
-        for node in listing("projects_initiatives"):
+        for node in listing("projects_initiatives", out.skipped):
             department = graph.department("pmc", node.get("department"))
             slug = (node.get("url") or "").strip("/")
             if wanted and department not in wanted:

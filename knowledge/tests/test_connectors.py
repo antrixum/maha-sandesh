@@ -1,7 +1,9 @@
 """PMC connector (M.05): what is listed, left out and kept, from entries as PMC's API gives them."""
 import unittest
+from collections import Counter
 from datetime import date
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import setup_env  # noqa: F401
 import connectors  # noqa: E402
@@ -26,7 +28,7 @@ class Pmc(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def read(self, function, nodes: list[dict]):
-        with patch("connectors.pmc.listing", lambda kind: iter(nodes)):
+        with patch("connectors.pmc.listing", lambda kind, skipped=None: iter(nodes)):
             out = function()
             return list(out.items), dict(out.skipped)
 
@@ -65,8 +67,26 @@ class Pmc(unittest.TestCase):
 
     def test_the_listing_stops_when_a_page_repeats(self):
         page = {"meta": {"total_pages": 9}, "data": {"nodes": [node(1, "One")]}}
-        with patch("connectors.pmc.get_json", lambda path: page):
+        with patch("connectors.pmc.get_json", lambda path, **_: page):
             self.assertEqual(len(list(pmc.listing("circular"))), 1)
+
+    def test_an_entry_that_hangs_the_site_is_left_out_alone(self):
+        def get(path, **_):
+            asked = parse_qs(urlsplit(path).query)
+            page, size = int(asked["page_no"][0]), int(asked["limit"][0])
+            numbers = range((page - 1) * size + 1, min(page * size, 100) + 1)
+            if 57 in numbers:
+                raise TimeoutError
+            return {"meta": {"total_pages": -(-100 // size)}, "data": {"nodes": [node(n, f"No {n}") for n in numbers]}}
+        skipped = Counter()
+        with patch("connectors.pmc.get_json", get):
+            found = [int(n["nid"]) for n in pmc.listing("circular", skipped)]
+        self.assertEqual(found, [n for n in range(1, 101) if n != 57])
+        self.assertEqual(skipped, {"the site did not answer": 1})
+
+    def test_a_site_that_is_down_fails_the_check(self):
+        with patch("connectors.pmc.get_json", side_effect=TimeoutError), self.assertRaises(TimeoutError):
+            list(pmc.listing("circular"))
 
     def test_a_page_keeps_its_tables_readable(self):
         text = pmc.page_text("<p>Funding</p><table><tr><th>Source</th><th>Share</th></tr><tr><td><p>PMC</p></td><td>30%</td></tr></table><script>x()</script>")
