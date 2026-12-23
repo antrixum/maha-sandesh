@@ -14,10 +14,16 @@ Internal only: the API calls it, nginx never does.
   POST /sources/{id}     {"enabled"}: switch an outside source on (and check it now) or off (connectors/)
   POST /sources/{id}/check   look for new documents now; a source that is off is only counted
   POST /documents/{id}/remove   take it out of the chat; /pipeline/documents/{id}/run brings it back
+  GET /departments       the city departments a question can be limited to (Ask's picker, Settings)
+  GET /links             links between documents and departments or Acts: waiting for a person, or a
+                         random sample of those in use (?sample=true); how linking is going (links.py)
+  POST /documents/{id}/links   {"node", "relation", "review": "accepted" | "rejected"}: a person's decision
   GET /documents/{id}/file   our copy of a document's PDF (citations open it at the page)
-  POST /chat             {"question", "history", "ref"}: the same for the chat (C.13), as lines of
+  POST /chat             {"question", "history", "ref", "scope", "profile"}: the same for the chat (C.13), as lines of
                          JSON: {"type": "step", "step": "search|write|check|rewrite"} while it works,
                          then {"type": "answer", "answer": {..., "usage"}} or {"type": "error", "usage"}.
+                         scope = only this organisation or department ('pmc', 'pmc/water');
+                         profile = {"unit", "districts"}, what the person says of their work (search.asker).
                          usage = the AI calls it made, with their cost; all are logged with `ref`
 """
 import hmac
@@ -45,6 +51,7 @@ import pipeline
 import answer
 import connectors
 import graph
+import links
 import search
 from genai_client import describe_backend, gemini_configured
 
@@ -76,6 +83,7 @@ async def lifespan(_app: FastAPI):
     if config.INDEXER and config.DATABASE_URL and config.QDRANT_URL:
         worker.start()
         threading.Thread(target=_start_sources, name="connectors", daemon=True).start()
+        threading.Thread(target=links.run, args=(worker.stop,), name="links", daemon=True).start()
     yield
     worker.stop.set()  # a run in progress is canceled at its next stage
 
@@ -270,6 +278,28 @@ async def documents_remove(doc_id: str) -> dict:
         raise HTTPException(409, str(err)) from None
 
 
+@app.get("/departments", dependencies=[Depends(require_key)])
+async def departments_route() -> dict:
+    return {"organisations": await run_in_threadpool(graph.organisations)}
+
+
+@app.get("/links", dependencies=[Depends(require_key)])
+async def links_route(sample: bool = False, limit: int = 50) -> dict:
+    limit = max(1, min(limit, 200))
+    out = await run_in_threadpool(graph.links_to_review, "accepted" if sample else "waiting", limit, sample)
+    return {**out, **await run_in_threadpool(links.progress)}
+
+
+@app.post("/documents/{doc_id}/links", dependencies=[Depends(require_key)])
+async def links_review(doc_id: str, node: str = Body(..., embed=True, max_length=200), relation: str = Body(..., embed=True, max_length=20),
+                       review: str = Body(..., embed=True)) -> dict:
+    if review not in ("accepted", "rejected"):
+        raise HTTPException(400, "review must be accepted or rejected")
+    if not await run_in_threadpool(links.decide, _uuid(doc_id), node, relation, review):
+        raise HTTPException(404, "no such link")
+    return {"review": review}
+
+
 def _document_file(doc_id: str) -> tuple[Path, str] | None:
     with db.connection() as conn:
         row = conn.execute("SELECT storage_path, external_id FROM kb_documents WHERE id = %s AND removed_at IS NULL",
@@ -315,15 +345,19 @@ def _turns(history) -> list[dict]:
 
 @app.post("/chat", dependencies=[Depends(require_key)])
 async def chat_route(question: str = Body(..., embed=True, min_length=2, max_length=1000),
-                     history: list = Body([], embed=True), ref: str | None = Body(None, embed=True, max_length=100)):
+                     history: list = Body([], embed=True), scope: str | None = Body(None, embed=True, max_length=80),
+                     profile: dict | None = Body(None, embed=True), ref: str | None = Body(None, embed=True, max_length=100)):
     events: queue.Queue = queue.Queue()
     turns = _turns(history)
+    if scope and not await run_in_threadpool(graph.is_scope, scope):
+        raise HTTPException(400, "no such organisation or department")
 
     def run() -> None:
         tally = ai.Tally(ref)
         try:
             with ai.track(ref) as tally:
-                out = answer.answer(question.strip(), turns, progress=lambda step: events.put({"type": "step", "step": step}))
+                out = answer.answer(question.strip(), turns, progress=lambda step: events.put({"type": "step", "step": step}),
+                                    scope=scope, profile=profile)
             out["usage"] = usage_of(tally)
             events.put({"type": "answer", "answer": out})
         except Exception as err:  # noqa: BLE001 - the API records it and tells the person

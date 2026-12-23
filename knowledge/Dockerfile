@@ -5,7 +5,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    MALLOC_ARENA_MAX=2
 
 WORKDIR /app/knowledge
 
@@ -15,7 +16,7 @@ RUN pip install -r requirements.txt
 COPY knowledge/*.py ./
 COPY knowledge/connectors ./connectors
 COPY knowledge/seeds/*.json ./seeds/
-COPY knowledge/evals/run.py knowledge/evals/questions.json ./evals/
+COPY knowledge/evals/*.py knowledge/evals/*.json ./evals/
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app
 # Our copies of the original documents (C.04): the volume mahasandesh2-knowledge-files
 # is mounted here, and takes this folder's owner when it is first created.

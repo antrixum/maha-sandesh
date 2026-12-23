@@ -25,6 +25,8 @@ function api(req, res) {
   const authed = req.headers.authorization === `Bearer ${SESSION.token}`;
   const json = (status, body) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
   if (url.pathname === "/api/grs") return json(200, { grs: [] });
+  if (url.pathname === "/api/chat/departments") return json(200, { organisations: [{ id: "pmc", name: "Pune Municipal Corporation", name_mr: "पुणे महानगरपालिका",
+    departments: [{ id: "pmc/water", name: "Water Supply Department", name_mr: "पाणीपुरवठा विभाग" }] }] });
   const mine = { "/api/me": { user: USER }, "/api/chat/status": { available: true, code: null, message: null, used: 0, limit: 20, left: 20 },
     "/api/chat/conversations": { conversations: [] } }[url.pathname];
   if (mine) return authed ? json(200, mine) : json(401, { error: "Sign in" });
@@ -128,6 +130,12 @@ test("signed in: no page offers the sign-up form", async () => {
   assert.equal((await open(page, "/sign-in")).path, "/settings");
   assert.equal((await open(page, "/sign-in?next=/latest")).path, "/latest");
   assert.equal((await open(page, "/sign-in?next=//evil.test")).path, "/settings");
+
+  // Ask can be limited to a city's department, and Settings asks where they work (M.10, M.10b).
+  await open(page, "/");
+  assert.deepEqual(await page.locator("#chat-scope option").evaluateAll((o) => o.map((x) => x.value)), ["", "pmc", "pmc/water"]);
+  await open(page, "/settings");
+  assert.ok(await page.locator('#work-unit option[value="state/27"]').count());
 
   // The account menu: who is signed in, Settings, Sign out; Escape closes it.
   await open(page, "/latest");

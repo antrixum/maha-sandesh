@@ -105,6 +105,32 @@ test("a question, then a follow-up, is saved and can be reopened", { skip }, asy
   assert.equal(open.data.messages[1].answer.sources[0].page_from, 2);
 });
 
+test("a question can be limited to a department, and the conversation keeps it (M.10)", { skip }, async () => {
+  const { token } = await newUser();
+  const r = await call("POST", "/api/chat/ask", { token, body: { question: "How long for a new connection?", scope: "pmc/water" } });
+  assert.equal(asked.at(-1).scope, "pmc/water");
+  const id = r.events[0].conversation.id;
+  assert.equal((await call("GET", `/api/chat/conversations/${id}`, { token })).data.conversation.scope, "pmc/water");
+  await call("POST", "/api/chat/ask", { token, body: { question: "And elsewhere?", conversation_id: id, scope: null } });
+  assert.equal(asked.at(-1).scope, null);
+  assert.equal((await call("POST", "/api/chat/ask", { token, body: { question: "Bad scope", scope: "../x" } })).status, 400);
+});
+
+test("where someone works is sent only when given and left on, and never with who they are (M.10b)", { skip }, async () => {
+  const { phone, token } = await newUser();
+  const ask = async (body = {}) => { await call("POST", "/api/chat/ask", { token, body: { question: "Latest orders?", ...body } }); return asked.at(-1); };
+  assert.equal((await ask()).profile, null);
+  assert.equal((await call("POST", "/api/me/work", { token, body: { work_unit: "nonsense" } })).status, 400);
+  const saved = await call("POST", "/api/me/work", { token, body: { work_unit: "pmc/water" } });
+  assert.equal(saved.data.user.work_unit, "pmc/water");
+  const sent = await ask();
+  assert.deepEqual(sent.profile, { unit: "pmc/water", districts: [] });
+  assert.ok(!JSON.stringify(sent).includes(phone));
+  assert.equal((await ask({ everyone: true })).profile, null, "Search all departments");
+  await call("POST", "/api/me/work", { token, body: { personal_answers: false } });
+  assert.equal((await ask()).profile, null, "switched off");
+});
+
 test("every answer is traced to its passages, models, time and cost", { skip }, async () => {
   const { phone, token } = await newUser();
   const r = await call("POST", "/api/chat/ask", { token, body: { question: "And the scheme's end date?" } });

@@ -16,6 +16,10 @@ export interface PortalUser {
   has_password?: boolean;
   /** Confirmed by a WhatsApp code; only confirmed numbers get alerts. */
   phone_verified?: boolean;
+  /** Where they say they work ("state/27", "pmc/water", "public/citizen"), only to order Ask's results. */
+  work_unit?: string | null;
+  /** Off: Ask ignores where they work. */
+  personal_answers?: boolean;
 }
 
 export interface Session { token: string; user: PortalUser }

@@ -24,6 +24,12 @@ export interface ChatAnswer {
   note: string | null;
   claims: { text: string; sources: number[] }[];
   sources: ChatSource[];
+  /** What was searched: null = everything, "pmc", or one department ("pmc/water"). */
+  scope?: string | null;
+  /** The asker's own department came first among equally good matches. */
+  personal?: { unit: string; name: string; name_mr: string | null } | null;
+  /** City departments the sources concern, then ones those work with, and why. */
+  departments?: { id: string; name: string; name_mr: string | null; related: boolean; reason: string | null; works_with: string | null }[];
 }
 
 export type Rating = "helpful" | "wrong" | "missing";
@@ -37,7 +43,7 @@ export interface ChatMessage {
   feedback?: { rating: Rating; comment: string | null } | null;
 }
 
-export interface Conversation { id: string; title: string; created_at: string; updated_at: string }
+export interface Conversation { id: string; title: string; scope?: string | null; created_at: string; updated_at: string }
 
 export interface ChatStatus {
   available: boolean;
@@ -58,9 +64,9 @@ export type AskEvent =
   | { type: "error"; error: string; code: string; conversation_deleted?: boolean };
 
 export const STEP_TEXT: Record<Step, string> = {
-  search: "Searching the GRs…",
-  write: "Writing the answer from the GRs found…",
-  check: "Checking each statement against its GR…",
+  search: "Searching the documents…",
+  write: "Writing the answer from what was found…",
+  check: "Checking each statement against its source…",
   rewrite: "A statement was not supported. Writing the answer again…",
 };
 
@@ -68,7 +74,7 @@ export const STEP_TEXT: Record<Step, string> = {
  * Asks a question; calls onEvent for each line the API streams. A refusal before the
  * answer starts (not signed in, a limit, a busy person) throws ApiError with the API's data.
  */
-export async function ask(token: string, body: { question: string; conversation_id?: string }, onEvent: (e: AskEvent) => void): Promise<void> {
+export async function ask(token: string, body: { question: string; conversation_id?: string; scope: string | null; everyone?: boolean }, onEvent: (e: AskEvent) => void): Promise<void> {
   let res: Response;
   try {
     res = await fetch(apiUrl("/api/chat/ask"), {
@@ -112,10 +118,18 @@ export async function ask(token: string, body: { question: string; conversation_
   if (!ended) onEvent({ type: "error", code: "connection", error: "The answer did not arrive. Reopen this conversation in a minute: it may have been saved." });
 }
 
-/** "GR 202612…" or "Circular C-12" for a source. */
+const KIND: Record<string, string> = {
+  gr: "GR", act: "Act", rule: "Rules", charter: "Citizen charter", disclosure: "Disclosure", decision: "Committee decision", project: "Project",
+};
+/** What kind of document a source is: "GR", "Act", "Circular"… */
+export function sourceKind(s: Pick<ChatSource, "doc_type">): string {
+  const type = s.doc_type || "gr";
+  return KIND[type] ?? type.charAt(0).toUpperCase() + type.slice(1);
+}
+
+/** "GR 202612…" or "Circular C-12" for a source; an Act is known by its title, not by a number. */
 export function sourceLabel(s: Pick<ChatSource, "doc_type" | "gr_number">): string {
-  const kind = s.doc_type === "gr" || !s.doc_type ? "GR" : s.doc_type.charAt(0).toUpperCase() + s.doc_type.slice(1);
-  return `${kind} ${s.gr_number}`;
+  return s.doc_type === "act" || s.doc_type === "rule" ? sourceKind(s) : `${sourceKind(s)} ${s.gr_number}`;
 }
 
 export function pagesText(s: Pick<ChatSource, "page_from" | "page_to">): string {
@@ -130,6 +144,15 @@ export function sourceLink(s: ChatSource): string | null {
 }
 
 export const hasDevanagari = (text: string) => /[\u0900-\u097f]/.test(text);
+
+/** Example questions for Pune Municipal Corporation, answered fully in the run of 23 Dec 2026
+ *  (knowledge/evals/pmc_questions.json). Change them only for questions that pass. */
+export const PMC_EXAMPLES = [
+  { lang: "mr", label: "पुण्यात नवीन नळजोड", q: "पुणे महानगरपालिकेत नवीन नळजोड मिळण्यासाठी किती दिवस लागतात आणि अर्ज फी किती आहे?" },
+  { lang: "en", label: "Cutting a tree in Pune", q: "What deposit per tree does PMC take when it permits a tree to be cut down or transplanted?" },
+  { lang: "en", label: "Petrol pumps near junctions", q: "Who can relax the required distance of a petrol pump from a road junction under UDCPR?" },
+  { lang: "en", label: "Clearing old waste: PMC and the State", q: "How much old waste did PMC clear by biomining in the first phase, and what did the State approve for biomining on 14 December 2026?" },
+];
 
 /** Example questions the chat answered fully in the test run of 21 Dec 2026 (knowledge/evals): shown on
  *  the landing page (by their short label) and in the empty chat. Change them only for questions that pass. */

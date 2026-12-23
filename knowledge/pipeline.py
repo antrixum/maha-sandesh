@@ -41,6 +41,7 @@ import config
 import db
 import embedding
 import extract
+import graph
 import index
 import passages
 
@@ -337,7 +338,7 @@ def process(doc: dict, halt=lambda: False) -> str:
 def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url: str, path: str, checksum: str) -> int:
     """Replaces the document's pages and passages, in Postgres and the index together. Returns how many passages it replaced."""
     ids = [str(uuid.uuid4()) for _ in parts]  # new ids, so a re-index (reindex.py) sees the change
-    payload = index.payload({**doc, "doc_id": doc["id"]})
+    payload = index.payload({**doc, "doc_id": doc["id"], "nodes": graph.nodes_of(doc["id"])})
     with db.index_lock(), db.connection() as conn, conn.transaction():
         replaced = conn.execute("DELETE FROM kb_chunks WHERE doc_id = %s", (doc["id"],)).rowcount
         conn.execute("DELETE FROM kb_pages WHERE doc_id = %s", (doc["id"],))
@@ -352,7 +353,7 @@ def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url
         conn.execute(
             "UPDATE kb_documents SET title = %s, url = %s, storage_path = %s, checksum = %s, page_count = %s, "
             "index_status = 'indexed', index_error = NULL, indexed_at = now(), retrieved_at = now(), "
-            "processing_meta = processing_meta - 'trigger' - 'force' WHERE id = %s",
+            "processing_meta = processing_meta - 'trigger' - 'force' - 'links' WHERE id = %s",
             (title, url, path, checksum, len(pages), doc["id"]))
         # Qdrant last: if it fails, the transaction is rolled back and the old passages stay.
         index.ensure_collection()
@@ -460,6 +461,7 @@ def _work_thread(stop: threading.Event, wake: threading.Event, until_empty: bool
                 wake.set()  # there may be more: the threads waiting for work look too
                 _show(name, doc["external_id"])
                 process(doc, halt)
+                extract.release_memory()
                 _show(name)
             except Exception as err:  # noqa: BLE001 - shown on the admin page; the other threads go on
                 message = describe(err)

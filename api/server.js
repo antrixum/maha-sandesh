@@ -238,6 +238,9 @@ function toPublicUser(user) {
     has_password: Boolean(user.password_hash),
     // Confirmed by a WhatsApp code. Only confirmed numbers get alerts.
     phone_verified: Boolean(user.phone_verified_at),
+    // Where they say they work, only for ordering Ask's results (M.10b)
+    work_unit: user.work_unit || null,
+    personal_answers: user.personal_answers ?? true,
     updated_at: user.updated_at || null,
   };
 }
@@ -568,6 +571,27 @@ app.get("/api/me", requireUser, async (req, res) => {
   } catch (err) {
     console.error("me error:", err);
     res.status(500).json({ error: "Could not load your profile." });
+  }
+});
+
+// Where the person works, if they want Ask to put their department first (M.10b): a State department
+// ("state/27"), a city department ("pmc/water"), "public/citizen", or null for no answer.
+app.post("/api/me/work", requireUser, async (req, res) => {
+  const { work_unit: unit, personal_answers: on } = req.body || {};
+  if (unit !== undefined && unit !== null && !(typeof unit === "string" && /^(state\/\d{1,2}|public\/citizen|(?!state\/|public\/)[a-z0-9-]{1,30}\/[a-z0-9-]{1,50})$/.test(unit))) {
+    return res.status(400).json({ error: "Choose a department from the list." });
+  }
+  if (on !== undefined && typeof on !== "boolean") return res.status(400).json({ error: "personal_answers must be true or false." });
+  if (unit === undefined && on === undefined) return res.status(400).json({ error: "Nothing to change." });
+  try {
+    const [user] = await query(
+      `UPDATE users SET work_unit = CASE WHEN $2 THEN $3 ELSE work_unit END, personal_answers = coalesce($4, personal_answers)
+       WHERE phone = $1 RETURNING *`, [req.userPhone, unit !== undefined, unit ?? null, on ?? null]);
+    if (!user) return res.status(404).json({ error: "Profile not found.", code: "not_found" });
+    res.json({ success: true, user: toPublicUser(user) });
+  } catch (err) {
+    console.error("work error:", err);
+    res.status(500).json({ error: "Could not save that." });
   }
 });
 
@@ -1152,7 +1176,7 @@ async function knowledgeProxy(req, res, method, pathname) {
     return res.status(503).json({ error: "The knowledge service is not set up on the API (KNOWLEDGE_URL / KNOWLEDGE_API_KEY)." });
   }
   const url = new URL(KNOWLEDGE_URL + pathname);
-  for (const key of ["status", "before", "limit", "source", "q", "offset"]) {
+  for (const key of ["status", "before", "limit", "source", "q", "offset", "sample"]) {
     if (typeof req.query[key] === "string" && req.query[key]) url.searchParams.set(key, req.query[key]);
   }
   try {
@@ -1181,6 +1205,10 @@ app.get("/api/admin/pipeline", verifyAdminSession, (req, res) => knowledgeProxy(
 // Admin Knowledge page (C.17): documents by source and status, uploads, removal.
 app.get("/api/admin/knowledge", verifyAdminSession, (req, res) => knowledgeProxy(req, res, "GET", "/documents"));
 app.post(/^\/api\/admin\/knowledge\/documents\/[0-9a-f-]{36}\/remove$/, verifyAdminSession,
+  (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin\/knowledge/, "")));
+// Links between documents and departments or Acts (M.08): the ones waiting for a person, and their decision.
+app.get("/api/admin/knowledge/links", verifyAdminSession, (req, res) => knowledgeProxy(req, res, "GET", "/links"));
+app.post(/^\/api\/admin\/knowledge\/documents\/[0-9a-f-]{36}\/links$/, verifyAdminSession,
   (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin\/knowledge/, "")));
 // Outside sources (M.08b): switch one on or off, or check it for new documents now.
 app.post(/^\/api\/admin\/knowledge\/sources\/[a-z0-9-]{1,60}(\/check)?$/, verifyAdminSession, (req, res) => {

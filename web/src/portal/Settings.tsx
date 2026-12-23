@@ -8,6 +8,7 @@ import { useTitle } from "../lib/useTitle";
 import { Account } from "./Account";
 import { choicesFromUser, estimate, ownIntents } from "./choices";
 import { deptName, grDate, translatePath } from "./format";
+import { WorkSelect, type Work } from "./departments";
 import { usePortal } from "./PortalContext";
 import type { Gr, PortalUser } from "./types";
 
@@ -110,8 +111,40 @@ function Alerts({ user }: { user: PortalUser }) {
           <div><button className="link-btn" type="button" style={{ color: "var(--bad-ink)" }} onClick={deleteProfile}>Delete my profile</button></div>
         </section>
       </div>
+      <Workplace user={user} />
       <Account user={user} />
     </div>
+  );
+}
+
+/** Where they work, so that Ask puts their department first when a question names none (M.10b). */
+function Workplace({ user }: { user: PortalUser }) {
+  const { authed, updateUser, toast } = usePortal();
+  const [busy, setBusy] = useState(false);
+  const on = user.personal_answers !== false;
+  async function save(change: Work, done: string) {
+    setBusy(true);
+    try {
+      updateUser((await authed<{ user: PortalUser }>("/api/me/work", { method: "POST", body: change })).user);
+      toast(done);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401)) toast(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel panel-pad stack workplace" aria-labelledby="work-h">
+      <h2 id="work-h" className="h2"><Icon name="building" size={20} />Your work and Ask</h2>
+      <label className="small" htmlFor="work-unit">Which department or office do you work in? (optional)</label>
+      <WorkSelect id="work-unit" value={user.work_unit ?? null} disabled={busy} describedBy="work-note"
+        onChange={(unit) => void save({ work_unit: unit }, unit ? "Saved. Ask uses it from your next question." : "Removed.")} />
+      <p id="work-note" className="tiny muted">When a question names no department, Ask puts yours first among equally good matches. It hides nothing. Only the department is sent to the AI, never your name or number. Your alerts are not affected.</p>
+      {user.work_unit && (
+        <label className="small row-wrap gap-8"><input type="checkbox" checked={on} disabled={busy}
+          onChange={(e) => void save({ personal_answers: e.target.checked }, e.target.checked ? "Ask will use where you work." : "Ask will answer you as it answers anyone.")} />Use this when I ask questions</label>
+      )}
+    </section>
   );
 }
 

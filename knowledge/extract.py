@@ -9,6 +9,7 @@ exact. Scanned PDFs have no text layer and take the same OCR path.
 
 The result goes to kb_pages, so splitting again never repeats paid OCR.
 """
+import ctypes
 import hashlib
 import logging
 import re
@@ -252,6 +253,16 @@ def clean(text: str) -> str:
 
 
 # ---- the whole document -------------------------------------------------------
+
+def release_memory() -> None:
+    """Gives freed memory back to the system: after a long scanned document the service otherwise
+    keeps hundreds of MB, and the next one can push it past its container's limit."""
+    fitz.TOOLS.store_shrink(100)
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):  # not Linux with glibc
+        pass
+
 
 def open_pdf(data: bytes) -> fitz.Document:
     try:

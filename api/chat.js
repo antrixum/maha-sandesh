@@ -10,6 +10,9 @@ const QUESTION_MAX = 1000;
 const ANSWER_TIMEOUT_MS = 240_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const SCOPE = /^[a-z0-9-]{1,30}(\/[a-z0-9-]{1,50})?$/; // an organisation or one of its departments, as in kg_nodes
+const DEPARTMENTS_CACHE_MS = 10 * 60_000;
+
 const STATUSES = new Set(["answered", "partial", "no_evidence"]);
 const RATINGS = new Set(["helpful", "wrong", "missing"]);
 const COMMENT_MAX = 2000;
@@ -27,6 +30,12 @@ export function storedAnswer(out) {
     status: out.status,
     lang: out.lang,
     note: out.note || null,
+    // What was searched, whose department came first, and the departments the sources concern (M.10)
+    scope: out.scope || null,
+    personal: out.personal || null,
+    departments: (out.departments || []).map((d) => ({
+      id: d.id, name: d.name, name_mr: d.name_mr || null, related: Boolean(d.related), reason: d.reason || null, works_with: d.works_with || null,
+    })),
     claims: (out.claims || []).map((c) => ({ text: String(c.text), sources: (c.sources || []).map(Number) })),
     sources: (out.sources || []).map((s) => ({
       n: s.n, passage_id: s.passage_id, doc_id: s.doc_id || null, doc_type: s.doc_type || "gr",
@@ -72,6 +81,13 @@ async function readLines(body, onEvent) {
 export function nextIstMidnight(now = Date.now()) {
   const ist = now + 330 * 60_000;
   return new Date(Math.floor(ist / 86_400_000 + 1) * 86_400_000 - 330 * 60_000);
+}
+
+/** What the person says about their work, for ordering Ask's results (M.09b): only when they answered
+ *  and left it on. Never a name or number. */
+export function askProfile(user) {
+  if (!user?.work_unit || user.personal_answers === false) return null;
+  return { unit: user.work_unit, districts: user.preferred_districts || [] };
 }
 
 export function registerChat(app, { query, requireUser, verifyAdminSession, knowledgeUrl, knowledgeKey }) {
@@ -178,7 +194,7 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
 
   async function ownConversation(id, phone) {
     if (!UUID.test(String(id || ""))) return null;
-    const [row] = await query("SELECT id, title, created_at, updated_at FROM chat_conversations WHERE id = $1 AND phone = $2", [id, phone]);
+    const [row] = await query("SELECT id, title, scope, created_at, updated_at FROM chat_conversations WHERE id = $1 AND phone = $2", [id, phone]);
     return row || null;
   }
 
@@ -206,10 +222,29 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     }
   });
 
+  // The departments a question can be limited to, and people can say they work in. Public: the
+  // sign-up page asks too.
+  let departments = { at: 0, data: null };
+  app.get("/api/chat/departments", async (_req, res) => {
+    try {
+      if (!departments.data || Date.now() - departments.at > DEPARTMENTS_CACHE_MS) {
+        if (!knowledgeReady()) return res.status(503).json({ error: "Departments are not available right now." });
+        const upstream = await fetch(`${knowledgeUrl}/departments`, { headers: { "X-Knowledge-Key": knowledgeKey }, signal: AbortSignal.timeout(8000) });
+        if (!upstream.ok) throw new Error(`knowledge service answered ${upstream.status}`);
+        departments = { at: Date.now(), data: await upstream.json() };
+      }
+      res.setHeader("Cache-Control", "public, max-age=600");
+      res.json({ organisations: departments.data.organisations || [] });
+    } catch (err) {
+      console.error("departments error:", err.message || err);
+      res.status(502).json({ error: "Departments could not be loaded." });
+    }
+  });
+
   app.get("/api/chat/conversations", requireUser, async (req, res) => {
     try {
       const rows = await query(
-        `SELECT id, title, created_at, updated_at FROM chat_conversations WHERE phone = $1
+        `SELECT id, title, scope, created_at, updated_at FROM chat_conversations WHERE phone = $1
          ORDER BY updated_at DESC LIMIT 200`, [req.userPhone]);
       res.setHeader("Cache-Control", "no-store");
       res.json({ conversations: rows });
@@ -358,6 +393,8 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     const question = typeof req.body?.question === "string" ? req.body.question.trim() : "";
     if (question.length < 2) return res.status(400).json({ error: "Type a question first.", code: "empty" });
     if (question.length > QUESTION_MAX) return res.status(400).json({ error: `Questions can be up to ${QUESTION_MAX} characters.`, code: "too_long" });
+    const scope = req.body?.scope || null; // null: every source
+    if (scope !== null && (typeof scope !== "string" || !SCOPE.test(scope))) return res.status(400).json({ error: "Choose where to search again.", code: "scope" });
     const phone = req.userPhone;
     if (busy.has(phone)) return res.status(409).json({ error: "Your last question is still being answered. Please wait for it.", code: "busy" });
     let allowed;
@@ -374,18 +411,23 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     }
     busy.add(phone);
     try {
-      await answerQuestion(req, res, phone, question, allowed);
+      await answerQuestion(req, res, phone, question, allowed, scope);
     } finally {
       busy.delete(phone);
     }
   });
 
-  async function answerQuestion(req, res, phone, question, allowed) {
+  async function answerQuestion(req, res, phone, question, allowed, scope) {
     let conversation;
     let history = [];
     let created = false;
     let asked;
+    let profile = null;
     try {
+      if (req.body?.everyone !== true) { // "Search all departments": this once, as anyone
+        const [user] = await query("SELECT work_unit, personal_answers, preferred_districts FROM users WHERE phone = $1", [phone]);
+        profile = askProfile(user);
+      }
       if (req.body?.conversation_id) {
         conversation = await ownConversation(req.body.conversation_id, phone);
         if (!conversation) return res.status(404).json({ error: "That conversation was not found. It may have been deleted." });
@@ -398,13 +440,14 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
         }
       } else {
         [conversation] = await query(
-          "INSERT INTO chat_conversations (phone, title) VALUES ($1, $2) RETURNING id, title, created_at, updated_at", [phone, titleOf(question)]);
+          "INSERT INTO chat_conversations (phone, title, scope) VALUES ($1, $2, $3) RETURNING id, title, scope, created_at, updated_at", [phone, titleOf(question), scope]);
         created = true;
       }
       [asked] = await query(
         "INSERT INTO chat_messages (conversation_id, role, text) VALUES ($1, 'user', $2) RETURNING id, role, text, created_at",
         [conversation.id, question]);
-      await query("UPDATE chat_conversations SET updated_at = now() WHERE id = $1", [conversation.id]);
+      await query("UPDATE chat_conversations SET updated_at = now(), scope = $2 WHERE id = $1", [conversation.id, scope]);
+      conversation.scope = scope;
     } catch (err) {
       console.error("chat ask error:", err);
       if (created && conversation) await query("DELETE FROM chat_conversations WHERE id = $1", [conversation.id]).catch(() => {});
@@ -432,7 +475,7 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
       const upstream = await fetch(`${knowledgeUrl}/chat`, {
         method: "POST",
         headers: { "X-Knowledge-Key": knowledgeKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ question, history, ref: `chat:${asked.id}` }),
+        body: JSON.stringify({ question, history, scope, profile, ref: `chat:${asked.id}` }),
         signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
       });
       if (!upstream.ok || !upstream.body) throw new Error(`knowledge service answered ${upstream.status}`);
@@ -471,7 +514,8 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
         `INSERT INTO chat_audit (phone, conversation_id, question_id, answer_id, status, asked, searched, found_grs, passage_ids,
                                  cited_grs, rewritten, dropped, models, prompts, input_tokens, output_tokens, cost_usd, latency_ms)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid[], $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
-        [phone, conversation.id, asked.id, reply.id, result.status, result.asked || question, result.searched || null,
+        [phone, conversation.id, asked.id, reply.id, result.status, result.asked || question,
+          result.searched ? { ...result.searched, scope: result.scope || null, personal: result.personal?.unit || null } : null,
           result.found_grs || [], answer.sources.map((s) => s.passage_id).filter((id) => UUID.test(String(id))),
           [...new Set(answer.sources.map((s) => s.gr_number))], Boolean(result.rewritten), (result.dropped || []).length,
           usage.models || {}, usage.prompts || [], usage.input_tokens ?? null, usage.output_tokens ?? null,

@@ -36,6 +36,7 @@ FILTERS = {
     "departments": q.PayloadSchemaType.INTEGER,
     "districts": q.PayloadSchemaType.KEYWORD,
     "published_at": q.PayloadSchemaType.DATETIME,
+    "nodes": q.PayloadSchemaType.KEYWORD,  # knowledge graph: 'pmc', 'pmc/water' (graph.nodes_of)
 }
 
 
@@ -98,6 +99,10 @@ def ensure_collection() -> None:
     """Creates the first collection and its alias; does nothing if they exist."""
     db = client()
     if any(a.alias_name == COLLECTION for a in db.get_aliases().aliases):
+        have = db.get_collection(COLLECTION).payload_schema
+        for field_name, schema in FILTERS.items():  # a filter added since the collection was made
+            if field_name not in have:
+                db.create_payload_index(COLLECTION, field_name, field_schema=schema)
         return
     first = f"{COLLECTION}_v1"
     if not db.collection_exists(first):
@@ -162,7 +167,7 @@ def payload(doc: dict, lang: str | None = None) -> dict:
         "doc_id": str(doc["doc_id"]), "source_id": doc["source_id"], "external_id": doc["external_id"],
         "pillar": doc["pillar"], "doc_type": doc["doc_type"], "status": doc["status"],
         "lang": lang or doc.get("lang"), "departments": list(doc.get("departments") or []),
-        "districts": list(doc.get("districts") or []),
+        "districts": list(doc.get("districts") or []), "nodes": list(doc.get("nodes") or []),
         "published_at": published.isoformat() if isinstance(published, date) else published,
     }
 
@@ -182,6 +187,12 @@ def put(passages: list[Passage], collection: str = COLLECTION) -> None:
     ])
 
 
+def set_nodes(doc_id: str, nodes: list[str], collection: str = COLLECTION) -> None:
+    """Changes what a document's points can be filtered by, without embedding them again."""
+    client().set_payload(collection, {"nodes": nodes}, wait=True, points=q.FilterSelector(
+        filter=q.Filter(must=[q.FieldCondition(key="doc_id", match=q.MatchValue(value=doc_id))])))
+
+
 def remove_document(doc_id: str, collection: str = COLLECTION) -> None:
     client().delete(collection, wait=True, points_selector=q.FilterSelector(
         filter=q.Filter(must=[q.FieldCondition(key="doc_id", match=q.MatchValue(value=doc_id))])))
@@ -195,6 +206,7 @@ class Filters:
     doc_types: list[str] = field(default_factory=list)
     external_ids: list[str] = field(default_factory=list)
     statuses: list[str] = field(default_factory=list)
+    nodes: list[str] = field(default_factory=list)  # any of these organisations or departments
     published_from: date | None = None
     published_to: date | None = None
 
@@ -203,7 +215,7 @@ class Filters:
             q.FieldCondition(key=key, match=q.MatchAny(any=values))
             for key, values in (
                 ("departments", self.departments), ("source_id", self.source_ids), ("doc_type", self.doc_types),
-                ("external_id", self.external_ids), ("status", self.statuses),
+                ("external_id", self.external_ids), ("status", self.statuses), ("nodes", self.nodes),
             ) if values
         ]
         if self.districts:

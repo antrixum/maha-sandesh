@@ -13,6 +13,7 @@ import time
 
 import db
 import embedding
+import graph
 import index
 
 BATCH = 64
@@ -44,8 +45,9 @@ def fill(collection: str, ids: list[str], say=print) -> None:
     started = time.monotonic()
     for start in range(0, len(ids), BATCH):
         rows = chunk_rows(ids[start:start + BATCH])
+        nodes = {doc_id: graph.nodes_of(doc_id) for doc_id in {r["doc_id"] for r in rows}}
         vectors = embedding.passages([embedding.passage_text(r["title"], r["section"], r["text"]) for r in rows], ref="reindex")
-        index.put([index.Passage(r["id"], r["text"], v, index.payload(r, r["chunk_lang"])) for r, v in zip(rows, vectors)], collection)
+        index.put([index.Passage(r["id"], r["text"], v, index.payload({**r, "nodes": nodes[r["doc_id"]]}, r["chunk_lang"])) for r, v in zip(rows, vectors)], collection)
         done = min(start + BATCH, len(ids))
         say(f"  {done}/{len(ids)} passages, {time.monotonic() - started:.0f} s")
 

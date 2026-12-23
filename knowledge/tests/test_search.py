@@ -116,6 +116,32 @@ class Search(unittest.TestCase):
         self.assertEqual(self.grs(out), [GR_A, GR_B, GR_C])
         self.assertIn("Not understood", out["understood"]["note"])
 
+    def test_a_scope_filters_every_search_and_keeps_the_organisations_laws(self):
+        search.search("connection fee", scope="pmc/water")
+        for s in self.searches:
+            law = s["filters"].doc_types == list(search.KINDS["law"][0])
+            self.assertEqual(s["filters"].nodes, ["pmc"] if law else ["pmc/water"])
+
+    def test_the_askers_department_comes_first_among_equals_only_when_none_is_named(self):
+        self.scores = {1: 1, 2: 1, 3: 1, 4: 1, 5: 1}
+        me = {"unit": "state/49"}
+        self.assertEqual(self.grs(search.search("latest orders"))[0], GR_A)
+        out = search.search("latest orders", profile=me)
+        self.assertEqual(self.grs(out)[0], GR_C)
+        self.assertEqual(out["personal"]["unit"], "state/49")
+        self.assertEqual({r["gr_number"] for r in out["results"]}, {GR_A, GR_B, GR_C})  # nothing is hidden
+        self.understood["names_department"] = True
+        named = search.search("latest orders of Urban Development", profile=me)
+        self.assertEqual(self.grs(named)[0], GR_A)
+        self.assertIsNone(named["personal"])
+
+    def test_one_good_match_of_the_askers_department_is_kept(self):
+        r = [{"doc_id": x, "mine": x == "d"} for x in "abcd"]
+        kept = search._keep_mine([(x, 3.0) for x in r[:3]] + [(r[3], 2.0)], 3)
+        self.assertEqual([x["doc_id"] for x, _ in kept], ["a", "b", "d", "c"])
+        poor = [(x, 3.0) for x in r[:3]] + [(r[3], 1.0)]
+        self.assertEqual(search._keep_mine(poor, 3), poor)  # not a match that only shares the topic
+
     def test_limit(self):
         self.assertEqual(len(search.search("anything", limit=2)["results"]), 2)
 

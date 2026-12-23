@@ -1,0 +1,26 @@
+{
+  "about": "M.09b: vague questions asked by different people, and questions that name a department. Scored by evals/personal.py.",
+  "people": [
+    {"who": "Water Resources (irrigation) officer", "unit": "state/27"},
+    {"who": "PMC water engineer", "unit": "pmc/water"},
+    {"who": "Citizen", "unit": "public/citizen"}
+  ],
+  "vague": [
+    "Which funds were released this month?",
+    "Which officers were transferred or promoted recently?",
+    "What new works or schemes have been approved?",
+    "निधी वितरणाबाबत नवीन आदेश कोणते आहेत?",
+    "What are the latest orders I should know about?",
+    "अलीकडे कोणत्या समित्या स्थापन झाल्या?",
+    "Who has the power to approve expenditure?",
+    "आस्थापनेवरील पदांबाबत नवीन निर्णय काय आहेत?",
+    "What instructions were issued about machinery and equipment?",
+    "What is the time limit for giving permissions?"
+  ],
+  "named": [
+    "Which posts did the Public Health Department decide on this month?",
+    "What did the Social Justice Department change in the Swadhar Yojana?",
+    "What does PMC's Solid Waste Management department fine people for?",
+    "नगर विकास विभागाने अनधिकृत होर्डिंगबाबत काय आदेश दिले?"
+  ]
+}

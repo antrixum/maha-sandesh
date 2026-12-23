@@ -5,6 +5,7 @@ import { DEPARTMENTS, DEPT_BY_CODE, DIVISIONS, ROLE_BY_ID, ROLES, TOPIC_IDS, TOP
 import { ApiError, errorText, request } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 import { addRole, editableChoices, effectiveIntents, estimate, freshChoices, ownIntents, removeRole, toggled, toPreferences, type Choices } from "./choices";
+import { WorkSelect } from "./departments";
 import { CodeInput, FieldError, ResendCode } from "./fields";
 import { mask } from "./format";
 import { lockSignIn } from "./lock";
@@ -28,6 +29,7 @@ function ChooseForm({ signup }: { signup: boolean }) {
   // Signed in straight after a password sign-up, choices made for a role (?role= on /alerts) wait in the draft.
   const [s, set] = useState<Choices>(() => (session ? signupDraft.current ?? editableChoices(session.user ?? {}) : signupDraft.current ?? freshChoices()));
   useEffect(() => { if (session) signupDraft.current = null; }, [session, signupDraft]); // used once
+  const [work, setWork] = useState<string | null>(session?.user?.work_unit ?? null);
   const [deptError, setDeptError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,6 +68,9 @@ function ChooseForm({ signup }: { signup: boolean }) {
     try {
       const data = await authed<{ user: PortalUser }>("/api/preferences", { method: "POST", body: toPreferences(s) });
       updateUser(data.user);
+      if (signup && work) { // only orders Ask's results: a failure here must not hold up the alerts
+        await authed<{ user: PortalUser }>("/api/me/work", { method: "POST", body: { work_unit: work } }).then((d) => updateUser(d.user), () => undefined);
+      }
       toast("Saved. Your alerts follow these choices from now on.");
       navigate("/settings");
     } catch (err) {
@@ -144,6 +149,17 @@ function ChooseForm({ signup }: { signup: boolean }) {
               <span className="small muted">Leaves out routine typo corrections and date extensions to earlier GRs. Recommended.</span>
             </label>
           </section>
+
+          {signup && (
+            <section className="panel block" aria-labelledby="work-h">
+              <div>
+                <h2 id="work-h" className="section-title"><Icon name="building" size={18} />Where do you work? (optional)</h2>
+                <p className="section-sub">Helps Ask, not your alerts: when your question names no department, yours comes first. You can change it or turn it off in Settings.</p>
+              </div>
+              <label className="sr-only" htmlFor="work-unit">Which department or office do you work in?</label>
+              <WorkSelect id="work-unit" value={work} onChange={setWork} />
+            </section>
+          )}
 
           <FieldError>{error}</FieldError>
           <div className="actions">

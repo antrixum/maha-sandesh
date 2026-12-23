@@ -4,6 +4,7 @@ import { apiUrl, errorText } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 import { useConsole } from "./ConsoleContext";
 import { count, fmtDateTime, fmtTime, plural } from "./format";
+import { LinksCard } from "./Links";
 import { loadAdminSession, SessionExpired } from "./session";
 import { EmptyState, ErrorState, Kpi, SearchBox, Skeleton } from "./ui";
 
@@ -167,6 +168,8 @@ export function KnowledgePage() {
               </table>
             </div>
           </section>
+
+          <LinksCard />
 
           <section className="card flush" aria-labelledby="docs-h">
             <div className="toolbar">

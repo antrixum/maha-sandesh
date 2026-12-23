@@ -522,6 +522,16 @@
   .chat-compose { position: sticky; bottom: 0; background: var(--page); padding: 10px 0 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); }
   .chat-compose .notice { margin: 0; }
   .chat-compose p.tiny { margin: 0; }
+  .chat-scope { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chat-scope .input { width: auto; flex: 0 1 420px; min-width: 0; max-width: 100%; height: 36px; padding: 4px 8px; font-size: 14px; }
+  .chat-basis { display: flex; gap: 4px 12px; flex-wrap: wrap; margin: 0; }
+  .kind { display: inline-block; margin-right: 3px; padding: 0 6px; border-radius: 4px; background: var(--navy-tint); color: var(--navy); font-weight: 600; }
+  .chat-depts { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .chat-depts p, .chat-depts ul { margin: 0; }
+  .chat-depts ul { padding-left: 18px; }
+  .workplace { gap: 8px; margin-top: 16px; }
+  .workplace .input { max-width: 520px; }
+  .workplace p { margin: 0; }
   .chat-compose-row { display: flex; gap: 10px; align-items: flex-end; }
   .chat-input { height: auto; min-height: 56px; max-height: 200px; padding: 10px 12px; resize: vertical; line-height: 1.45; }
 

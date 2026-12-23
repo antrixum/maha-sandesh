@@ -4,16 +4,17 @@ import { Icon } from "../components/Icon";
 import { ApiError, errorText } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 import {
-  ask, EXAMPLES, hasDevanagari, pagesText, sourceLabel, sourceLink, STEP_TEXT,
+  ask, EXAMPLES, hasDevanagari, pagesText, PMC_EXAMPLES, sourceKind, sourceLabel, sourceLink, STEP_TEXT,
   type ChatAnswer, type ChatMessage, type ChatSource, type ChatStatus, type Conversation, type Rating, type Step,
 } from "./chatApi";
+import { unitName, useOrganisations, type Organisation } from "./departments";
 import { ASK_DRAFT_KEY, Landing } from "./Landing";
 import { usePortal } from "./PortalContext";
 
 const QUESTION_MAX = 1000;
 const CAVEAT = {
-  en: "Check the GR itself before official use. A newer GR may have changed this: the chat does not yet know which GRs replace others.",
-  mr: "अधिकृत वापरापूर्वी मूळ शासन निर्णय तपासा. नंतरच्या शासन निर्णयाने यात बदल झालेला असू शकतो: कोणता शासन निर्णय कोणता बदलतो हे चॅटला अजून माहीत नाही.",
+  en: "Check the document itself before official use. A newer one may have changed this: Ask does not yet know which documents replace others.",
+  mr: "अधिकृत वापरापूर्वी मूळ दस्तऐवज तपासा. नंतरच्या दस्तऐवजाने यात बदल झालेला असू शकतो: कोणता दस्तऐवज कोणता बदलतो हे Ask ला अजून माहीत नाही.",
 };
 
 export function Chat() {
@@ -38,6 +39,8 @@ function ChatApp({ token }: { token: string }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState("");
   const [text, setText] = useState("");
+  const [scope, setScope] = useState<string | null>(null); // where to search; kept with each conversation
+  const orgs = useOrganisations();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [viewing, setViewing] = useState<{ source: ChatSource; lang: string } | null>(null);
   const streamed = useRef<string | null>(null); // a conversation whose messages came from the stream
@@ -71,15 +74,15 @@ function ChatApp({ token }: { token: string }) {
   useEffect(() => {
     setHistoryOpen(false);
     setError("");
-    if (!id) { setMessages([]); setLoadError(""); return undefined; }
+    if (!id) { setMessages([]); setLoadError(""); setScope(null); return undefined; }
     if (streamed.current === id) return undefined; // already shown as it was answered
     streamed.current = null;
     let stale = false;
     setLoading(true);
     setMessages([]);
     setLoadError("");
-    authed<{ messages: ChatMessage[] }>(`/api/chat/conversations/${id}`)
-      .then((data) => { if (!stale) setMessages(data.messages); })
+    authed<{ conversation: Conversation; messages: ChatMessage[] }>(`/api/chat/conversations/${id}`)
+      .then((data) => { if (!stale) { setMessages(data.messages); setScope(data.conversation.scope ?? null); } })
       .catch((err) => { if (!stale) setLoadError(err instanceof ApiError && err.status === 404 ? "This conversation was not found. It may have been deleted." : errorText(err)); })
       .finally(() => { if (!stale) setLoading(false); });
     return () => { stale = true; };
@@ -89,7 +92,7 @@ function ChatApp({ token }: { token: string }) {
     end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [messages.length, pending?.step, pending?.question]);
 
-  async function send(question: string) {
+  async function send(question: string, everyone = false) {
     const q = question.trim();
     if (pending || q.length < 2) return;
     setError("");
@@ -97,7 +100,7 @@ function ChatApp({ token }: { token: string }) {
     setText("");
     const before = messages;
     try {
-      await ask(token, { question: q, ...(id ? { conversation_id: id } : {}) }, (event) => {
+      await ask(token, { question: q, scope, ...(everyone ? { everyone } : {}), ...(id ? { conversation_id: id } : {}) }, (event) => {
         if (event.type === "start") {
           setStatus((s) => (s ? { ...s, left: event.left, used: s.used + 1 } : s));
           setPending((p) => p && { ...p, started: true });
@@ -191,12 +194,13 @@ function ChatApp({ token }: { token: string }) {
         </div>
 
         <div className="chat-thread" aria-live="polite">
-          {!id && !pending && <Welcome onPick={(q) => { setText(q); input.current?.focus(); }} />}
+          {!id && !pending && <Welcome orgs={orgs} scope={scope} onPick={(q) => { setText(q); input.current?.focus(); }} />}
           {loading && <p className="muted small">Loading the conversation…</p>}
           {loadError && <p className="notice notice-bad" role="alert"><Icon name="alertRound" />{loadError}</p>}
-          {messages.map((m) => (m.role === "user"
+          {messages.map((m, i) => (m.role === "user"
             ? <div key={m.id} className="chat-q" lang={hasDevanagari(m.text) ? "mr" : undefined}>{m.text}</div>
-            : <Answer key={m.id} message={m} onCite={(source, lang) => setViewing({ source, lang })} />))}
+            : <Answer key={m.id} message={m} orgs={orgs} onCite={(source, lang) => setViewing({ source, lang })}
+                onEveryone={i === messages.length - 1 && !pending && !blocked && messages[i - 1]?.role === "user" ? () => void send(messages[i - 1].text, true) : undefined} />))}
           {pending && (
             <>
               {!pending.started && <div className="chat-q" lang={hasDevanagari(pending.question) ? "mr" : undefined}>{pending.question}</div>}
@@ -209,6 +213,7 @@ function ChatApp({ token }: { token: string }) {
         <form className="chat-compose" onSubmit={submit}>
           {error && <p className="notice notice-bad" role="alert"><Icon name="alertRound" /><span>{error}</span></p>}
           {blocked && !error && <p className="notice notice-warn" role="status"><Icon name="clock" /><span>{blocked}</span></p>}
+          {orgs && orgs.length > 0 && <ScopePicker orgs={orgs} value={scope} onChange={setScope} disabled={!!pending} />}
           <div className="chat-compose-row">
             <label className="sr-only" htmlFor="chat-q">{id ? "Ask a follow-up question" : "Your question"}</label>
             <textarea id="chat-q" ref={input} className="input chat-input" rows={2} maxLength={QUESTION_MAX} value={text}
@@ -228,25 +233,77 @@ function ChatApp({ token }: { token: string }) {
   );
 }
 
-function Welcome({ onPick }: { onPick: (q: string) => void }) {
+/** Where to search: everything, one organisation, or one of its departments. */
+function ScopePicker({ orgs, value, onChange, disabled }: { orgs: Organisation[]; value: string | null; onChange: (scope: string | null) => void; disabled: boolean }) {
   return (
-    <div className="chat-welcome">
-      <p className="page-lead">Ask a question in English or Marathi. The answer is written only from official Maharashtra government documents (today, mainly Government Resolutions, GRs), and each statement cites the document and page it comes from. You can ask follow-up questions.</p>
-      <p className="small muted">For example:</p>
-      <ul className="chat-examples">
-        {EXAMPLES.map((e) => <li key={e.q}><button type="button" className="link-btn" lang={e.lang} onClick={() => onPick(e.q)}>{e.q}</button></li>)}
-      </ul>
-      <p className="tiny muted">The chat knows the GRs published since early December 2026; older ones are being added.</p>
+    <div className="chat-scope">
+      <label className="small" htmlFor="chat-scope">Search in <span lang="mr" className="muted">(कुठे शोधायचे)</span></label>
+      <select id="chat-scope" className="input" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">All sources (सर्व स्रोत)</option>
+        {orgs.map((o) => (
+          <optgroup key={o.id} label={o.name}>
+            <option value={o.id}>All of {o.name}{o.name_mr ? ` (${o.name_mr})` : ""}</option>
+            {o.departments.map((d) => <option key={d.id} value={d.id}>{d.name}{d.name_mr ? ` (${d.name_mr})` : ""}</option>)}
+          </optgroup>
+        ))}
+      </select>
     </div>
   );
 }
 
-function Answer({ message, onCite }: { message: ChatMessage; onCite: (s: ChatSource, lang: string) => void }) {
+function Welcome({ orgs, scope, onPick }: { orgs: Organisation[] | null; scope: string | null; onPick: (q: string) => void }) {
+  const city = orgs?.find((o) => o.id === "pmc");
+  return (
+    <div className="chat-welcome">
+      <p className="page-lead">Ask a question in English or Marathi. The answer is written only from official documents: Maharashtra Government Resolutions (GRs), Acts and rules{city ? `, and the circulars, charters and reports of ${city.name}` : ""}. Each statement cites the document and page it comes from. You can ask follow-up questions.</p>
+      {city && <Examples title={`About ${city.name}:`} items={PMC_EXAMPLES} onPick={onPick} />}
+      {!scope && <Examples title={city ? "About the State's GRs:" : "For example:"} items={EXAMPLES} onPick={onPick} />}
+      <p className="tiny muted">Ask knows the GRs published since early December 2026{city ? ` and the first set of ${city.name}'s documents` : ""}; more are being added.</p>
+    </div>
+  );
+}
+
+function Examples({ title, items, onPick }: { title: string; items: readonly { lang: string; q: string }[]; onPick: (q: string) => void }) {
+  return (
+    <>
+      <p className="small muted">{title}</p>
+      <ul className="chat-examples">
+        {items.map((e) => <li key={e.q}><button type="button" className="link-btn" lang={e.lang} onClick={() => onPick(e.q)}>{e.q}</button></li>)}
+      </ul>
+    </>
+  );
+}
+
+const WORDS = {
+  en: { only: (n: string) => `Searched only in ${n}`, first: (n: string) => `Prioritised for ${n}`, everyone: "Search all departments",
+    concerns: "Departments concerned", related: "They work with", for: "for" },
+  mr: { only: (n: string) => `फक्त येथे शोधले: ${n}`, first: (n: string) => `${n} साठी प्राधान्य दिले`, everyone: "सर्व विभागांमध्ये शोधा",
+    concerns: "संबंधित विभाग", related: "यांच्यासोबत काम करतात", for: "यासाठी" },
+};
+
+function Answer({ message, orgs, onCite, onEveryone }: {
+  message: ChatMessage; orgs: Organisation[] | null; onCite: (s: ChatSource, lang: string) => void; onEveryone?: () => void;
+}) {
   const a = message.answer as ChatAnswer;
   const bySource = new Map(a.sources.map((s) => [s.n, s]));
   const lang = a.lang === "mr" ? "mr" : "en";
+  const w = WORDS[lang];
+  const named = (d: { name: string; name_mr: string | null }) => (lang === "mr" && d.name_mr) || d.name;
+  const scoped = unitName(a.scope, orgs, lang);
+  const own = (a.departments ?? []).filter((d) => !d.related);
+  const near = (a.departments ?? []).filter((d) => d.related);
   return (
     <article className="chat-a panel" lang={lang}>
+      {(scoped || a.personal) && (
+        <p className="tiny muted chat-basis">
+          {scoped ? <span>{w.only(scoped)}</span> : a.personal && (
+            <>
+              <span>{w.first(named(a.personal))}</span>
+              {onEveryone && <button type="button" className="link-btn" onClick={onEveryone}>{w.everyone}</button>}
+            </>
+          )}
+        </p>
+      )}
       {a.claims.length > 0 && (
         <ul className="claims">
           {a.claims.map((c, i) => (
@@ -271,12 +328,19 @@ function Answer({ message, onCite }: { message: ChatMessage; onCite: (s: ChatSou
                   <span className="cite" aria-hidden="true">{s.n}</span>
                   <span className="source-text">
                     <span className="source-name" lang={hasDevanagari(s.title_en || s.title) ? "mr" : undefined}>{s.title_en || s.title}</span>
-                    <span className="tiny muted">{sourceLabel(s)} · {pagesText(s)}{s.section ? ` · ${s.section}` : ""}{s.published_at ? ` · issued ${s.published_at}` : ""}</span>
+                    <span className="tiny muted"><span className="kind">{sourceKind(s)}</span>{" "}{sourceLabel(s) === sourceKind(s) ? "" : `${s.gr_number} · `}{pagesText(s)}{s.section ? ` · ${s.section}` : ""}{s.published_at ? ` · issued ${s.published_at}` : ""}</span>
                   </span>
                 </button>
               </li>
             ))}
           </ol>
+        </div>
+      )}
+      {own.length > 0 && (
+        <div className="chat-depts small">
+          <p><strong>{w.concerns}:</strong> {own.map(named).join(", ")}</p>
+          {near.length > 0 && <p className="muted"><strong>{w.related}:</strong></p>}
+          {near.length > 0 && <ul>{near.map((d) => <li key={d.id} className="muted">{named(d)}{d.reason ? <span lang="en">: {d.reason}</span> : null}</li>)}</ul>}
         </div>
       )}
       {a.status !== "no_evidence" && <p className="tiny muted caveat"><Icon name="alert" size={14} /><span>{CAVEAT[lang]}</span></p>}

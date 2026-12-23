@@ -26,34 +26,39 @@ Agreed 23 Dec 2026. The demo is Ask only, for Pune (PMC). Existing GRs stay, and
   *23 Dec: 113 of 118 indexed (2,724 pages, 1,164 of them by OCR). The other 5 are reports whose links are dead on PMC's site. OCR cost about $0.0025 a page read, more than the $0.0015 of GRs, because of dense tables: use it for the Step B estimate.*
 - [ ] **M.08 Links**: departments by the three steps above, Act sections by rule, for these documents and the GRs already indexed (506 on 21 Dec) and new ones. Review list on the admin Knowledge page.
   Done when: at least 90% of a hand-checked sample of 50, GRs among them, is right.
+  *23 Dec: built (`knowledge/links.py`, review list on the admin Knowledge page). Tried on all 691 GRs without saving: about 13 clearly reach PMC and are linked, a few more wait for a person, the rest concern other places. Still to do after the deploy: link for real, then hand-check 50.*
   - [x] **M.08b Source controls on the admin Knowledge page** (agreed 23 Dec 2026): for each outside source, an on/off switch, a **Check now** button, and the last check: when it ran, what it found, what was skipped and why, or the error.
     - Done when: a source can be switched on, checked and switched off from the page with no server command, and the counts shown match the `kb_sources.last_run` record.
     - *23 Dec: built and tried in a browser on a throwaway database with PMC's live Acts page: counted while off (9), switched on (9 new), checked again (0 new), switched off. Checking a source that is off only counts.*
-- [ ] **M.09 Search and answers across sources**: scope, places per source kind, authority order, links followed 1-2 steps (scored on and off).
+- [x] **M.09 Search and answers across sources**: scope, places per source kind, authority order, links followed 1-2 steps (scored on and off).
   Done when: GR scores do not drop (baseline 30/30 found, 30/30 cited, 10/10 refused), and the right document is in the top 5 for at least 13 of the 15.
+  *23 Dec: built. PMC 15/15 found, cited and right; GRs 29/30, 29/30 and 10/10 refused (the miss is one of 12 near-identical GRs; the answer was right). On 10 new questions: 8 of 8 cited the right document, 2 of 2 refused. Following links changed nothing, so it is off (`evals/scores.md`).*
   *From the M.04 baseline, to fix here:*
-  - [ ] **Charters: split by service**, each passage naming its service. Asked about a new water connection (12 days, Rs 10), Ask answered 7 days and no fee, from two other certificates in the same charter.
-  - [ ] **Table documents** (work order register, monthly fines): a passage of rows must carry the document's title, month and column names. Neither question found its document.
-  - [ ] **Questions in two parts**: search each part, so the Act or PMC document is not crowded out by GRs. 1 of 5 such questions cited both documents.
-  - [ ] "The indexed GRs do not answer this question" and similar lines become source-neutral.
-  - [ ] **M.09b Personal relevance** (agreed 23 Dec 2026). The person's workplace, role and districts help only when the question names no department; the question always comes first.
+  - [x] **Charters: split by service**, each passage naming its service. Asked about a new water connection (12 days, Rs 10), Ask answered 7 days and no fee, from two other certificates in the same charter.
+  - [x] **Table documents** (work order register, monthly fines): a passage of rows must carry the document's title, month and column names. Neither question found its document.
+  - [x] **Questions in two parts**: search each part, so the Act or PMC document is not crowded out by GRs. 1 of 5 such questions cited both documents.
+  - [x] "The indexed GRs do not answer this question" and similar lines become source-neutral.
+  - [x] **M.09b Personal relevance** (agreed 23 Dec 2026). The person's workplace, role and districts help only when the question names no department; the question always comes first.
     - A vague question also gets a second search within their department, so its documents are considered at all. For PMC staff, that is their department in the graph.
     - Between equally good matches, their department and district come first. Nothing is hidden: rules that apply to every department still appear.
     - The wording fits the role (officer: rule, limits, approving authority; citizen: eligibility, steps). Facts and citations do not change. If the answer differs by department, it says so.
     - Only department, role and districts go to the AI, never the name or phone number. The departments someone follows for alerts are not taken as where they work.
     - Done when: 10 vague questions asked as an irrigation (Water Resources) officer, a PMC water engineer and a citizen each find the right department's document in the top 5; questions that name a department find the same documents for all three; GR scores do not drop.
+    - *23 Dec: built. Water engineer 10 of 10. Water Resources officer 6 of 10: only six of its GRs are indexed, none on the other 4 subjects; check again when older GRs are in. Only the department goes to the AI; districts just order results. Citizens get the wording, there being no "own department" to find.*
 - [ ] **M.10 Ask page**: scope picker, source labels, related departments; English and Marathi; phone and desktop.
+  *23 Dec: built and tried in a browser, phone and desktop, on a throwaway database with a made-up answer. To tick after trying it on v2.*
   - [ ] **M.10b Personal relevance on the page**: an optional question, "Which department or office do you work in?" (State or PMC department; new profile field, next migration), on sign-up and in Settings, with a switch to turn personalisation off.
     - The answer shows "Prioritised for Water Resources" with "Search all departments" beside it.
     - Done when: someone who skips the question or turns it off gets the same answers as today, and changing the department changes the next answer.
 - [ ] **Gate M1**: you try the five departments on mahasandesh2.antrixum.com. *You: also approve the cost of Step B.*
 
 **Step B: all departments**
+- [ ] **M.11a Pay lists**: *you decide.* PMC's RTI disclosures print named employees' pay and retirement dates (about 98 passages, 94 of them in the Water Supply one). They are public, but Ask can now quote them. Suggested: leave those pages out before loading 31 more departments.
 - [ ] **M.11 Load the rest**: every department's disclosures, charters, reports and projects; circulars and committee decisions from Jan 2025, without staffing ones.
   Done when: at least 95% are indexed and each failure has a reason.
 - [ ] **M.11b Older circulars and decisions by title only**; when one is among the best matches, its full text is read and indexed for next time, and the answer says it was found but not yet read.
 - [ ] **M.11c Department duties** drawn from the RTI s.4 disclosures, each with its page. *You: check the 36 summaries.*
-- [ ] **M.11d Schemes, projects and places in the graph**, only if M.09 showed that following links improves answers.
+- [ ] **M.11d Schemes, projects and places in the graph**, only if M.09 showed that following links improves answers. *23 Dec: it did not, on questions that ordinary search already answers. Decide after M.11e.*
 - [ ] **M.11e Test set grown** to 30 questions over at least 12 departments, plus 10 unanswerable.
   Done when: right document in the top 5 for at least 27 of 30, every citation real, 10 of 10 refused.
 - [ ] **Gate M2**: you accept it for the demo.

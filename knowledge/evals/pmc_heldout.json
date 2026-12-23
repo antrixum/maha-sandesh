@@ -1,0 +1,17 @@
+{
+  "about": "M.09 check: questions written on 23 Dec 2026 from randomly drawn PMC documents, after search was changed and without looking at what it finds. Not to be used for tuning; grows into M.11e.",
+  "answerable": [
+    {"q": "बांधकाम परवानगीत रस्ता रुंदीने बाधित होणारे क्षेत्र किती दिवसांत पुणे महानगरपालिकेच्या ताब्यात द्यावे लागते?", "lang": "mr", "docs": ["PMC-39444"], "facts": ["15"]},
+    {"q": "From what date must PMC's level certificates be issued through the new online system?", "lang": "en", "docs": ["PMC-39450"], "facts": [["2 May 2025", "May 2, 2025", "2nd May 2025", "02/05/2025"]]},
+    {"q": "How much did the Hadapsar ward office collect in fines for littering and other cleanliness offences in May 2025?", "lang": "en", "docs": ["PMC-24604"], "facts": ["398270"]},
+    {"q": "गणेशखिंड रस्ता रुंदीकरणात काढलेल्या झाडांच्या मोबदल्यात किती नवीन झाडे लावण्यात आली?", "lang": "mr", "docs": [["PMC-42938", "PMC-38920"]], "facts": [["5095", "4659"]]},
+    {"q": "What is PMC's approved rate for replanting a tree with a girth of 30 to 60 cm within 5 km?", "lang": "en", "docs": ["PMC-38977"], "facts": ["5264"]},
+    {"q": "Can land be acquired under the Land Acquisition Act for a private company that is not a Government company?", "lang": "en", "docs": ["land-acquisition"], "facts": [["section 40", "40(1)", "44B"]]},
+    {"q": "By when did PMC's engineers have to report the flats and shops not yet handed over under Accommodation Reservation?", "lang": "en", "docs": [["PMC-39438", "PMC-39434"]], "facts": [["15 May", "May 15", "15th May"]]},
+    {"q": "Which PMC department acts against encroachments on footpaths and public roads, and who demolishes illegal buildings in the zones?", "lang": "en", "docs": ["PMC-42400"], "facts": ["encroachment", ["engineer", "engineers"]]}
+  ],
+  "unanswerable": [
+    {"q": "What is the property tax rate in Pimpri-Chinchwad for 2026-27?", "lang": "en"},
+    {"q": "पुणे महानगरपालिकेत विवाह नोंदणी प्रमाणपत्राची फी किती आहे?", "lang": "mr"}
+  ]
+}
