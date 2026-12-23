@@ -9,6 +9,7 @@ One line per run of `evals/run.py` on `questions.json` (30 answerable questions,
 | 2026-12-21 | c12-baseline | 506 | 29/30 | 30/30 | 30/30 | 30/30 | 30/30 | 30/30 | 10/10 | 4 | 9.2 | 0.0128 | Answers by gemini-3.5-flash (30 s limit, then gemini-3.1-flash-lite: 3 of 40 fell back). The one search@1 miss had its GR second. |
 | 2026-12-23 | m09a-gr | 802 | 29/30 | 29/30 | 29/30 | 30/30 | 30/30 | 30/30 | 10/10 | 0 | 7.4 | about 0.02 | Search by parts, places per kind of source, dates no longer filter. The one miss: 12 near-identical GRs of 17 Dec 2026; the answer was right and cited a sister GR. Run 5 at a time. |
 | 2026-12-23 | m09b-gr | about 805 | 29/30 | 29/30 | 29/30 | 30/30 | 30/30 | 30/30 | 10/10 | 0 | 7.7 | 0.0127 | With scope, city departments and personal relevance in place (none used in this set). Same single miss as m09a-gr. |
+| 2026-12-23 | m10-live-gr | 809 | 28/30 | 29/30 | 29/30 | 30/30 | 30/30 | 30/30 | 10/10 | 1 | 7.4 | about 0.02 | On v2 after the deploy, with links saved. Same miss as before. The cost in the three m10-live files is too high: they ran side by side and counted each other's spend. |
 
 # PMC test set scores (M.04)
 
@@ -19,6 +20,7 @@ One line per run of `evals/run.py` on `questions.json` (30 answerable questions,
 | 2026-12-23 | m04-pmc-baseline | 802 | 11/15 | 9/15 | 8/15 | 9/15 | 12/15 | 15/15 | 5/5 | 6 | 9.3 | 0.0191 | Before M.09. One-document questions: 7/10 found and cited; two-document: 2/5 found, 1/5 cited. Run 4 at a time. Language misses are the 3 "no evidence" answers. Rescored from the saved answers after the fact check was tightened. |
 | 2026-12-23 | m09a-pmc | 802 | 15/15 | 15/15 | 15/15 | 15/15 | 15/15 | 15/15 | 5/5 | 0 | 9.0 | about 0.02 | As m09a-gr; charters not yet re-split. These changes were made while looking at this set's misses, so it no longer measures new questions: see the held-out set (M.11e). |
 | 2026-12-23 | m09b-pmc | about 805 | 15/15 | 15/15 | 15/15 | 15/15 | 15/15 | 15/15 | 5/5 | 0 | 8.9 | 0.018 | As m09b-gr. |
+| 2026-12-23 | m10-live-pmc | 809 | 15/15 | 15/15 | 15/15 | 15/15 | 15/15 | 15/15 | 5/5 | 0 | 10.3 | about 0.02 | On v2 after the deploy, charters split by service, links saved. |
 
 ## Held-out questions (`pmc_heldout.json`)
 
@@ -27,6 +29,11 @@ One line per run of `evals/run.py` on `questions.json` (30 answerable questions,
 | Date | Run | search@1 | search@5 | cited | fact | refused | Notes |
 |---|---|---|---|---|---|---|---|
 | 2026-12-23 | m09b-heldout | 6/8 | 7/8 | 8/8 | 7/8 | 2/2 | No false statement. The fact miss gave the tree counts site by site and left out the total (5,095). One search@1 miss is a third copy of the same circular; the other found its document only for one part of a two-part question. |
+| 2026-12-23 | m10-live-heldout | 6/8 | 8/8 | 8/8 | 8/8 | 2/2 | On v2 after the deploy. |
+
+## Links (M.08), checked by hand
+
+49 of the links saved on v2, drawn at random among those in use (all 14 by AI, 25 by rule, 10 from PMC's own department tag): 45 right, 2 debatable (BharatNet to Road, Swadhar hostels to Social Welfare), 2 wrong, both sections found by rule. Reading all section links showed 4 mistakes in the rule; after the fix 10 links change, each checked, and nothing else moves.
 
 ## Following links (M.09), search only
 

@@ -101,7 +101,7 @@ def asker(profile: dict | None) -> Asker | None:
         return Asker(unit, districts=districts)
     if org == "state" and name.isdigit() and int(name) in DEPARTMENTS:
         return Asker(unit, DEPARTMENTS[int(name)], None, [int(name)], [], districts)
-    if found := graph.department(unit):
+    if found := graph.department_node(unit):
         return Asker(unit, found["name"], found["name_mr"], list(found["state_depts"] or []), [unit], districts)
     return None
 

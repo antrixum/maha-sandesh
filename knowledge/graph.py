@@ -153,7 +153,7 @@ def links_to_review(status: str = "waiting", limit: int = 50, sample: bool = Fal
     return {"counts": counts, "links": rows}
 
 
-def department(node: str) -> dict | None:
+def department_node(node: str) -> dict | None:
     with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
         return cur.execute("SELECT id, name, name_mr, state_depts FROM kg_nodes WHERE id = %s AND kind = 'department'", (node,)).fetchone()
 

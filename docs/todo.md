@@ -19,14 +19,15 @@ Agreed 23 Dec 2026. The demo is Ask only, for Pune (PMC). Existing GRs stay, and
 - [ ] **M.05 PMC connector** (`knowledge/connectors/pmc.py`): small pages, slow rate, daily, picks up changed files, reports its counts.
   Done when: a second run adds nothing, and a new circular appears within a day.
   *23 Dec: built. On PMC's live site a second run added nothing (Acts, disclosures, reports, projects). Every source starts switched off. Still to see: a new circular arriving within a day, on v2.*
+  *23 Dec, later: the M.08 push broke the department lookup, so the next daily check would have failed; fixed, and tried on the live lists. Goes out with the next push.
 - [x] **M.06 Pipeline for non-GR documents**: keep the source's title, split Acts by section, check the text test on English PDFs, read web pages as well as PDFs.
   Done when: a question on the MMC Act cites the right section and page.
   *23 Dec: built. MMC Act: 560 sections, no OCR needed; UDCPR: 585 numbered parts. Section 63 is stored with its page. On v2 a real question on section 63 cited it at page 84.*
 - [x] **M.07 Load the first set**: Acts and rules, then the five departments' RTI s.4 and s.60A disclosures, charters, reports, projects and 2025-26 circulars. Report the real cost per page.
   *23 Dec: 113 of 118 indexed (2,724 pages, 1,164 of them by OCR). The other 5 are reports whose links are dead on PMC's site. OCR cost about $0.0025 a page read, more than the $0.0015 of GRs, because of dense tables: use it for the Step B estimate.*
-- [ ] **M.08 Links**: departments by the three steps above, Act sections by rule, for these documents and the GRs already indexed (506 on 21 Dec) and new ones. Review list on the admin Knowledge page.
+- [x] **M.08 Links**: departments by the three steps above, Act sections by rule, for these documents and the GRs already indexed (506 on 21 Dec) and new ones. Review list on the admin Knowledge page.
   Done when: at least 90% of a hand-checked sample of 50, GRs among them, is right.
-  *23 Dec: built (`knowledge/links.py`, review list on the admin Knowledge page). Tried on all 691 GRs without saving: about 13 clearly reach PMC and are linked, a few more wait for a person, the rest concern other places. Still to do after the deploy: link for real, then hand-check 50.*
+  *23 Dec: built (`knowledge/links.py`, review list on the admin Knowledge page). Tried on all 691 GRs without saving: about 13 clearly reach PMC and are linked, a few more wait for a person, the rest concern other places. Live on v2 the same day: every document is linked, and of 49 links checked by hand 45 are right (92%), 2 debatable, 2 wrong; the rule behind the wrong ones is corrected. You: 18 unsure links wait on the admin Knowledge page, and are not used until you accept them.*
   - [x] **M.08b Source controls on the admin Knowledge page** (agreed 23 Dec 2026): for each outside source, an on/off switch, a **Check now** button, and the last check: when it ran, what it found, what was skipped and why, or the error.
     - Done when: a source can be switched on, checked and switched off from the page with no server command, and the counts shown match the `kb_sources.last_run` record.
     - *23 Dec: built and tried in a browser on a throwaway database with PMC's live Acts page: counted while off (9), switched on (9 new), checked again (0 new), switched off. Checking a source that is off only counts.*

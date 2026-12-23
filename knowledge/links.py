@@ -13,6 +13,7 @@ knowledge.auto_link is on. A document is done again after it is re-indexed or wh
 Links a person decided are never replaced.
 
   python links.py try <number>...   what it would link, without saving
+  python links.py rules             finds the rule links of every document again (no AI), after a rule changed
 """
 import json
 import logging
@@ -49,7 +50,7 @@ LAW_DEPARTMENTS = {"udcpr-2020": ["pmc/building-development"], "land-acquisition
 _ACTS = {key: re.compile(pattern, re.I) for key, pattern in {
     "mmc-1949": r"महाराष्ट्र\s+महानगरपालिका\s+अधिनियम|मुंबई\s+प्रांतिक\s+महानगरपालिका\s+अधिनियम|"
                 r"(?:Maharashtra|Bombay\s+Provincial)\s+Municipal\s+Corporations?\s+Act|\bB?[MP]?MC\s+Act\b",
-    "mrtp-1966": r"महाराष्ट्र\s+प्रादेशिक\s+(?:व\s+|आणि\s+)?नगर\s*रचना\s+अधिनियम|Regional\s+(?:and|&)\s+Town\s+Planning\s+Act|\bM\.?R\.?T\.?P\.?\s+Act",
+    "mrtp-1966": r"महाराष्ट्र\s+प्रादेशिक\s+(?:व\s+|आणि\s+)?नगर\s*रचना\s+अधिनियम|Regional\s+(?:and|&)\s+Town\s+Planning\s+Act|\bM\.?R\.?T\.?P\.?\s+Act|एम\.?\s?आर\.?\s?टी\.?\s?पी\.?(?![\u0900-\u097f])",
     "udcpr-2020": r"एकत्रित\s+विकास\s+नियंत्रण|एकात्मिक\s+विकास\s+नियंत्रण|एकत्रिकृत\s+विकास\s+नियंत्रण|\bUDCPR\b|Unified\s+Development\s+Control",
     "land-acquisition": r"भूमी?\s*संपादन[^।\n]{0,60}अधिनियम|भूसंपादन[^।\n]{0,60}(?:अधिनियम|कायदा)|Land\s+Acquisition\b[^.\n]{0,50}\bAct",
     "arbitration-1996": r"लवाद\s+(?:व|आणि)\s+(?:सलोखा|समेट)[^।\n]{0,20}(?:अधिनियम|कायदा)|Arbitration\s+(?:and|&)\s+Conciliation\s+Act",
@@ -59,12 +60,15 @@ _ACTS = {key: re.compile(pattern, re.I) for key, pattern in {
     "pcpndt-1994": r"\bPC\s*-?&?\s*PNDT\b|प्रसवपूर्व\s+(?:निदान|गर्भलिंग)|Pre-?\s*Natal\s+Diagnostic",
     "trees-1975": r"झाडांचे\s+(?:संरक्षण\s+व\s+)?जतन|झाडे\s+(?:तोडणे|जतन)[^।\n]{0,30}अधिनियम|Protection\s+and\s+Preservation\s+of\s+Trees",
 }.items()}
-_WORD = r"(?:कलम(?:ां?)?|नियम|विनियम|sections?|sec\.|regulations?|reg\.)"
+_WORD = r"(?<![\w\u0900-\u097f])(?:कलम(?:ां?)?|नियम|विनियम|sections?|sec\.|regulations?|reg\.)"  # a word of its own: not the नियम in अधिनियम
 _NUMBER = r"(?<![\d.])\d{1,3}(?:\.\d{1,2}){0,3}(?!\d)(?:[A-Z]{1,2}\b|\s?[अबक](?![\u0900-\u097f]))?"  # not the 194 of 1949; "६० अ" is 60A
-_NUMBERS = rf"{_NUMBER}(?:\s*(?:\(\w{{1,3}}\)\s*)*(?:,|व|आणि|and|&)\s*{_NUMBER}){{0,15}}"
+_NUMBERS = rf"{_NUMBER}(?:\s*(?:\(\w{{1,3}}\)\s*)*(?:,|/|व|आणि|and|&)\s*{_NUMBER}){{0,15}}"
 _AFTER = re.compile(rf"^[^।\n]{{0,45}}?{_WORD}\W{{0,8}}(?:क्र\.?|क्रमांक|no\.?)?\W{{0,3}}({_NUMBERS})", re.I)
-_OF = re.compile(rf"{_WORD}\W{{0,8}}({_NUMBERS})\s*(?:\(\w{{1,3}}\)\s*)*(?:of|under)?\s*(?:the|this)?\s*[\"“'‘]?\s*(?:\d{{1,2}})?\s*$", re.I)  # "section 210 of the <Act>"
+_OF = re.compile(rf"{_WORD}\W{{0,8}}({_NUMBERS})\s*(?:\(\w{{1,3}}\)\s*)*(?:of|under)\s+(?:the|this)?\s*[\"“'‘]?\s*(?:\d{{1,2}})?\s*$", re.I)  # "section 210 of the <Act>"
 _BEFORE = re.compile(rf"{_WORD}\W{{0,8}}({_NUMBERS})[^।\n;.]{{0,40}}$", re.I)
+_ANOTHER = re.compile(r"अधिनियम|संहिता|ॲक्ट|अ‍ॅक्ट|कायदा|एम\.?\s?आर\.?\s?टी|\bAct\b|\bCode\b", re.I)  # the section before our Act's name is this one's
+_SCHEDULE = re.compile(r"अनुसूची|परिशिष्ट|Schedule|Appendix", re.I)  # its paragraphs are not the Act's sections
+_LETTERED = re.compile(r"(\d{1,3})\s*\(\s*([अबक])\s*\)")  # "60 (अ)": 60A if the Act has one
 
 
 @dataclass
@@ -80,6 +84,22 @@ class Link:
 
 # ---- rules -----------------------------------------------------------------------------
 
+def _numbers(before: str, after: str) -> list[str]:
+    """The sections named beside an Act's name, from the words before and after it: ['451', '60(A)']."""
+    said, around = _OF.search(before), before
+    if not said and (said := _AFTER.match(after)):
+        around = after
+        if _SCHEDULE.search(after[:said.start(1)]):
+            return []
+    if not said and (said := _BEFORE.search(before)) and _ANOTHER.search(before[:said.start()]):
+        return []
+    if not said:
+        return []
+    numbers = [n.translate(_LETTERS).replace(" ", "").upper() for n in re.findall(_NUMBER, re.sub(r"\(\w{1,3}\)", " ", said[1]), re.I)]
+    lettered = {m[1]: m[2].translate(_LETTERS) for m in _LETTERED.finditer(around[said.start(1):said.end(1) + 8])}
+    return [f"{n}({lettered[n]})" if n in lettered else n for n in numbers]
+
+
 def cited(pages: list[tuple[int, str]]) -> dict[str, tuple[int, str]]:
     """'mmc-1949' or 'mmc-1949/451' -> (page, the words that say so), first mention of each."""
     found: dict[str, tuple[int, str]] = {}
@@ -90,9 +110,8 @@ def cited(pages: list[tuple[int, str]]) -> dict[str, tuple[int, str]]:
                 words = text[max(0, m.start() - 60):m.end() + 80].strip()
                 found.setdefault(act, (no, words))
                 before, after = text[max(0, m.start() - 110):m.start()], text[m.end():m.end() + 130]
-                said = _OF.search(before) or _AFTER.match(after) or _BEFORE.search(before)
-                for number in re.findall(_NUMBER, re.sub(r"\(\w{1,3}\)", " ", said[1]), re.I) if said else []:
-                    found.setdefault(f"{act}/{number.translate(_LETTERS).replace(' ', '').upper()}", (no, words))
+                for number in _numbers(before, after):
+                    found.setdefault(f"{act}/{number}", (no, words))
     return found
 
 
@@ -112,8 +131,13 @@ def by_rule(doc: dict, pages: list[tuple[int, str]]) -> list[Link]:
     own = doc["external_id"] if doc["doc_type"] in ("act", "rule") else None
     found = {key: at for key, at in cited(pages).items() if key.split("/")[0] != own}
     known = _sections({key.split("/")[0] for key in found if "/" in key})
-    kept = 0
-    for key, (page, words) in found.items():
+    kept, sections = 0, {}
+    for key, at in found.items():  # "60(A)" is section 60A if the Act has one, else clause (a) of 60
+        if key.endswith(")"):
+            joined = key.replace("(", "").replace(")", "")
+            key = joined if joined in known else key.partition("(")[0]
+        sections.setdefault(key, at)
+    for key, (page, words) in sections.items():
         act, _, number = key.partition("/")
         if number:
             if key not in known or kept >= MAX_SECTIONS:
@@ -207,19 +231,39 @@ def find(doc: dict) -> list[Link]:
     return links
 
 
-def update(doc: dict) -> int:
-    """Works out a document's links and saves them, in Postgres and as the index's `nodes` filter."""
-    links = find(doc)
-    acts = {link.node.split("/")[1] for link in links if link.node.count("/") > 1}
-    names = _sections(acts)
+def update_rules() -> int:
+    """Finds the rule links of every linked document again, without any AI call. Departments a law
+    belongs to come from a fixed list, so the index's filter does not change."""
+    with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
+        docs = cur.execute("SELECT id::text AS id, external_id, doc_type, title, title_en FROM kb_documents "
+                           "WHERE index_status = 'indexed' AND removed_at IS NULL AND processing_meta ? 'links'").fetchall()
+    total = 0
+    for doc in docs:
+        with db.connection() as conn:
+            pages = conn.execute("SELECT page_no, text FROM kb_pages WHERE doc_id = %s ORDER BY page_no", (doc["id"],)).fetchall()
+        links = by_rule(doc, pages)
+        _save(doc, links, ["rule"])
+        total += len(links)
+    return total
+
+
+def _save(doc: dict, links: list[Link], hows: list[str]) -> None:
+    """Replaces a document's links found in these ways, keeping what a person rejected."""
+    names = _sections({link.node.split("/")[1] for link in links if link.node.count("/") > 1})
     with db.connection() as conn, conn.transaction():
-        conn.execute("DELETE FROM kg_doc_links WHERE doc_id = %s AND how IN ('rule', 'ai') AND review <> 'rejected'", (doc["id"],))
+        conn.execute("DELETE FROM kg_doc_links WHERE doc_id = %s AND how = ANY(%s) AND review <> 'rejected'", (doc["id"], hows))
         for link in links:
             if link.node.startswith("act/") and link.node.count("/") > 1:
                 graph.ensure_section(conn, link.node, names)
             graph.link(conn, doc["id"], link.node, link.relation, link.how, confidence=link.confidence,
                        evidence=link.evidence, page_no=link.page_no, review=link.review)
         conn.execute("UPDATE kb_documents SET processing_meta = processing_meta || jsonb_build_object('links', %s::text) WHERE id = %s", (VERSION, doc["id"]))
+
+
+def update(doc: dict) -> int:
+    """Works out a document's links and saves them, in Postgres and as the index's `nodes` filter."""
+    links = find(doc)
+    _save(doc, links, ["rule", "ai"])
     publish(doc["id"])
     return len(links)
 
@@ -296,6 +340,9 @@ def _try(doc: dict, limited: threading.Event) -> int | str:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["rules"]:
+        print(update_rules(), "rule links")
+        sys.exit()
     if len(sys.argv) < 3 or sys.argv[1] != "try":
         print(__doc__)
         sys.exit(2)

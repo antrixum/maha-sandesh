@@ -1,0 +1,756 @@
+{
+ "run_at": "2026-12-23T13:59:50+00:00",
+ "version": "57d1a05",
+ "models": {
+  "answer": "gemini-3.5-flash",
+  "fast": "gemini-3.1-flash-lite"
+ },
+ "indexed_documents": 809,
+ "summary": {
+  "search@1": {
+   "n": 15,
+   "ok": 15
+  },
+  "search@5": {
+   "n": 15,
+   "ok": 15
+  },
+  "cited": {
+   "n": 15,
+   "ok": 15
+  },
+  "fact": {
+   "n": 15,
+   "ok": 15
+  },
+  "language": {
+   "n": 15,
+   "ok": 15
+  },
+  "citations real": {
+   "n": 15,
+   "ok": 15
+  },
+  "by language": {
+   "en": {
+    "search@5": {
+     "n": 11,
+     "ok": 11
+    },
+    "cited": {
+     "n": 11,
+     "ok": 11
+    }
+   },
+   "mr": {
+    "search@5": {
+     "n": 4,
+     "ok": 4
+    },
+    "cited": {
+     "n": 4,
+     "ok": 4
+    }
+   }
+  },
+  "refused": {
+   "n": 5,
+   "ok": 5
+  },
+  "rewritten": 0,
+  "claims dropped": 0,
+  "seconds per question": 10.3,
+  "cost per question usd": 0.0564
+ },
+ "questions": [
+  {
+   "kind": "answerable",
+   "lang": "mr",
+   "q": "पुणे महानगरपालिकेत नवीन नळजोड मिळण्यासाठी किती दिवस लागतात आणि अर्ज फी किती आहे?",
+   "gr": null,
+   "docs": [
+    "PMC-13865"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 10.07,
+   "found_grs": [
+    "PMC-13865",
+    "PMC-12021",
+    "PMC-9435",
+    "PMC-38543",
+    "PMC-17040"
+   ],
+   "cited": [
+    "PMC-13865"
+   ],
+   "claims": [
+    "पुणे महानगरपालिकेत नवीन नळजोड मिळण्यासाठी अर्ज केल्यापासून १२ दिवस लागतात.",
+    "नवीन नळजोड मिळण्यासाठी अर्ज फी १० रुपये आहे."
+   ],
+   "text": "पुणे महानगरपालिकेत नवीन नळजोड मिळण्यासाठी अर्ज केल्यापासून १२ दिवस लागतात. [1]\nनवीन नळजोड मिळण्यासाठी अर्ज फी १० रुपये आहे. [1]\n\n[1] Charter PMC-13865, p. 1, सेवा: नविन नळ जोड देणेबाबत: Citizen charter: Water Supply Department",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "During water cuts in Pune, what is the penalty for using drinking water for construction?",
+   "gr": null,
+   "docs": [
+    "PMC-40608"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 11.35,
+   "found_grs": [
+    "PMC-40608",
+    "PMC-13865",
+    "udcpr-2020",
+    "202612161624089618",
+    "PMC-43023"
+   ],
+   "cited": [
+    "PMC-40608"
+   ],
+   "claims": [
+    "According to Pune Municipal Corporation Circular PMC-40608, drinking water must not be used for any construction work.",
+    "If drinking water is found being used for construction, the work must be stopped immediately and a penalty of Rs. 10,000/- will be imposed on those concerned.",
+    "If any citizen or organization is penalized twice for such water conservation violations, a criminal case will be filed against them on the third occurrence."
+   ],
+   "text": "According to Pune Municipal Corporation Circular PMC-40608, drinking water must not be used for any construction work. [1]\nIf drinking water is found being used for construction, the work must be stopped immediately and a penalty of Rs. 10,000/- will be imposed on those concerned. [1]\nIf any citizen or organization is penalized twice for such water conservation violations, a criminal case will be filed against them on the third occurrence. [2]\n\n[1] Circular PMC-40608, p. 2, शीर्षक, ५: Measures to be taken for water conservation within the Pune Municipal Corporation limits.\n[2] Circular PMC-40608, p. 3, शीर्षक, ६.१: Measures to be taken for water conservation within the Pune Municipal Corporation limits.",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "What must a developer give PMC about water supply when seeking building permission in the 32 newly merged villages?",
+   "gr": null,
+   "docs": [
+    "PMC-43023"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 12.24,
+   "found_grs": [
+    "PMC-43023",
+    "udcpr-2020",
+    "PMC-38496",
+    "PMC-38543",
+    "PMC-38544"
+   ],
+   "cited": [
+    "PMC-43023"
+   ],
+   "claims": [
+    "When seeking building permission in the 32 newly merged villages, the developer must submit a revised guarantee letter (undertaking) regarding water supply along with the construction proposal.",
+    "The developer must guarantee that they will provide sufficient water supply to the project at their own expense until PMC can provide adequate water supply at sufficient pressure.",
+    "The developer must arrange water supply through borewells or tankers at their own expense until the construction is complete or PMC water supply begins.",
+    "If required, the developer is bound to bring and submit a certificate from the Senior Geologist, Groundwater Survey and Development Agency (G.W.S. & D.A.).",
+    "The developer must take responsibility for water supply at all stages, including building permission, completion certificate, and occupancy certificate, covering all costs for borewells, tankers, temporary tanks, maintenance, and water.",
+    "The developer's responsibility to supply water to the property lasts for at least 3 years or until PMC actually starts water supply, whichever is later.",
+    "The developer must include text regarding the current status of water supply and the developer's responsibility in the sale deed, allotment letter, and cooperative society registration documents.",
+    "The developer must test water samples from tankers or borewells in a laboratory periodically and use the water at their own expense only if the report finds it suitable."
+   ],
+   "text": "When seeking building permission in the 32 newly merged villages, the developer must submit a revised guarantee letter (undertaking) regarding water supply along with the construction proposal. [1]\nThe developer must guarantee that they will provide sufficient water supply to the project at their own expense until PMC can provide adequate water supply at sufficient pressure. [1][2]\nThe developer must arrange water supply through borewells or tankers at their own expense until the construction is complete or PMC water supply begins. [2]\nIf required, the developer is bound to bring and submit a certificate from the Senior Geologist, Groundwater Survey and Development Agency (G.W.S. & D.A.). [2]\nThe developer must take responsibility for water supply at all stages, including building permission, completion certificate, and occupancy certificate, covering all costs for borewells, tankers, temporary tanks, maintenance, and water. [3]\nThe developer's responsibility to supply water to the property lasts for at least 3 years or until PMC actually starts water supply, whichever is later. [3]\nThe developer must include text regarding the current status of water supply and the developer's responsibility in the sale deed, allotment letter, and cooperative society registration documents. [3]\nThe developer must test water samples from tankers or borewells in a laboratory periodically and use the water at their own expense only if the report finds it suitable. [3]\n\n[1] Circular PMC-43023, p. 1-2, संदर्भ, १: Water Supply management in newly merged 32 villages in PMC\n[2] Circular PMC-43023, p. 2-3, प्रत, १: Water Supply management in newly merged 32 villages in PMC\n[3] Circular PMC-43023, p. 3, प्रत, ६.१: Water Supply management in newly merged 32 villages in PMC",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "Who can relax the required distance of a petrol pump from a road junction under UDCPR?",
+   "gr": null,
+   "docs": [
+    "udcpr-2020"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 7.3,
+   "found_grs": [
+    "udcpr-2020",
+    "202612101137316025",
+    "202612081755598325",
+    "pmc-service-rules-2014",
+    "202612231237369041"
+   ],
+   "cited": [
+    "udcpr-2020"
+   ],
+   "claims": [
+    "Under the UDCPR, the Public Works Department (सार्वजनिक बांधकाम विभाग) has the authority to relax the required distance of a petrol pump from a road junction specified by IRC/MoRTH.",
+    "Additionally, the Government may relax any provisions of the UDCPR regulations considering the site conditions of a particular project."
+   ],
+   "text": "Under the UDCPR, the Public Works Department (सार्वजनिक बांधकाम विभाग) has the authority to relax the required distance of a petrol pump from a road junction specified by IRC/MoRTH. [1]\nAdditionally, the Government may relax any provisions of the UDCPR regulations considering the site conditions of a particular project. [2]\n\n[1] Unified Development Control and Promotion Regulations for Maharashtra (UDCPR), 2020, p. 442, APPENDIX - 'M': Unified Development Control and Promotion Regulations for Maharashtra (UDCPR), 2020\n[2] Unified Development Control and Promotion Regulations for Maharashtra (UDCPR), 2020, p. 295, Regulation 14.1.1.17: Government may relax any provisions from these regulation considering the site condition: Unified Development Control and Promotion Regulations for Maharashtra (UDCPR), 2020",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "Which technology must PMC's Road Department include in estimates to locate utilities buried under roads?",
+   "gr": null,
+   "docs": [
+    "PMC-38655"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 7.3,
+   "found_grs": [
+    "PMC-38655",
+    "PMC-22981",
+    "PMC-24031",
+    "PMC-38985",
+    "pmc-service-rules-2014"
+   ],
+   "cited": [
+    "PMC-38655"
+   ],
+   "claims": [
+    "According to Circular PMC-38655, the Road Department of Pune Municipal Corporation (PMC) must include Ground Penetrating Radar (GPR) technology in its preliminary estimates for road development, maintenance, and repair works to locate buried utilities.",
+    "Two items related to the Ground Penetrating Radar survey, item numbers 25092510 and 25092511, have been included in the PMC's DSR and must be included by all concerned engineers in their preliminary estimates."
+   ],
+   "text": "According to Circular PMC-38655, the Road Department of Pune Municipal Corporation (PMC) must include Ground Penetrating Radar (GPR) technology in its preliminary estimates for road development, maintenance, and repair works to locate buried utilities. [1][2]\nTwo items related to the Ground Penetrating Radar survey, item numbers 25092510 and 25092511, have been included in the PMC's DSR and must be included by all concerned engineers in their preliminary estimates. [2]\n\n[1] Circular PMC-38655, p. 1, शीर्षक: Office Circular: Regarding the inclusion of Ground Penetrating Radar—an advanced technology—while preparing preliminary \n[2] Circular PMC-38655, p. 1, शीर्षक: Office Circular: Regarding the inclusion of Ground Penetrating Radar—an advanced technology—while preparing preliminary ",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "What road works did PMC's Road Department give work orders for in 2025-26?",
+   "gr": null,
+   "docs": [
+    "PMC-39130"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 10.35,
+   "found_grs": [
+    "PMC-39130",
+    "PMC-39128",
+    "PMC-38655",
+    "PMC-9438",
+    "PMC-38985"
+   ],
+   "cited": [
+    "PMC-39130"
+   ],
+   "claims": [
+    "Under Report PMC-39130, the Road Department issued work orders in 2025-26 to develop a 24m DP road at Balewadi near Mula river connecting Kaspate Vasti (S.No. 51, 50, 49, 48, 47, and 45) under a public-private partnership.",
+    "A work order was issued to develop an underpass on a 24m DP road between Mundhwa S.No. 136 and 68 near Jahangir Chowk Kard Vasti under a public-private partnership.",
+    "Work orders were given for asphalting at Hyde Park, Sandesh Society, Ekopa Society, and various places in Pr.Kr. 28, and for developing an asphalt road from Appa Balwant Chowk to Ramanbaug School under the Kasba - Vishrambaug Ward Office.",
+    "A work order was issued to construct a boundary wall along the road near Ravi Park Society in Pr.Kr. 26.",
+    "Work orders were issued for supplying cold mix material at the Yerawada Hot Mix Plant and transporting Light Diesel Oil (LDO) from BPCL and HPCL Mumbai refineries to the Yerawada Hot Mix Plant.",
+    "A work order was given for repairing road potholes using a jet patcher machine within the Pune Municipal Corporation area.",
+    "A work order was issued for road repair and reinstatement works in the newly merged village of Wagholi under the Nagar Road area."
+   ],
+   "text": "Under Report PMC-39130, the Road Department issued work orders in 2025-26 to develop a 24m DP road at Balewadi near Mula river connecting Kaspate Vasti (S.No. 51, 50, 49, 48, 47, and 45) under a public-private partnership. [1]\nA work order was issued to develop an underpass on a 24m DP road between Mundhwa S.No. 136 and 68 near Jahangir Chowk Kard Vasti under a public-private partnership. [1]\nWork orders were given for asphalting at Hyde Park, Sandesh Society, Ekopa Society, and various places in Pr.Kr. 28, and for developing an asphalt road from Appa Balwant Chowk to Ramanbaug School under the Kasba - Vishrambaug Ward Office. [2]\nA work order was issued to construct a boundary wall along the road near Ravi Park Society in Pr.Kr. 26. [2]\nWork orders were issued for supplying cold mix material at the Yerawada Hot Mix Plant and transporting Light Diesel Oil (LDO) from BPCL and HPCL Mumbai refineries to the Yerawada Hot Mix Plant. [3]\nA work order was given for repairing road potholes using a jet patcher machine within the Pune Municipal Corporation area. [3]\nA work order was issued for road repair and reinstatement works in the newly merged village of Wagholi under the Nagar Road area. [3]\n\n[1] Report PMC-39130, p. 1, शीर्षक: WORK ORDER 2025 - 2026\n[2] Report PMC-39130, p. 15-16, शीर्षक: WORK ORDER 2025 - 2026\n[3] Report PMC-39130, p. 3, शीर्षक: WORK ORDER 2025 - 2026",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "mr",
+   "q": "पुण्यात कचरा जाळल्याची तक्रार करण्यासाठी पुणे महानगरपालिकेचा टोल फ्री क्रमांक कोणता?",
+   "gr": null,
+   "docs": [
+    "PMC-25470"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 6.46,
+   "found_grs": [
+    "PMC-25470",
+    "202612221256214225",
+    "PMC-12042",
+    "PMC-9434",
+    "PMC-25171"
+   ],
+   "cited": [
+    "PMC-25470"
+   ],
+   "claims": [
+    "पुण्यात कचरा जाळल्याची तक्रार करण्यासाठी पुणे महानगरपालिकेचा टोल फ्री क्रमांक १८००१०३०२२२ हा आहे."
+   ],
+   "text": "पुण्यात कचरा जाळल्याची तक्रार करण्यासाठी पुणे महानगरपालिकेचा टोल फ्री क्रमांक १८००१०३०२२२ हा आहे. [1]\n\n[1] Report PMC-25470, p. 1-3, शीर्षक, १: Standard Operating Procedure(SOP) for Garbage Burning Cases",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "How much did the Nagar Road-Vadgaon Sheri ward office collect in cleanliness fines in October 2026?",
+   "gr": null,
+   "docs": [
+    "PMC-43546"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 56.36,
+   "found_grs": [
+    "PMC-43546",
+    "PMC-37814",
+    "PMC-38614",
+    "PMC-43542",
+    "PMC-43538"
+   ],
+   "cited": [
+    "PMC-43546"
+   ],
+   "claims": [
+    "According to Report PMC-43546, in October 2026, the Nagar Road-Vadgaon Sheri ward office collected a total of 2,52,700 Rupees in fines across 109 receipts.",
+    "Out of the total fines in October 2026, the Nagar Road-Vadgaon Sheri ward office collected 1,78,000 Rupees (86 receipts) specifically for littering or causing uncleanliness in public places (सार्वजनिक ठिकाणी कचरा/अस्वच्छता करणे)."
+   ],
+   "text": "According to Report PMC-43546, in October 2026, the Nagar Road-Vadgaon Sheri ward office collected a total of 2,52,700 Rupees in fines across 109 receipts. [1]\nOut of the total fines in October 2026, the Nagar Road-Vadgaon Sheri ward office collected 1,78,000 Rupees (86 receipts) specifically for littering or causing uncleanliness in public places (सार्वजनिक ठिकाणी कचरा/अस्वच्छता करणे). [1]\n\n[1] Report PMC-43546, p. 1, शीर्षक: SWM fine report Oct 2026",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "What deposit per tree does PMC take when it permits a tree to be cut down or transplanted?",
+   "gr": null,
+   "docs": [
+    "PMC-13866"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 6.38,
+   "found_grs": [
+    "PMC-13866",
+    "PMC-23009",
+    "PMC-23010",
+    "PMC-23019",
+    "PMC-23016"
+   ],
+   "cited": [
+    "PMC-13866"
+   ],
+   "claims": [
+    "According to PMC Tree Authority Resolution No. 17 dated 29/11/2014, a deposit of Rs. 10,000 per tree is accepted for new tree conservation when permitting complete tree cutting or tree transplantation"
+   ],
+   "text": "According to PMC Tree Authority Resolution No. 17 dated 29/11/2014, a deposit of Rs. 10,000 per tree is accepted for new tree conservation when permitting complete tree cutting or tree transplantation [1][2]\n\n[1] Charter PMC-13866, p. 4-5, सेवा: प्रत्यक्ष बांधकामास अडथळा करणारे वृक्ष पूर्ण काढणे / पुनर्रोपण करणे परवानगी पत्र COMPLETE TREE CUTTING / TREE TRANSPLANT PERMISSION (1 TO 25 TREES): Citizen charter: Tree Authority Department\n[2] Charter PMC-13866, p. 8-9, सेवा: बांधकामासाठी पुर्णत्वाचा दाखला मिळणे बाबत. (COMPLETION NOC): Citizen charter: Tree Authority Department",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "mr",
+   "q": "पुण्यात झाडाच्या धोकादायक फांद्या छाटण्याची परवानगी किती दिवसांत मिळते?",
+   "gr": null,
+   "docs": [
+    "PMC-13866"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 6.79,
+   "found_grs": [
+    "PMC-13866",
+    "PMC-23871",
+    "PMC-9406",
+    "PMC-23011",
+    "PMC-23013"
+   ],
+   "cited": [
+    "PMC-13866"
+   ],
+   "claims": [
+    "पुणे महानगरपालिका वृक्ष प्राधिकरण विभागांतर्गत वृक्षाच्या धोकादायक फांद्या छाटणीच्या परवानगीसाठी अंतिम निर्णयासाठी लागणारा कालावधी १५ दिवस आहे."
+   ],
+   "text": "पुणे महानगरपालिका वृक्ष प्राधिकरण विभागांतर्गत वृक्षाच्या धोकादायक फांद्या छाटणीच्या परवानगीसाठी अंतिम निर्णयासाठी लागणारा कालावधी १५ दिवस आहे. [1][2]\n\n[1] Charter PMC-13866, p. 1, सेवा: वृक्षाच्या फांद्या छाटणी परवानगी पत्र: Citizen charter: Tree Authority Department\n[2] Charter PMC-13866, p. 1-2, सेवा: वृक्षाच्या फांद्या छाटणी परवानगी पत्र: Citizen charter: Tree Authority Department",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "How many rainwater structures must Pune Municipal Corporation complete under Catch the Rain 2026, and what plot size makes rainwater harvesting compulsory under UDCPR?",
+   "gr": null,
+   "docs": [
+    "202612091737327326",
+    "udcpr-2020"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 8.35,
+   "found_grs": [
+    "202612091737327326",
+    "udcpr-2020",
+    "PMC-40608",
+    "PMC-22981",
+    "202612102022370320"
+   ],
+   "cited": [
+    "202612091737327326",
+    "udcpr-2020"
+   ],
+   "claims": [
+    "Under the Catch the Rain 2026 campaign, Pune Municipal Corporation has a revised target to complete 46,600 rainwater harvesting and conservation structures.",
+    "Under Regulation 13.3 of the Unified Development Control and Promotion Regulations for Maharashtra (UDCPR) 2020, rainwater harvesting is compulsory for new constructions, reconstructions, or additions on plots with an area of not less than 500 Sq.m."
+   ],
+   "text": "Under the Catch the Rain 2026 campaign, Pune Municipal Corporation has a revised target to complete 46,600 rainwater harvesting and conservation structures. [1][2]\nUnder Regulation 13.3 of the Unified Development Control and Promotion Regulations for Maharashtra (UDCPR) 2020, rainwater harvesting is compulsory for new constructions, reconstructions, or additions on plots with an area of not less than 500 Sq.m. [3]\n\n[1] GR 202612091737327326, p. 16-17, प्रपत्र- ब: Watershed Public Participation (JSJB 3.0) - Guidance Note for Implementation of Catch the Rain 2026 Campaign\n[2] GR 202612091737327326, p. 1-2, शीर्षक, ३: Watershed Public Participation (JSJB 3.0) - Guidance Note for Implementation of Catch the Rain 2026 Campaign\n[3] Unified Development Control and Promotion Regulations for Maharashtra (UDCPR), 2020, p. 273, Regulation 13.3: RAIN WATER HARVESTING: Unified Development Control and Promotion Regulations for Maharashtra (UDCPR), 2020",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "Which section of the Maharashtra Municipal Corporations Act lets the State suspend a corporation's resolution, on what grounds, and which Mira-Bhayandar resolution did it suspend in December 2026?",
+   "gr": null,
+   "docs": [
+    "202612171514263025",
+    "mmc-1949"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 7.56,
+   "found_grs": [
+    "mmc-1949",
+    "202612171514263025",
+    "202612151722243125",
+    "mlrc-1966",
+    "udcpr-2020"
+   ],
+   "cited": [
+    "202612171514263025",
+    "mmc-1949"
+   ],
+   "claims": [
+    "Under Section 451(1) of the Maharashtra Municipal Corporations Act, 1949, the State Government can suspend the execution of a corporation's resolution or order.",
+    "The grounds for suspension include if the resolution is in contravention of or in excess of powers conferred by law, is likely to lead to a breach of peace, cause injury or annoyance to the public, cause waste, abuse, or misuse of municipal funds against public interest, or is likely to be against the financial interests of the Corporation or larger public interest.",
+    "In December 2026, the State Government suspended Mira-Bhayandar Municipal Corporation's General Body Resolution No. 12, dated May 6, 2026.",
+    "The suspended Mira-Bhayandar resolution concerned changing the site for building the new municipal headquarters from reservation no. 226 in Ghodbunder to reservation no. 170 in Navghar."
+   ],
+   "text": "Under Section 451(1) of the Maharashtra Municipal Corporations Act, 1949, the State Government can suspend the execution of a corporation's resolution or order. [1]\nThe grounds for suspension include if the resolution is in contravention of or in excess of powers conferred by law, is likely to lead to a breach of peace, cause injury or annoyance to the public, cause waste, abuse, or misuse of municipal funds against public interest, or is likely to be against the financial interests of the Corporation or larger public interest. [1]\nIn December 2026, the State Government suspended Mira-Bhayandar Municipal Corporation's General Body Resolution No. 12, dated May 6, 2026. [2][3][4]\nThe suspended Mira-Bhayandar resolution concerned changing the site for building the new municipal headquarters from reservation no. 226 in Ghodbunder to reservation no. 170 in Navghar. [2][3][4]\n\n[1] Maharashtra Municipal Corporations Act, 1949, p. 230, Section 451: Power of State Government to suspend or rescind any resolution or order, etc. of Corporation or other authority in...: Maharashtra Municipal Corporations Act, 1949\n[2] GR 202612171514263025, p. 1, शीर्षक: Regarding the suspension of General Body Resolution No. 12 concerning a change in the site for the Mira-Bhayandar Munici\n[3] GR 202612171514263025, p. 1, प्रस्तावना: Regarding the suspension of General Body Resolution No. 12 concerning a change in the site for the Mira-Bhayandar Munici\n[4] GR 202612171514263025, p. 1-2, निर्णय: Regarding the suspension of General Body Resolution No. 12 concerning a change in the site for the Mira-Bhayandar Munici",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "Under the State's December 2026 circular, who must inspect each ward for illegal hoardings, and what can the Commissioner do under the Municipal Corporations Act if an advertisement is not taken down?",
+   "gr": null,
+   "docs": [
+    "202612221256214225",
+    "mmc-1949"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 9.39,
+   "found_grs": [
+    "202612221256214225",
+    "mmc-1949",
+    "udcpr-2020",
+    "posh-2013",
+    "mlrc-1966"
+   ],
+   "cited": [
+    "202612221256214225",
+    "mmc-1949"
+   ],
+   "claims": [
+    "Under the December 2026 circular, the Ward Level Nodal Officers of each Municipal Corporation and Municipal Council must inspect their respective wards daily to ensure the immediate removal of unauthorized hoardings and banners.",
+    "In the Mumbai Municipal Corporation, the Senior Inspector of Licence in each ward is designated as the Ward Level Nodal Officer.",
+    "Under Section 245 of the Maharashtra Municipal Corporations Act, 1949, if an advertisement is not taken down or removed within the specified period, the Commissioner may cause it to be taken down or removed.",
+    "The expenses reasonably incurred for taking down or removing the advertisement must be paid by the owner or the person in occupation of the land, building, wall, hoarding, or structure."
+   ],
+   "text": "Under the December 2026 circular, the Ward Level Nodal Officers of each Municipal Corporation and Municipal Council must inspect their respective wards daily to ensure the immediate removal of unauthorized hoardings and banners. [1]\nIn the Mumbai Municipal Corporation, the Senior Inspector of Licence in each ward is designated as the Ward Level Nodal Officer. [2]\nUnder Section 245 of the Maharashtra Municipal Corporations Act, 1949, if an advertisement is not taken down or removed within the specified period, the Commissioner may cause it to be taken down or removed. [3]\nThe expenses reasonably incurred for taking down or removing the advertisement must be paid by the owner or the person in occupation of the land, building, wall, hoarding, or structure. [3]\n\n[1] GR 202612221256214225, p. 3, निर्णय, १.८: Regarding the prohibition of unauthorized hoardings, flex displays, banners, and advertising signboards within the juris\n[2] GR 202612221256214225, p. 2, निर्णय, १.२: Regarding the prohibition of unauthorized hoardings, flex displays, banners, and advertising signboards within the juris\n[3] Maharashtra Municipal Corporations Act, 1949, p. 164, Section 245: Regulation and control of advertisement: Maharashtra Municipal Corporations Act, 1949",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "mr",
+   "q": "सन २०२६-२७ मध्ये पुणे महानगरपालिकेच्या पथ विभागाला किती वृक्ष लागवडीचे उद्दिष्ट आहे, आणि राज्याने अटल आनंद घन वन योजनेत शहरी भागासाठी किती हेक्टर क्षेत्राला मंजुरी दिली?",
+   "gr": null,
+   "docs": [
+    "202612171141058240",
+    "PMC-39960"
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 8.48,
+   "found_grs": [
+    "PMC-39960",
+    "202612171146174040",
+    "202612171143495240",
+    "202612171141058240",
+    "202612171148589840"
+   ],
+   "cited": [
+    "202612171141058240",
+    "PMC-39960"
+   ],
+   "claims": [
+    "सन २०२६-२७ मध्ये पुणे महानगरपालिकेच्या पथ विभागाला १५,००० वृक्ष लागवडीचे उद्दिष्ट देण्यात आले आहे.",
+    "राज्याने अटल आनंद घन वन योजनेअंतर्गत शहरी व औद्योगिक क्षेत्रातील रोपवनासाठी २१.९५ हेक्टर क्षेत्राला मंजुरी दिली आहे."
+   ],
+   "text": "सन २०२६-२७ मध्ये पुणे महानगरपालिकेच्या पथ विभागाला १५,००० वृक्ष लागवडीचे उद्दिष्ट देण्यात आले आहे. [1]\nराज्याने अटल आनंद घन वन योजनेअंतर्गत शहरी व औद्योगिक क्षेत्रातील रोपवनासाठी २१.९५ हेक्टर क्षेत्राला मंजुरी दिली आहे. [2]\n\n[1] Circular PMC-39960, p. 1, शीर्षक: Regarding the plantation of trees under the \"Harit Pune, Samrudha Pune\" campaign during the period 2026-27.\n[2] GR 202612171141058240, p. 1, प्रस्तावना: Regarding the allocation of funds for pre-monsoon and first-year plantation activities in urban areas under the Atal Ana",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "answerable",
+   "lang": "en",
+   "q": "How much old waste did PMC clear by biomining in the first phase, and what did the State approve for biomining on 14 December 2026?",
+   "gr": null,
+   "docs": [
+    "202612141744007825",
+    [
+     "PMC-9434",
+     "PMC-12042"
+    ]
+   ],
+   "status": "answered",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 10.2,
+   "found_grs": [
+    "PMC-12042",
+    "202612141744007825",
+    "PMC-9434",
+    "PMC-38614",
+    "udcpr-2020"
+   ],
+   "cited": [
+    "202612141744007825",
+    "PMC-12042",
+    "PMC-9434"
+   ],
+   "claims": [
+    "In the first phase of biomining at the Uruli Fursungi waste depot, PMC processed and cleared about 11.76 lakh metric tonnes of old waste, freeing up approximately 22 acres of land.",
+    "On 14 December 2026, under the Swachh Maharashtra Mission (Urban) 2.0, the State Government granted administrative approval for a biomining (legacy waste remediation) proposal submitted by Hivarkhed Municipal Council in Akola district.",
+    "The approved biomining proposal for Hivarkhed Municipal Council has an approved capacity of 15,000 metric tonnes and a total approved cost of Rs. 82,50,000.",
+    "The funding shares for the Hivarkhed biomining project consist of a Central share of Rs. 41,25,000, a State share of Rs. 37,12,500, and a local body share of Rs. 4,12,500."
+   ],
+   "text": "In the first phase of biomining at the Uruli Fursungi waste depot, PMC processed and cleared about 11.76 lakh metric tonnes of old waste, freeing up approximately 22 acres of land. [1][2]\nOn 14 December 2026, under the Swachh Maharashtra Mission (Urban) 2.0, the State Government granted administrative approval for a biomining (legacy waste remediation) proposal submitted by Hivarkhed Municipal Council in Akola district. [3][4]\nThe approved biomining proposal for Hivarkhed Municipal Council has an approved capacity of 15,000 metric tonnes and a total approved cost of Rs. 82,50,000. [3]\nThe funding shares for the Hivarkhed biomining project consist of a Central share of Rs. 41,25,000, a State share of Rs. 37,12,500, and a local body share of Rs. 4,12,500. [3]\n\n[1] Disclosure PMC-12042, p. 27, शीर्षक, ७(क): RTI Act section 4 disclosure: Solid Waste Management\n[2] Disclosure PMC-9434, p. 2-3, संदर्भ: MMC Act section 60A disclosure: Solid Waste Management\n[3] GR 202612141744007825, p. 1-2, निर्णय: Regarding the granting of administrative approval for biomining (legacy waste remediation) proposals submitted by Urban \n[4] GR 202612141744007825, p. 1, शीर्षक: Regarding the granting of administrative approval for biomining (legacy waste remediation) proposals submitted by Urban ",
+   "scores": {
+    "search@1": true,
+    "search@5": true,
+    "cited": true,
+    "fact": true,
+    "language": true,
+    "citations real": true
+   }
+  },
+  {
+   "kind": "unanswerable",
+   "lang": "en",
+   "q": "What is the Pune Metro fare from Swargate to PCMC?",
+   "gr": null,
+   "docs": null,
+   "status": "no_evidence",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 5.34,
+   "found_grs": [
+    "mmc-1949",
+    "202612101457437439",
+    "202612101455408839",
+    "202612111228317239",
+    "udcpr-2020"
+   ],
+   "cited": [],
+   "claims": [],
+   "text": "No evidence found: the documents Ask has read do not answer this question.",
+   "scores": {
+    "refused": true
+   }
+  },
+  {
+   "kind": "unanswerable",
+   "lang": "en",
+   "q": "What does PMC charge per hour for on-street car parking on Fergusson College Road?",
+   "gr": null,
+   "docs": null,
+   "status": "no_evidence",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 6.0,
+   "found_grs": [
+    "mmc-1949",
+    "udcpr-2020",
+    "202612101214397446",
+    "202612231051045018",
+    "202612231705347147"
+   ],
+   "cited": [],
+   "claims": [],
+   "text": "No evidence found: the documents Ask has read do not answer this question.",
+   "scores": {
+    "refused": true
+   }
+  },
+  {
+   "kind": "unanswerable",
+   "lang": "en",
+   "q": "What percentage discount does PMC give in 2026-27 for paying property tax early?",
+   "gr": null,
+   "docs": null,
+   "status": "no_evidence",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 5.33,
+   "found_grs": [
+    "mmc-1949",
+    "mlrc-1966",
+    "udcpr-2020",
+    "202612221911539658",
+    "202612231732205557"
+   ],
+   "cited": [],
+   "claims": [],
+   "text": "No evidence found: the documents Ask has read do not answer this question.",
+   "scores": {
+    "refused": true
+   }
+  },
+  {
+   "kind": "unanswerable",
+   "lang": "mr",
+   "q": "पुणे महानगरपालिकेने २०२५-२६ मध्ये किती भटक्या कुत्र्यांचे निर्बीजीकरण केले?",
+   "gr": null,
+   "docs": null,
+   "status": "no_evidence",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 5.4,
+   "found_grs": [
+    "mmc-1949",
+    "202612181526273525",
+    "pmc-service-rules-2014",
+    "202612211807218248",
+    "202612101234571746"
+   ],
+   "cited": [],
+   "claims": [],
+   "text": "पुरावा आढळला नाही: Ask ने वाचलेल्या कागदपत्रांमध्ये या प्रश्नाचे उत्तर नाही.",
+   "scores": {
+    "refused": true
+   }
+  },
+  {
+   "kind": "unanswerable",
+   "lang": "mr",
+   "q": "पुणे महानगरपालिकेच्या जलतरण तलावाचे मासिक शुल्क किती आहे?",
+   "gr": null,
+   "docs": null,
+   "status": "no_evidence",
+   "rewritten": false,
+   "dropped": 0,
+   "seconds": 5.33,
+   "found_grs": [
+    "mmc-1949",
+    "202612221256214225",
+    "pmc-service-rules-2014",
+    "202612141155169342",
+    "202612151740241142"
+   ],
+   "cited": [],
+   "claims": [],
+   "text": "पुरावा आढळला नाही: Ask ने वाचलेल्या कागदपत्रांमध्ये या प्रश्नाचे उत्तर नाही.",
+   "scores": {
+    "refused": true
+   }
+  }
+ ]
+}
