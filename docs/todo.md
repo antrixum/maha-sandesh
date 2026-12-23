@@ -11,17 +11,19 @@ Agreed 23 Dec 2026. The demo is Ask only, for Pune (PMC). Existing GRs stay, and
 **Step A: five departments, end to end** (Water Supply, Building Development, Road, Solid Waste, Tree Authority)
 - [x] **M.01 Write up the research** in `docs/municipal-sources.md`, and the TODO in `docs/todo.md`; cross-link S.11, S.15, S.19, C.22 and C.26 in `docs/tasks.md`.
 - [ ] **M.02 Record the PMC permission** (who, date, scope). *You: send me the letter or its details.*
-- [ ] **M.03 Migration 011 and graph import**: departments, themes, items and links from `docs/pmc-knowledge-graph.html`.
+- [x] **M.03 Migration 011 and graph import**: departments, themes, items and links from `docs/pmc-knowledge-graph.html`.
   Done when: all 36 departments and every link in that file are in Postgres.
-  *23 Dec: built. All 36 departments, 275 items and all 32 links of that file load, and loading twice changes nothing. Checked on a throwaway database; not deployed.*
-- [ ] **M.04 PMC test set, written before search changes**: 15 questions on the five departments and 5 unanswerable; at least 5 need a GR and a PMC document in the same answer.
+  *23 Dec: built. All 36 departments, 275 items and all 32 links of that file load, and loading twice changes nothing. Live on v2: 36 departments, 275 items, 15 themes, 10 Acts.*
+- [x] **M.04 PMC test set, written before search changes**: 15 questions on the five departments and 5 unanswerable; at least 5 need a GR and a PMC document in the same answer.
+  *23 Dec: `knowledge/evals/pmc_questions.json`; baseline in `knowledge/evals/scores.md`: all documents found for 9 of 15, cited for 8, facts right for 9, 5 of 5 refused. You: have someone who reads Marathi check the expected facts.*
 - [ ] **M.05 PMC connector** (`knowledge/connectors/pmc.py`): small pages, slow rate, daily, picks up changed files, reports its counts.
   Done when: a second run adds nothing, and a new circular appears within a day.
   *23 Dec: built. On PMC's live site a second run added nothing (Acts, disclosures, reports, projects). Every source starts switched off. Still to see: a new circular arriving within a day, on v2.*
-- [ ] **M.06 Pipeline for non-GR documents**: keep the source's title, split Acts by section, check the text test on English PDFs, read web pages as well as PDFs.
+- [x] **M.06 Pipeline for non-GR documents**: keep the source's title, split Acts by section, check the text test on English PDFs, read web pages as well as PDFs.
   Done when: a question on the MMC Act cites the right section and page.
-  *23 Dec: built. MMC Act: 560 sections, no OCR needed; UDCPR: 585 numbered parts. Section 63 is stored with its page. Still to see: a real question citing it, on v2.*
-- [ ] **M.07 Load the first set**: Acts and rules, then the five departments' RTI s.4 and s.60A disclosures, charters, reports, projects and 2025-26 circulars. Report the real cost per page.
+  *23 Dec: built. MMC Act: 560 sections, no OCR needed; UDCPR: 585 numbered parts. Section 63 is stored with its page. On v2 a real question on section 63 cited it at page 84.*
+- [x] **M.07 Load the first set**: Acts and rules, then the five departments' RTI s.4 and s.60A disclosures, charters, reports, projects and 2025-26 circulars. Report the real cost per page.
+  *23 Dec: 113 of 118 indexed (2,724 pages, 1,164 of them by OCR). The other 5 are reports whose links are dead on PMC's site. OCR cost about $0.0025 a page read, more than the $0.0015 of GRs, because of dense tables: use it for the Step B estimate.*
 - [ ] **M.08 Links**: departments by the three steps above, Act sections by rule, for these documents and the GRs already indexed (506 on 21 Dec) and new ones. Review list on the admin Knowledge page.
   Done when: at least 90% of a hand-checked sample of 50, GRs among them, is right.
   - [x] **M.08b Source controls on the admin Knowledge page** (agreed 23 Dec 2026): for each outside source, an on/off switch, a **Check now** button, and the last check: when it ran, what it found, what was skipped and why, or the error.
@@ -29,6 +31,11 @@ Agreed 23 Dec 2026. The demo is Ask only, for Pune (PMC). Existing GRs stay, and
     - *23 Dec: built and tried in a browser on a throwaway database with PMC's live Acts page: counted while off (9), switched on (9 new), checked again (0 new), switched off. Checking a source that is off only counts.*
 - [ ] **M.09 Search and answers across sources**: scope, places per source kind, authority order, links followed 1-2 steps (scored on and off).
   Done when: GR scores do not drop (baseline 30/30 found, 30/30 cited, 10/10 refused), and the right document is in the top 5 for at least 13 of the 15.
+  *From the M.04 baseline, to fix here:*
+  - [ ] **Charters: split by service**, each passage naming its service. Asked about a new water connection (12 days, Rs 10), Ask answered 7 days and no fee, from two other certificates in the same charter.
+  - [ ] **Table documents** (work order register, monthly fines): a passage of rows must carry the document's title, month and column names. Neither question found its document.
+  - [ ] **Questions in two parts**: search each part, so the Act or PMC document is not crowded out by GRs. 1 of 5 such questions cited both documents.
+  - [ ] "The indexed GRs do not answer this question" and similar lines become source-neutral.
   - [ ] **M.09b Personal relevance** (agreed 23 Dec 2026). The person's workplace, role and districts help only when the question names no department; the question always comes first.
     - A vague question also gets a second search within their department, so its documents are considered at all. For PMC staff, that is their department in the graph.
     - Between equally good matches, their department and district come first. Nothing is hidden: rules that apply to every department still appear.

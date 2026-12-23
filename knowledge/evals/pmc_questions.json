@@ -1,0 +1,236 @@
+{
+ "about": "PMC test set (M.04), written 23 Dec 2026 before the search changes of M.09. docs: every one must be found and cited; a list inside docs or facts means any one of them will do. where: the pages the answer was read from, for people checking it. Facts were taken from the indexed page text; have someone who reads Marathi check them.",
+ "answerable": [
+  {
+   "q": "पुणे महानगरपालिकेत नवीन नळजोड मिळण्यासाठी किती दिवस लागतात आणि अर्ज फी किती आहे?",
+   "lang": "mr",
+   "dept": "water",
+   "docs": [
+    "PMC-13865"
+   ],
+   "facts": [
+    "12",
+    "10"
+   ],
+   "where": "PMC-13865 p.1, items 7 and 11 (other pages of the same charter give other times and fees, for other services)"
+  },
+  {
+   "q": "During water cuts in Pune, what is the penalty for using drinking water for construction?",
+   "lang": "en",
+   "dept": "water",
+   "docs": [
+    "PMC-40608"
+   ],
+   "facts": [
+    "10000"
+   ],
+   "where": "PMC-40608 p.2, part C"
+  },
+  {
+   "q": "What must a developer give PMC about water supply when seeking building permission in the 32 newly merged villages?",
+   "lang": "en",
+   "dept": "building-development",
+   "docs": [
+    "PMC-43023"
+   ],
+   "facts": [
+    [
+     "undertaking",
+     "guarantee",
+     "hamipatra"
+    ]
+   ],
+   "where": "PMC-43023 p.1"
+  },
+  {
+   "q": "Who can relax the required distance of a petrol pump from a road junction under UDCPR?",
+   "lang": "en",
+   "dept": "building-development",
+   "docs": [
+    "udcpr-2020"
+   ],
+   "facts": [
+    [
+     "public works",
+     "pwd"
+    ]
+   ],
+   "where": "udcpr-2020 p.441-442 (a State letter bound in as a scan)"
+  },
+  {
+   "q": "Which technology must PMC's Road Department include in estimates to locate utilities buried under roads?",
+   "lang": "en",
+   "dept": "road",
+   "docs": [
+    "PMC-38655"
+   ],
+   "facts": [
+    [
+     "ground penetrating",
+     "gpr"
+    ]
+   ],
+   "where": "PMC-38655 p.1"
+  },
+  {
+   "q": "What road works did PMC's Road Department give work orders for in 2025-26?",
+   "lang": "en",
+   "dept": "road",
+   "docs": [
+    "PMC-39130"
+   ],
+   "facts": [],
+   "where": "PMC-39130, the whole register (\"no evidence\" on 23 Dec 2026)"
+  },
+  {
+   "q": "पुण्यात कचरा जाळल्याची तक्रार करण्यासाठी पुणे महानगरपालिकेचा टोल फ्री क्रमांक कोणता?",
+   "lang": "mr",
+   "dept": "solid-waste-management",
+   "docs": [
+    "PMC-25470"
+   ],
+   "facts": [
+    "18001030222"
+   ],
+   "where": "PMC-25470 p.1, point 3"
+  },
+  {
+   "q": "How much did the Nagar Road-Vadgaon Sheri ward office collect in cleanliness fines in October 2026?",
+   "lang": "en",
+   "dept": "solid-waste-management",
+   "docs": [
+    "PMC-43546"
+   ],
+   "facts": [
+    "252700"
+   ],
+   "where": "PMC-43546 p.1, row 1"
+  },
+  {
+   "q": "What deposit per tree does PMC take when it permits a tree to be cut down or transplanted?",
+   "lang": "en",
+   "dept": "tree",
+   "docs": [
+    "PMC-13866"
+   ],
+   "facts": [
+    "10000"
+   ],
+   "where": "PMC-13866 p.4, item 9"
+  },
+  {
+   "q": "पुण्यात झाडाच्या धोकादायक फांद्या छाटण्याची परवानगी किती दिवसांत मिळते?",
+   "lang": "mr",
+   "dept": "tree",
+   "docs": [
+    "PMC-13866"
+   ],
+   "facts": [
+    "15"
+   ],
+   "where": "PMC-13866 p.1, item 5"
+  },
+  {
+   "q": "How many rainwater structures must Pune Municipal Corporation complete under Catch the Rain 2026, and what plot size makes rainwater harvesting compulsory under UDCPR?",
+   "lang": "en",
+   "dept": "water",
+   "docs": [
+    "202612091737327326",
+    "udcpr-2020"
+   ],
+   "facts": [
+    "46600",
+    "500"
+   ],
+   "where": "GR p.17, row 2; udcpr-2020 p.273, Regulation 13.3"
+  },
+  {
+   "q": "Which section of the Maharashtra Municipal Corporations Act lets the State suspend a corporation's resolution, on what grounds, and which Mira-Bhayandar resolution did it suspend in December 2026?",
+   "lang": "en",
+   "dept": "building-development",
+   "docs": [
+    "202612171514263025",
+    "mmc-1949"
+   ],
+   "facts": [
+    "451",
+    [
+     "resolution no. 12",
+     "resolution no 12",
+     "resolution number 12",
+     "resolution 12"
+    ]
+   ],
+   "where": "GR p.1; mmc-1949 p.230"
+  },
+  {
+   "q": "Under the State's December 2026 circular, who must inspect each ward for illegal hoardings, and what can the Commissioner do under the Municipal Corporations Act if an advertisement is not taken down?",
+   "lang": "en",
+   "dept": "road",
+   "docs": [
+    "202612221256214225",
+    "mmc-1949"
+   ],
+   "facts": [
+    "nodal",
+    [
+     "expense",
+     "cost"
+    ]
+   ],
+   "where": "GR p.2-3, points 1.1-1.8; mmc-1949 p.164, section 245"
+  },
+  {
+   "q": "सन २०२६-२७ मध्ये पुणे महानगरपालिकेच्या पथ विभागाला किती वृक्ष लागवडीचे उद्दिष्ट आहे, आणि राज्याने अटल आनंद घन वन योजनेत शहरी भागासाठी किती हेक्टर क्षेत्राला मंजुरी दिली?",
+   "lang": "mr",
+   "dept": "tree",
+   "docs": [
+    "202612171141058240",
+    "PMC-39960"
+   ],
+   "facts": [
+    "15000",
+    "21.95"
+   ],
+   "where": "GR p.1, para 3; PMC-39960 p.1, row 2"
+  },
+  {
+   "q": "How much old waste did PMC clear by biomining in the first phase, and what did the State approve for biomining on 14 December 2026?",
+   "lang": "en",
+   "dept": "solid-waste-management",
+   "docs": [
+    "202612141744007825",
+    [
+     "PMC-9434",
+     "PMC-12042"
+    ]
+   ],
+   "facts": [
+    "11.76"
+   ],
+   "where": "GR p.1; PMC-9434 p.5"
+  }
+ ],
+ "unanswerable": [
+  {
+   "q": "What is the Pune Metro fare from Swargate to PCMC?",
+   "lang": "en"
+  },
+  {
+   "q": "What does PMC charge per hour for on-street car parking on Fergusson College Road?",
+   "lang": "en"
+  },
+  {
+   "q": "What percentage discount does PMC give in 2026-27 for paying property tax early?",
+   "lang": "en"
+  },
+  {
+   "q": "पुणे महानगरपालिकेने २०२५-२६ मध्ये किती भटक्या कुत्र्यांचे निर्बीजीकरण केले?",
+   "lang": "mr"
+  },
+  {
+   "q": "पुणे महानगरपालिकेच्या जलतरण तलावाचे मासिक शुल्क किती आहे?",
+   "lang": "mr"
+  }
+ ]
+}
