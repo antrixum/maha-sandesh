@@ -30,6 +30,8 @@ from config import OCR_MODEL, STORAGE_DIR
 MAX_PDF_BYTES = 60 * 1024 * 1024
 USER_AGENT = "MahaSandesh-knowledge/1.0"
 OCR_DPI = 200
+MAX_SIDE_PX = 4000  # a page bigger than A3 is drawn smaller: some scans say they are over a metre wide
+MAX_IMAGE_BYTES = 3 * 2**20  # Gemini refused a scan whose biggest page was 4.3 MB
 OCR_PARALLEL = 4  # pages read at once
 OCR_PROMPT_VERSION = "ocr-2"
 OCR_PROMPT = (
@@ -159,8 +161,20 @@ def judge_text_layer(pages: list[str]) -> tuple[bool, str]:
 
 # ---- OCR ----------------------------------------------------------------------
 
+_drawing = threading.Lock()  # PyMuPDF is not thread-safe
+
+
 def page_image(pdf: fitz.Document, index: int, dpi: int = OCR_DPI) -> bytes:
-    return pdf[index].get_pixmap(dpi=dpi, colorspace=fitz.csGRAY).tobytes("png")
+    """The page as a grey PNG, or a JPEG if the PNG is too big to send."""
+    with _drawing:
+        page = pdf[index]
+        zoom = min(dpi / 72, MAX_SIDE_PX / max(page.rect.width, page.rect.height, 1))
+        drawn = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csGRAY, alpha=False)
+        image = drawn.tobytes("png")
+        if len(image) > MAX_IMAGE_BYTES:
+            image = drawn.tobytes("jpeg", jpg_quality=85)
+        fitz.TOOLS.store_shrink(100)  # drop the decoded scan it would otherwise keep
+        return image
 
 
 # The model sometimes repeats itself until it runs out of room (a table's ruling line drawn
@@ -188,7 +202,7 @@ def without_loop(text: str) -> str | None:
 def ocr_page(image: bytes, *, ref: str | None = None) -> str:
     from google.genai import types
 
-    contents = [types.Part.from_bytes(data=image, mime_type="image/png"), OCR_PROMPT]
+    contents = [types.Part.from_bytes(data=image, mime_type="image/png" if image.startswith(b"\x89PNG") else "image/jpeg"), OCR_PROMPT]
     for attempt, (temperature, limit) in enumerate(OCR_TRIES, start=1):
         config = types.GenerateContentConfig(
             temperature=temperature,
@@ -245,15 +259,15 @@ def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, pro
     usable, why = (False, "OCR forced") if force_ocr else judge_text_layer(layer)
     if usable:
         return [Page(i + 1, clean(t), "text") for i, t in enumerate(layer)], why
-    # Images are made here, one at a time (PyMuPDF is not thread-safe); only the calls run in parallel.
-    images = [page_image(pdf, i) if (layer[i].strip() or pdf[i].get_images() or pdf[i].get_drawings()) else None
-              for i in range(pdf.page_count)]
-    total, done, lock = sum(1 for image in images if image), [0], threading.Lock()
+    wanted = [bool(layer[i].strip() or pdf[i].get_images() or pdf[i].get_drawings()) for i in range(pdf.page_count)]
+    total, done, lock = sum(wanted), [0], threading.Lock()
 
-    def read(image: bytes | None) -> str:
-        if not image:
+    # Each page is drawn only when it is about to be read: a long scan's pages together would
+    # not fit in the service's memory (1 GB).
+    def read(i: int) -> str:
+        if not wanted[i]:
             return ""
-        text = ocr_page(image, ref=ref)
+        text = ocr_page(page_image(pdf, i), ref=ref)
         with lock:
             done[0] += 1
             if progress:
@@ -261,5 +275,5 @@ def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, pro
         return text
 
     with ThreadPoolExecutor(max_workers=OCR_PARALLEL, thread_name_prefix="ocr") as pool:
-        texts = list(pool.map(read, images))
+        texts = list(pool.map(read, range(pdf.page_count)))
     return [Page(i + 1, text, "ocr") for i, text in enumerate(texts)], why

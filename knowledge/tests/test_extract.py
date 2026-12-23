@@ -152,6 +152,25 @@ class Extract(unittest.TestCase):
             extract.extract(b"")
 
 
+class PageImages(unittest.TestCase):
+    def test_a_huge_page_is_drawn_small_enough_to_send(self):
+        pdf = fitz.open()
+        pdf.new_page(width=3036, height=4564).insert_text((100, 200), "A scan that says it is a metre wide", fontsize=60)
+        drawn = fitz.Pixmap(extract.page_image(pdf, 0))
+        self.assertLessEqual(max(drawn.width, drawn.height), extract.MAX_SIDE_PX + 1)
+
+    def test_an_a4_page_keeps_its_resolution(self):
+        pdf = fitz.open()
+        pdf.new_page(width=595, height=842)
+        self.assertAlmostEqual(fitz.Pixmap(extract.page_image(pdf, 0)).height, 842 * extract.OCR_DPI / 72, delta=2)
+
+    def test_an_image_too_big_as_png_is_sent_as_jpeg(self):
+        pdf = fitz.open()
+        pdf.new_page()
+        with patch.object(extract, "MAX_IMAGE_BYTES", 10):
+            self.assertTrue(extract.page_image(pdf, 0).startswith(b"\xff\xd8"))
+
+
 class OcrLoops(unittest.TestCase):
     """A page whose OCR repeats itself to the output limit (C.09)."""
 
