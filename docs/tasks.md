@@ -145,7 +145,7 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
 
 ### Step 6: More sources and WhatsApp
 
-- [ ] **C.22 Access terms** for each legal source, checked and recorded (§2.4, was 2.07).
+- [ ] **C.22 Access terms** for each legal source, checked and recorded (§2.4, was 2.07). (see M.02 and M.12 in [todo.md](todo.md))
   Done when: every source below has a recorded yes or no.
 - [ ] **C.23 Department circulars** (§2.4, was 2.11).
   Done when: new circulars are indexed on a schedule and cited in chat.
@@ -153,7 +153,7 @@ The goal: citizens, officers and consultants ask a question in Marathi or Englis
   Done when: as C.23, for gazette notifications.
 - [ ] **C.25 India Code: Acts and rules** (§2.4, was 2.09).
   Done when: a question about an Act cites the section.
-- [ ] **C.26 Supreme Court and Bombay High Court** (§2.4, was 2.10).
+- [ ] **C.26 Supreme Court and Bombay High Court** (§2.4, was 2.10). (see M.17 and M.18 in [todo.md](todo.md))
   Done when: a judgment is cited with its paragraph or page.
 
 **Legal pillar sources** (Law rows of [four-pillar-sources.xlsx](four-pillar-sources.xlsx); the S number is the sheet's No.). Each source is done when its access terms are recorded (C.22) and its documents are indexed and cited in chat.
@@ -256,18 +256,18 @@ All of it (2.01 to 2.20 and Gate 2) moved to the chat track above.
 ## Phase 3: Evidence, Practice and News
 
 - [ ] **3.01** Evidence connectors: Economic Surveys, NFHS, PLFS/NSS, SDG and NITI, Yojana/Kurukshetra (§3.1). One task per source below (Evidence rows of [four-pillar-sources.xlsx](four-pillar-sources.xlsx)); each is done when its access terms are recorded, its documents are indexed, and its figures go into `indicators` (3.02) where it has any.
-  - [ ] **S.11 Economic Survey: Union**: Economic Survey 2025-26, https://www.indiabudget.gov.in/economicsurvey/
+  - [ ] **S.11 Economic Survey: Union**: Economic Survey 2025-26, https://www.indiabudget.gov.in/economicsurvey/ (see M.14 in [todo.md](todo.md))
   - [ ] **S.12 Economic Survey: State**: Economic Survey of Maharashtra 2025-26 (PDF), https://mls.org.in/PDF2026/budjet/ESM_25_26_Eng%20Book.pdf. A single year's PDF: find where each year is published
   - [ ] **S.13 NFHS survey rounds**: NFHS-6, https://rchiips.org/NFHS/nfhs6.shtml, and NFHS-5 fact sheets, https://rchiips.org/NFHS/factsheet_NFHS-5.shtml
   - [ ] **S.14 NSS survey rounds**: MoSPI survey compendium (PDF), https://mospi.gov.in/sites/default/files/publication_reports/HSD%20Final%20Compendium.pdf. PLFS (§3.1) has no row yet
-  - [ ] **S.15 NITI Aayog reports**: https://www.niti.gov.in/reports
+  - [ ] **S.15 NITI Aayog reports**: https://www.niti.gov.in/reports (see M.13 in [todo.md](todo.md))
   - [ ] **S.16 SDG India Index**: NITI Aayog SDG page, all editions, https://niti.gov.in/index.php/divisions/division/sustainable-development-goal
   - [ ] **S.17 Yojana**: Publications Division archives, https://www.publicationsdivision.nic.in/journals/index.php?route=page%2Farchives
   - [ ] **S.18 Kurukshetra**: Publications Division archives, same link as S.17
 - [ ] **3.02** `indicators` table and the lookup tool for answers: source, year, geography, definition (§3.1)
 - [ ] **3.03** Release alerts to the departments that own each indicator (§3.1)
 - [ ] **3.04** Practice connectors, source-type labels and the comparison table (§3.2). One task per source below (Practice rows of [four-pillar-sources.xlsx](four-pillar-sources.xlsx)); each is done when its access terms are recorded and its documents are indexed with a source-type label.
-  - [ ] **S.19 World Bank: best practices**: Open Knowledge Repository, https://openknowledge.worldbank.org/
+  - [ ] **S.19 World Bank: best practices**: Open Knowledge Repository, https://openknowledge.worldbank.org/ (see M.15 in [todo.md](todo.md))
   - [ ] **S.20 Other MDBs: best practices**: ADB reports, https://www.adb.org/publications/reports
   - [ ] **S.21 International case studies**: UN good practices in public governance (PDF), https://desapublications.un.org/file/1111/download
   - [ ] **S.22 National case studies**: NITI Aayog best practices compendium 2023 (PDF), https://niti.gov.in/sites/default/files/2023-05/Best-Practices.pdf

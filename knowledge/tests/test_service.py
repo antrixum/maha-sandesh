@@ -36,6 +36,23 @@ class Access(unittest.TestCase):
             self.assertEqual(http.get(path).status_code, 404)
 
 
+class Sources(unittest.TestCase):
+    def test_switching_on_checks_at_once_and_off_does_not(self):
+        with patch("connectors.set_enabled") as switch, patch("connectors.start_check") as check:
+            self.assertEqual(http.post("/sources/pmc-law", headers=KEY, json={"enabled": False}).json(), {"enabled": False})
+            check.assert_not_called()
+            self.assertEqual(http.post("/sources/pmc-law", headers=KEY, json={"enabled": True}).status_code, 200)
+            self.assertEqual(switch.call_args.args, ("pmc-law", True))
+            check.assert_called_once()
+
+    def test_only_outside_sources_and_only_with_the_key(self):
+        with patch("connectors.start_check") as check:
+            self.assertEqual(http.post("/sources/pmc-law/check").status_code, 401)
+            self.assertEqual(http.post("/sources/maharashtra-gr/check", headers=KEY).status_code, 404)
+            check.assert_not_called()
+            self.assertEqual(http.post("/sources/pmc-law/check", headers=KEY).status_code, 202)
+
+
 class Status(unittest.TestCase):
     def setUp(self):
         patcher = patch("index.passage_count", return_value=40)

@@ -1182,6 +1182,11 @@ app.get("/api/admin/pipeline", verifyAdminSession, (req, res) => knowledgeProxy(
 app.get("/api/admin/knowledge", verifyAdminSession, (req, res) => knowledgeProxy(req, res, "GET", "/documents"));
 app.post(/^\/api\/admin\/knowledge\/documents\/[0-9a-f-]{36}\/remove$/, verifyAdminSession,
   (req, res) => knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin\/knowledge/, "")));
+// Outside sources (M.08b): switch one on or off, or check it for new documents now.
+app.post(/^\/api\/admin\/knowledge\/sources\/[a-z0-9-]{1,60}(\/check)?$/, verifyAdminSession, (req, res) => {
+  if (!req.path.endsWith("/check") && typeof req.body?.enabled !== "boolean") return res.status(400).json({ error: "enabled must be true or false" });
+  return knowledgeProxy(req, res, "POST", req.path.replace(/^\/api\/admin\/knowledge/, ""));
+});
 // The body is the PDF itself; its details come in the query.
 const UPLOAD_FIELDS = ["title", "doc_type", "licence", "lang", "external_id", "published_at", "title_en", "issuer"];
 app.post("/api/admin/knowledge/upload", verifyAdminSession, express.raw({ type: "application/pdf", limit: "50mb" }) /* nginx on AG2 allows 50M */, async (req, res) => {

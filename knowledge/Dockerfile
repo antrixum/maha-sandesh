@@ -13,6 +13,8 @@ COPY knowledge/requirements.txt ./
 RUN pip install -r requirements.txt
 
 COPY knowledge/*.py ./
+COPY knowledge/connectors ./connectors
+COPY knowledge/seeds/*.json ./seeds/
 COPY knowledge/evals/run.py knowledge/evals/questions.json ./evals/
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app
 # Our copies of the original documents (C.04): the volume mahasandesh2-knowledge-files

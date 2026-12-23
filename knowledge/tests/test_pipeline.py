@@ -56,6 +56,21 @@ class Pipeline(unittest.TestCase):
     def stages(self) -> dict[str, str]:
         return {s["name"]: s["status"] for s in self.runs[-1]["run"].stages}
 
+    def test_an_act_keeps_its_given_title_and_is_split_by_section(self):
+        text = "It is hereby enacted as follows:\n" + "\n".join(f"{n}. Topic {n}.— The rule for topic {n}." for n in range(1, 9))
+        with patch("extract.extract", lambda data, ref=None, progress=None: ([extract.Page(1, text, "text")], "English")):
+            self.assertEqual(pipeline.process(doc(source_id="pmc-law", external_id="mmc-1949", doc_type="act", title="MMC Act", url="https://x/a.pdf")), "passed")
+        parts, stored = self.stored[0]
+        self.assertEqual(stored["title"], "MMC Act")
+        self.assertIn("Section 8: Topic 8", [p.section for p in parts])
+
+    def test_a_web_page_is_read_without_a_pdf(self):
+        with patch("connectors.pmc.read_page", lambda slug: ("Bhama Askhed Project\n\n" + "Water for the east of the city. " * 20, "b" * 64)):
+            self.assertEqual(pipeline.process(doc(source_id="pmc-project", external_id="PMC-1", doc_type="project", title="Bhama Askhed",
+                                                  url="https://www.pmc.gov.in/en/project/x", processing_meta={"page": "x"})), "passed")
+        self.assertIsNone(self.stored[0][1]["path"])
+        self.assertEqual(self.stored[0][1]["checksum"], "b" * 64)
+
     def test_every_stage_passes_and_records_what_it_did(self):
         self.assertEqual(pipeline.process(doc()), "passed")
         self.assertEqual(set(self.stages().values()), {"passed"})

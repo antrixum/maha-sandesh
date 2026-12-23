@@ -1,0 +1,5396 @@
+{
+ "about": "Built by seeds/build_pmc.py; do not edit by hand.",
+ "nodes": [
+  {
+   "id": "pmc",
+   "org": "pmc",
+   "kind": "organisation",
+   "name": "Pune Municipal Corporation",
+   "name_mr": "पुणे महानगरपालिका",
+   "aliases": [
+    "PMC",
+    "पुणे मनपा",
+    "Pune Mahanagarpalika"
+   ],
+   "url": "https://www.pmc.gov.in/en"
+  },
+  {
+   "id": "theme/ev",
+   "kind": "theme",
+   "name": "Electric mobility and energy"
+  },
+  {
+   "id": "theme/river",
+   "kind": "theme",
+   "name": "Rivers, water and sewage"
+  },
+  {
+   "id": "theme/climate",
+   "kind": "theme",
+   "name": "Climate and resilience"
+  },
+  {
+   "id": "theme/culture",
+   "kind": "theme",
+   "name": "Culture and heritage"
+  },
+  {
+   "id": "theme/school",
+   "kind": "theme",
+   "name": "Schools and skills"
+  },
+  {
+   "id": "theme/health",
+   "kind": "theme",
+   "name": "Health"
+  },
+  {
+   "id": "theme/housing",
+   "kind": "theme",
+   "name": "Housing and slums"
+  },
+  {
+   "id": "theme/mobility",
+   "kind": "theme",
+   "name": "Roads, bridges and walking"
+  },
+  {
+   "id": "theme/green",
+   "kind": "theme",
+   "name": "Trees, gardens, green building"
+  },
+  {
+   "id": "theme/digital",
+   "kind": "theme",
+   "name": "Digital services"
+  },
+  {
+   "id": "theme/safety",
+   "kind": "theme",
+   "name": "Fire and public safety"
+  },
+  {
+   "id": "theme/welfare",
+   "kind": "theme",
+   "name": "Welfare and benefits"
+  },
+  {
+   "id": "theme/waste",
+   "kind": "theme",
+   "name": "Waste and cleanliness"
+  },
+  {
+   "id": "theme/gov",
+   "kind": "theme",
+   "name": "Finance, census, governance"
+  },
+  {
+   "id": "theme/sport",
+   "kind": "theme",
+   "name": "Sports and recreation"
+  },
+  {
+   "id": "pmc/bhavan",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Bhavan Rachna Department",
+   "name_mr": "भवन रचना विभाग",
+   "aliases": [
+    "Bhavan Rachna"
+   ],
+   "duties": "designs, builds and renovates municipal buildings: schools, hospitals, fire stations, theatres and memorials",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/bhavan"
+  },
+  {
+   "id": "pmc/bhavan/bh-school",
+   "org": "pmc",
+   "kind": "item",
+   "name": "School building projects",
+   "url": "https://www.pmc.gov.in/en/project?dept=bhavan"
+  },
+  {
+   "id": "pmc/bhavan/bh-school/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Dr. A. P. J. Abdul Kalam E-Learning School, Karvenagar (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-school/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Deendayal Upadhyay E-Learning School, Bibwewadi (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-school/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "E-Learning School, Kharadi (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-school/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Moze School, Yerwada (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-school/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Wanjale E-Learning School, Shivane (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-school/6",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Tribal Learning Women's Hostel, Baner (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-hosp",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Hospital building projects",
+   "url": "https://www.pmc.gov.in/en/project?dept=bhavan"
+  },
+  {
+   "id": "pmc/bhavan/bh-hosp/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Dugad Hospital, Bibwewadi (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-hosp/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Homi Bhabha Hospital, Shivajinagar (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-hosp/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Barate Maternity Hospital, Warje (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-hosp/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sanjay Gandhi Hospital, Bopodi (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-hosp/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Atal Bihari Vajpayee Medical College (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-cult",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Cultural and memorial projects",
+   "url": "https://www.pmc.gov.in/en/project?dept=bhavan"
+  },
+  {
+   "id": "pmc/bhavan/bh-cult/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Pu. La. Deshpande KalaGram (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-cult/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "R. K. Laxman Art Gallery (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-cult/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Vithhalrao Tupe Theatre, Hadapsar (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-cult/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "City Library, Ghole Road (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-cult/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "G. D. Madgulkar Memorial, Kothrud (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-cult/6",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Lahuji Vastad Salve Memorial (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-cult/7",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Shivaji Raje Bhosale Cultural Hall (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-safe",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Fire and disaster buildings",
+   "url": "https://www.pmc.gov.in/en/project?dept=bhavan"
+  },
+  {
+   "id": "pmc/bhavan/bh-safe/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Kothrud Fire Station (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-safe/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Disaster Management Cell, PMC main building (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-safe/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Central Fire Station, Lohia Nagar (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-sport",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sports building projects",
+   "url": "https://www.pmc.gov.in/en/project?dept=bhavan"
+  },
+  {
+   "id": "pmc/bhavan/bh-sport/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Dhanakwadi Sports Complex (completed)"
+  },
+  {
+   "id": "pmc/bhavan/bh-sport/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Shivaji Maharaj Stadium, Warje (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-sport/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sr. No. 113 Playground, Warje (future)"
+  },
+  {
+   "id": "pmc/bhavan/bh-house",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Colony redevelopment",
+   "url": "https://www.pmc.gov.in/en/project?dept=bhavan"
+  },
+  {
+   "id": "pmc/bhavan/bh-house/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PMC Colony 8 and 9, Ghorpade Peth (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-house/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sane Guruji, Ambil Odha Colony (ongoing)"
+  },
+  {
+   "id": "pmc/bhavan/bh-reno",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Auditorium and cultural centre renovation",
+   "url": "https://www.pmc.gov.in/en/b/theater-renovation"
+  },
+  {
+   "id": "pmc/bhavan/bh-reno/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Balgandharva"
+  },
+  {
+   "id": "pmc/bhavan/bh-reno/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Pandit Bhimsen Joshi"
+  },
+  {
+   "id": "pmc/bhavan/bh-reno/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Ganesh Kala"
+  },
+  {
+   "id": "pmc/bhavan/bh-model",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Model Schools",
+   "url": "https://www.pmc.gov.in/en/b/model-schools"
+  },
+  {
+   "id": "pmc/building-development",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Building Development",
+   "name_mr": "बांधकाम विकास विभाग",
+   "aliases": [
+    "Building Permission",
+    "बांधकाम परवानगी"
+   ],
+   "duties": "building permission, development plan, TDR, occupancy, unauthorised construction, UDCPR, green buildings",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/building-development"
+  },
+  {
+   "id": "pmc/building-development/bd-green",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Green Rating System",
+   "url": "https://www.pmc.gov.in/en/b/green-rating-system"
+  },
+  {
+   "id": "pmc/building-development/bd-green/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "IGBC rating"
+  },
+  {
+   "id": "pmc/building-development/bd-green/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "GRIHA rating"
+  },
+  {
+   "id": "pmc/building-development/bd-green/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "SVAGRIHA"
+  },
+  {
+   "id": "pmc/building-development/bd-green/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Green Building Map"
+  },
+  {
+   "id": "pmc/building-development/bd-dig",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Digital permissions",
+   "url": null
+  },
+  {
+   "id": "pmc/building-development/bd-dig/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Online Building Permission System"
+  },
+  {
+   "id": "pmc/building-development/bd-dig/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Auto DCR Dashboard"
+  },
+  {
+   "id": "pmc/building-development/bd-dig/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Pune Urban App"
+  },
+  {
+   "id": "pmc/building-development/bd-plan",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Planning tools",
+   "url": "https://www.pmc.gov.in/en/b/tdr-generation-info"
+  },
+  {
+   "id": "pmc/building-development/bd-plan/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "DP Plan"
+  },
+  {
+   "id": "pmc/building-development/bd-plan/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Transferable Development Rights (TDR)"
+  },
+  {
+   "id": "pmc/accounts",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Chief Accounts and Finance Office",
+   "name_mr": "मुख्य लेखा व वित्त विभाग",
+   "aliases": [
+    "Chief Accounts And Finance Office",
+    "मुख्य लेखा व वित्त अधिकारी"
+   ],
+   "duties": "municipal budget, accounts, payments, financial statements and municipal bonds",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/accounts"
+  },
+  {
+   "id": "pmc/accounts/ac-bud",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Budget and financial statements",
+   "url": "https://www.pmc.gov.in/en/budget-overview"
+  },
+  {
+   "id": "pmc/accounts/ac-aw",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Finance awards",
+   "url": "https://www.pmc.gov.in/en/b/awards-accountant"
+  },
+  {
+   "id": "pmc/accounts/ac-aw/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Participatory budget award"
+  },
+  {
+   "id": "pmc/accounts/ac-aw/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Municipal bonds award"
+  },
+  {
+   "id": "pmc/ce-project",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Chief Engineer (Project)",
+   "name_mr": "मुख्य अभियंता (प्रकल्प)",
+   "aliases": [
+    "Chief Engineer Project"
+   ],
+   "duties": "large projects: flyovers, bridges, grade separators, parking and riverfront development",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/ce-project"
+  },
+  {
+   "id": "pmc/ce-project/ce-fly",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Flyovers",
+   "url": "https://www.pmc.gov.in/en/project?dept=ce-project"
+  },
+  {
+   "id": "pmc/ce-project/ce-fly/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Shastrinagar Chowk"
+  },
+  {
+   "id": "pmc/ce-project/ce-fly/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Vishrantwadi Junction"
+  },
+  {
+   "id": "pmc/ce-project/ce-fly/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sinhagad Road"
+  },
+  {
+   "id": "pmc/ce-project/ce-fly/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Suncity flyover and bridge"
+  },
+  {
+   "id": "pmc/ce-project/ce-rail",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Railway overpasses",
+   "url": "https://www.pmc.gov.in/en/project?dept=ce-project"
+  },
+  {
+   "id": "pmc/ce-project/ce-rail/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Ghorpadi"
+  },
+  {
+   "id": "pmc/ce-project/ce-rail/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Koregaon Park"
+  },
+  {
+   "id": "pmc/ce-project/ce-br",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Bridges",
+   "url": "https://www.pmc.gov.in/en/project?dept=ce-project"
+  },
+  {
+   "id": "pmc/ce-project/ce-br/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Kalyani Nagar expansion"
+  },
+  {
+   "id": "pmc/ce-project/ce-br/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Tarkareshwar widening"
+  },
+  {
+   "id": "pmc/ce-project/ce-br/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Repairs to audited bridges"
+  },
+  {
+   "id": "pmc/ce-project/ce-river",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Riverfront Development Project",
+   "url": "https://www.pmc.gov.in/en/b/riverfront"
+  },
+  {
+   "id": "pmc/ce-project/ce-park",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Parking",
+   "url": "https://www.pmc.gov.in/en/b/pmc-operational-parkings"
+  },
+  {
+   "id": "pmc/ce-project/ce-park/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Public Parking Policy 2016"
+  },
+  {
+   "id": "pmc/ce-project/ce-park/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Operational parkings"
+  },
+  {
+   "id": "pmc/census",
+   "org": "pmc",
+   "kind": "department",
+   "name": "City Census Office",
+   "name_mr": "शहर जनगणना कार्यालय",
+   "aliases": [
+    "City Census Department"
+   ],
+   "duties": "census work and population figures for the city",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/census"
+  },
+  {
+   "id": "pmc/census/cs-27",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Census 2027",
+   "url": "https://www.pmc.gov.in/en/b/census-2027"
+  },
+  {
+   "id": "pmc/census/cs-27/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Self-enumeration, 10 to 24 January 2027"
+  },
+  {
+   "id": "pmc/census/cs-data",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Census data and population",
+   "url": "https://www.pmc.gov.in/en/b/census-data"
+  },
+  {
+   "id": "pmc/cultural",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Cultural Centers",
+   "name_mr": "सांस्कृतिक केंद्र",
+   "aliases": [
+    "Cultural Centers"
+   ],
+   "duties": "theatres, auditoriums, art galleries and their bookings",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/cultural"
+  },
+  {
+   "id": "pmc/cultural/cu-app",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Rang Yatra app",
+   "url": "https://www.pmc.gov.in/en/b/information-about-rang-yatra-app"
+  },
+  {
+   "id": "pmc/cultural/cu-serv",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Cultural centre services",
+   "url": "https://www.pmc.gov.in/en/b/services-cultural-department"
+  },
+  {
+   "id": "pmc/disaster",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Disaster Management Cell",
+   "name_mr": "आपत्ती व्यवस्थापन कक्ष",
+   "aliases": [
+    "Disaster Management"
+   ],
+   "duties": "flood, heavy rain and disaster plans, warnings and response, city CCTV",
+   "state_depts": [
+    41
+   ],
+   "url": "https://www.pmc.gov.in/en/d/disaster"
+  },
+  {
+   "id": "pmc/disaster/di-100",
+   "org": "pmc",
+   "kind": "item",
+   "name": "100 Resilient Cities",
+   "url": "https://www.pmc.gov.in/en/b/100-resilient-cities-100rc"
+  },
+  {
+   "id": "pmc/disaster/di-100/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Final Resilience Strategy"
+  },
+  {
+   "id": "pmc/disaster/di-100/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Preliminary Resilience Assessment"
+  },
+  {
+   "id": "pmc/disaster/di-cctv",
+   "org": "pmc",
+   "kind": "item",
+   "name": "City CCTV surveillance system",
+   "url": "https://www.pmc.gov.in/en/b/closed-circuit-television-system-cctv"
+  },
+  {
+   "id": "pmc/disaster/di-plan",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Disaster and flood plans",
+   "url": null
+  },
+  {
+   "id": "pmc/disaster/di-plan/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Flood Control Plan 2026"
+  },
+  {
+   "id": "pmc/disaster/di-plan/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Regional Disaster Management Plan"
+  },
+  {
+   "id": "pmc/disaster/di-plan/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Flood line guidelines"
+  },
+  {
+   "id": "pmc/drainage",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Drainage Department",
+   "name_mr": "ड्रेनेज विभाग",
+   "aliases": [
+    "मलनिःसारण विभाग"
+   ],
+   "duties": "sewers, drains, nalas, sewage treatment plants, drainage connections and river pollution control",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/drainage"
+  },
+  {
+   "id": "pmc/drainage/dr-parmm",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PARMM river pollution project",
+   "url": "https://www.pmc.gov.in/en/b/parmm-project"
+  },
+  {
+   "id": "pmc/drainage/dr-parmm/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "JICA funding"
+  },
+  {
+   "id": "pmc/drainage/dr-parmm/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sewage treatment, 396 MLD in total"
+  },
+  {
+   "id": "pmc/drainage/dr-mech",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Drainage mechanisation",
+   "url": "https://www.pmc.gov.in/en/b/key-initiatives-drainage-mechanization"
+  },
+  {
+   "id": "pmc/drainage/dr-mech/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Suction and jetting machines"
+  },
+  {
+   "id": "pmc/drainage/dr-mech/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Emergency Response Sanitation Unit"
+  },
+  {
+   "id": "pmc/drainage/dr-mech/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Helpline 14420"
+  },
+  {
+   "id": "pmc/drainage/dr-nala",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Nala Basins",
+   "url": "https://www.pmc.gov.in/en/b/nala-basins"
+  },
+  {
+   "id": "pmc/election",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Election Department",
+   "name_mr": "निवडणूक विभाग",
+   "aliases": [
+    "Election"
+   ],
+   "duties": "municipal elections, voter lists and special intensive revision",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/election"
+  },
+  {
+   "id": "pmc/election/el-sir",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Special Intensive Revision (SIR)",
+   "url": "https://www.pmc.gov.in/en/b/special-intensive-revision"
+  },
+  {
+   "id": "pmc/election/el-rec",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Election records",
+   "url": null
+  },
+  {
+   "id": "pmc/election/el-rec/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "2012"
+  },
+  {
+   "id": "pmc/election/el-rec/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "2017"
+  },
+  {
+   "id": "pmc/election/el-rec/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "2025-26"
+  },
+  {
+   "id": "pmc/electrical",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Electrical Department",
+   "name_mr": "विद्युत विभाग",
+   "aliases": [
+    "Electrical"
+   ],
+   "duties": "street lighting, solar projects, electric and gas crematoriums",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/electrical"
+  },
+  {
+   "id": "pmc/electrical/ec-eff",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Efficient Power Initiatives",
+   "url": "https://www.pmc.gov.in/en/project?dept=electrical"
+  },
+  {
+   "id": "pmc/electrical/ec-eff/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Garden illumination"
+  },
+  {
+   "id": "pmc/electrical/ec-eff/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Heritage illumination"
+  },
+  {
+   "id": "pmc/electrical/ec-eff/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Road illumination"
+  },
+  {
+   "id": "pmc/electrical/ec-evc",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Electric Vehicle Charging Station",
+   "url": "https://www.pmc.gov.in/en/project/electric-vehicle-charging-station?dept=electrical"
+  },
+  {
+   "id": "pmc/electrical/ec-sol",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Solar Energy Project",
+   "url": "https://www.pmc.gov.in/en/b/solar-energy-project"
+  },
+  {
+   "id": "pmc/electrical/ec-sol/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "9 RESCO projects"
+  },
+  {
+   "id": "pmc/electrical/ec-sol/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "31 CAPEX projects"
+  },
+  {
+   "id": "pmc/electrical/ec-crem",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Crematorium eco initiatives",
+   "url": "https://www.pmc.gov.in/en/b/eco-friendly-crematoriums"
+  },
+  {
+   "id": "pmc/electrical/ec-crem/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Electric crematoriums"
+  },
+  {
+   "id": "pmc/electrical/ec-crem/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Gas crematoriums"
+  },
+  {
+   "id": "pmc/electrical/ec-crem/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Air pollution control"
+  },
+  {
+   "id": "pmc/electrical/ec-crem/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Emission reports"
+  },
+  {
+   "id": "pmc/encroachment",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Encroachment / Illegal construction eradication Department",
+   "name_mr": "अतिक्रमण विभाग",
+   "aliases": [
+    "Encroachment Department",
+    "अतिक्रमण निर्मूलन"
+   ],
+   "duties": "removal of encroachments and illegal stalls, hawker zones and licences",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/encroachment"
+  },
+  {
+   "id": "pmc/encroachment/en-hawk",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Hawker System portal",
+   "url": null
+  },
+  {
+   "id": "pmc/environment",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Environment Department",
+   "name_mr": "पर्यावरण विभाग",
+   "aliases": [
+    "Environment"
+   ],
+   "duties": "environment status report, air quality, climate action plan, river festival",
+   "state_depts": [
+    4
+   ],
+   "url": "https://www.pmc.gov.in/en/d/environment"
+  },
+  {
+   "id": "pmc/environment/ev-cap",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Pune Climate Action Plan",
+   "url": "https://www.pmc.gov.in/en/b/pune-climate-action-plan"
+  },
+  {
+   "id": "pmc/environment/ev-cap/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "NIUA partnership"
+  },
+  {
+   "id": "pmc/environment/ev-cap/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "GCoM South Asia partnership"
+  },
+  {
+   "id": "pmc/environment/ev-res",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Pune Resilience Strategy",
+   "url": null
+  },
+  {
+   "id": "pmc/environment/ev-fest",
+   "org": "pmc",
+   "kind": "item",
+   "name": "River Festival 2025",
+   "url": "https://www.pmc.gov.in/en/b/river-festival-2025"
+  },
+  {
+   "id": "pmc/environment/ev-esr",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Environment Status Report",
+   "url": "https://www.pmc.gov.in/en/k/reports_and_dpr?dept=environment"
+  },
+  {
+   "id": "pmc/estate-management",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Estate And Management Department",
+   "name_mr": "मालमत्ता व्यवस्थापन विभाग",
+   "aliases": [
+    "Estate And Management Department"
+   ],
+   "duties": "municipal land and property, leases, rents and amenity spaces",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/estate-management"
+  },
+  {
+   "id": "pmc/estate-management/es-am",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Amenity Spaces portal",
+   "url": null
+  },
+  {
+   "id": "pmc/estate-management/es-reg",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Asset Distribution Regulations",
+   "url": "https://www.pmc.gov.in/en/b/asset-distribution-regulations"
+  },
+  {
+   "id": "pmc/evcell",
+   "org": "pmc",
+   "kind": "department",
+   "name": "EV Cell",
+   "name_mr": "विद्युत वाहन कक्ष",
+   "aliases": [
+    "Electric vehicle Department"
+   ],
+   "duties": "electric vehicle policy, charging stations and electric buses",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/evcell"
+  },
+  {
+   "id": "pmc/evcell/ce-ready",
+   "org": "pmc",
+   "kind": "item",
+   "name": "EV Readiness Plan",
+   "url": "https://www.pmc.gov.in/en/b/ev-readiness-plan-city"
+  },
+  {
+   "id": "pmc/evcell/ce-ready/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "RMI and RMI India partnership"
+  },
+  {
+   "id": "pmc/evcell/ce-on",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Ongoing EV projects",
+   "url": "https://www.pmc.gov.in/en/b/ongoing-ev-projects-pune"
+  },
+  {
+   "id": "pmc/evcell/ce-on/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Electric buses"
+  },
+  {
+   "id": "pmc/evcell/ce-on/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Public charging and e-bike sharing"
+  },
+  {
+   "id": "pmc/evcell/ce-on/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PMC fleet electrification"
+  },
+  {
+   "id": "pmc/evcell/ce-on/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Electric garbage vehicles"
+  },
+  {
+   "id": "pmc/evcell/ce-map",
+   "org": "pmc",
+   "kind": "item",
+   "name": "EV charging points map",
+   "url": "https://www.pmc.gov.in/en/b/ev-charging-points-pune-city"
+  },
+  {
+   "id": "pmc/evcell/ce-cost",
+   "org": "pmc",
+   "kind": "item",
+   "name": "EV running-cost comparison",
+   "url": "https://www.pmc.gov.in/en/b/evs-economically-cheaper"
+  },
+  {
+   "id": "pmc/fire",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Fire Brigade",
+   "name_mr": "अग्निशमन दल",
+   "aliases": [
+    "Fire Brigade"
+   ],
+   "duties": "fire fighting, fire safety audits and fire no-objection certificates",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/fire"
+  },
+  {
+   "id": "pmc/fire/fi-aw",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Fire awareness",
+   "url": "https://www.pmc.gov.in/en/initiatives?dept=fire"
+  },
+  {
+   "id": "pmc/fire/fi-aw/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Fire Brigade Museum"
+  },
+  {
+   "id": "pmc/fire/fi-aw/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Fire Safe Buildings"
+  },
+  {
+   "id": "pmc/fire/fi-aw/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Fire Safe Schools"
+  },
+  {
+   "id": "pmc/fire/fi-aw/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Safety for adults"
+  },
+  {
+   "id": "pmc/fire/fi-aw/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Safety for children"
+  },
+  {
+   "id": "pmc/fire/fi-aw/6",
+   "org": "pmc",
+   "kind": "item",
+   "name": "LPG safety"
+  },
+  {
+   "id": "pmc/fire/fi-aw/7",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Mock drills"
+  },
+  {
+   "id": "pmc/fire/fi-aud",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Fire safety audits and laws",
+   "url": "https://www.pmc.gov.in/en/b/fire-safety-audit-laws-and-regulations"
+  },
+  {
+   "id": "pmc/fire/fi-stat",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Fire incidence statistics",
+   "url": "https://www.pmc.gov.in/en/b/fire-incidence-statistics"
+  },
+  {
+   "id": "pmc/garden",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Garden Department",
+   "name_mr": "उद्यान विभाग",
+   "aliases": [
+    "Garden",
+    "Rajiv Gandhi Zoological Park & Wildlife Research Center"
+   ],
+   "duties": "public gardens, parks and the Rajiv Gandhi zoo",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/garden"
+  },
+  {
+   "id": "pmc/garden/ga-dir",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Garden directory",
+   "url": "https://www.pmc.gov.in/en/garden-list"
+  },
+  {
+   "id": "pmc/garden/ga-zoo",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Rajiv Gandhi Zoo ticket booking",
+   "url": null
+  },
+  {
+   "id": "pmc/health",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Health Department",
+   "name_mr": "आरोग्य विभाग",
+   "aliases": [
+    "Health",
+    "Cattle Shield",
+    "Medical Education Trust"
+   ],
+   "duties": "municipal hospitals, immunisation, disease control, birth and death registration, food and animal health",
+   "state_depts": [
+    17
+   ],
+   "url": "https://www.pmc.gov.in/en/d/health"
+  },
+  {
+   "id": "pmc/health/he-init",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Public Health Initiatives",
+   "url": "https://www.pmc.gov.in/en/initiatives?dept=health"
+  },
+  {
+   "id": "pmc/health/he-init/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "AIDS awareness"
+  },
+  {
+   "id": "pmc/health/he-init/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Communicable disease control"
+  },
+  {
+   "id": "pmc/health/he-init/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Heatstroke guidelines"
+  },
+  {
+   "id": "pmc/health/he-init/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "National Health Program"
+  },
+  {
+   "id": "pmc/health/he-poor",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Urban Poor Health Scheme",
+   "url": "https://www.pmc.gov.in/en/initiatives/urban-poor-health-scheme-0?dept=health"
+  },
+  {
+   "id": "pmc/health/he-imm",
+   "org": "pmc",
+   "kind": "item",
+   "name": "National Immunization Schedule",
+   "url": "https://www.pmc.gov.in/en/b/national-immunization-schedule"
+  },
+  {
+   "id": "pmc/health/he-units",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Specialised health units",
+   "url": "https://www.pmc.gov.in/en/b/health-department-sub"
+  },
+  {
+   "id": "pmc/health/he-units/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Tuberculosis"
+  },
+  {
+   "id": "pmc/health/he-units/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Vector-borne disease"
+  },
+  {
+   "id": "pmc/health/he-units/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Veterinary"
+  },
+  {
+   "id": "pmc/health/he-units/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PCPNDT"
+  },
+  {
+   "id": "pmc/heritage",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Heritage Cell",
+   "name_mr": "हेरिटेज सेल",
+   "aliases": [
+    "Heritage"
+   ],
+   "duties": "listed heritage buildings, their grading, conservation and heritage walks",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/heritage"
+  },
+  {
+   "id": "pmc/heritage/hr-con",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Conservation projects",
+   "url": "https://www.pmc.gov.in/en/b/preservation-conservation-and-ongoing-projects"
+  },
+  {
+   "id": "pmc/heritage/hr-con/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Swarajya museum at Nanawada"
+  },
+  {
+   "id": "pmc/heritage/hr-con/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Lal Mahal"
+  },
+  {
+   "id": "pmc/heritage/hr-con/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Vishrambaug Wada"
+  },
+  {
+   "id": "pmc/heritage/hr-con/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Nanawada"
+  },
+  {
+   "id": "pmc/heritage/hr-con/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Tanaji Malusare Memorial"
+  },
+  {
+   "id": "pmc/heritage/hr-con/6",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Kasba Ganapati Temple"
+  },
+  {
+   "id": "pmc/heritage/hr-con/7",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Umaji Naik Memorial"
+  },
+  {
+   "id": "pmc/heritage/hr-con/8",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Nageshwar Temple"
+  },
+  {
+   "id": "pmc/heritage/hr-phule",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Savitribai Phule girls' school memorial, Bhide Wada",
+   "url": null
+  },
+  {
+   "id": "pmc/heritage/hr-site",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Heritage sites, grading and walk",
+   "url": "https://www.pmc.gov.in/en/b/pune-attractions"
+  },
+  {
+   "id": "pmc/heritage/hr-site/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Heritage sites"
+  },
+  {
+   "id": "pmc/heritage/hr-site/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Building grading"
+  },
+  {
+   "id": "pmc/heritage/hr-site/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Heritage Walk"
+  },
+  {
+   "id": "pmc/it",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Information Technology",
+   "name_mr": "माहिती व तंत्रज्ञान विभाग",
+   "aliases": [
+    "Information Technology"
+   ],
+   "duties": "municipal websites, online services, PMC Care, e-office and SAP",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/it"
+  },
+  {
+   "id": "pmc/it/it-cit",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Citizen Services",
+   "url": "https://www.pmc.gov.in/en/initiatives/citizen-services?dept=it"
+  },
+  {
+   "id": "pmc/it/it-cit/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Right to Service portal"
+  },
+  {
+   "id": "pmc/it/it-cit/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PMC CARE"
+  },
+  {
+   "id": "pmc/it/it-cit/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "WhatsApp chatbot"
+  },
+  {
+   "id": "pmc/it/it-dbt",
+   "org": "pmc",
+   "kind": "item",
+   "name": "DBT portal",
+   "url": "https://www.pmc.gov.in/en/initiatives/citizen-services?dept=it"
+  },
+  {
+   "id": "pmc/it/it-sgy",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Shahari Gareeb Yojana portal",
+   "url": "https://www.pmc.gov.in/en/initiatives/citizen-services?dept=it"
+  },
+  {
+   "id": "pmc/it/it-off",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Office Administration",
+   "url": "https://www.pmc.gov.in/en/initiatives/office-administration?dept=it"
+  },
+  {
+   "id": "pmc/it/it-off/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "e-Office"
+  },
+  {
+   "id": "pmc/it/it-off/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "SAP-ERP"
+  },
+  {
+   "id": "pmc/it/it-off/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "SPARROW (planned)"
+  },
+  {
+   "id": "pmc/it/it-off/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "e-Sign (planned)"
+  },
+  {
+   "id": "pmc/it/it-aw",
+   "org": "pmc",
+   "kind": "item",
+   "name": "IT awards",
+   "url": "https://www.pmc.gov.in/en/b/it-awards"
+  },
+  {
+   "id": "pmc/it/it-aw/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Pune 360, national e-governance Silver 2026"
+  },
+  {
+   "id": "pmc/it/it-aw/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PMC Care, IEEE award"
+  },
+  {
+   "id": "pmc/labour-welfare",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Labour Welfare Department",
+   "name_mr": "कामगार कल्याण विभाग",
+   "aliases": [
+    "Labour Welfare"
+   ],
+   "duties": "welfare of municipal employees, minimum wages of contract workers and labour law",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/labour-welfare"
+  },
+  {
+   "id": "pmc/labour-welfare/la-in",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Labour welfare initiatives",
+   "url": "https://www.pmc.gov.in/en/initiatives?dept=labour-welfare"
+  },
+  {
+   "id": "pmc/labour-welfare/la-in/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Labour Welfare Fund"
+  },
+  {
+   "id": "pmc/labour-welfare/la-in/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Financial initiatives"
+  },
+  {
+   "id": "pmc/labour-welfare/la-in/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Rewards and recognition"
+  },
+  {
+   "id": "pmc/labour-welfare/la-in/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Events for women"
+  },
+  {
+   "id": "pmc/labour-welfare/la-in/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Cultural programmes"
+  },
+  {
+   "id": "pmc/labour-welfare/la-in/6",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Legal activities"
+  },
+  {
+   "id": "pmc/local-body-tax",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Local Body Tax",
+   "name_mr": "स्थानिक संस्था कर विभाग",
+   "aliases": [
+    "LBT"
+   ],
+   "duties": "local body tax assessment and recovery",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/local-body-tax"
+  },
+  {
+   "id": "pmc/vehicle-depo",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Motor Vehicles Department",
+   "name_mr": "मोटार वाहन विभाग",
+   "aliases": [
+    "Motor Vehicles"
+   ],
+   "duties": "municipal vehicles, their purchase, repair and supply to departments",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/vehicle-depo"
+  },
+  {
+   "id": "pmc/vehicle-depo/mv-swm",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Solid waste fleet",
+   "url": "https://www.pmc.gov.in/en/b/vehicles-solid-waste-management"
+  },
+  {
+   "id": "pmc/vehicle-depo/mv-ev",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Trial electric waste vehicles (10)",
+   "url": "https://www.pmc.gov.in/en/b/vehicles-solid-waste-management"
+  },
+  {
+   "id": "pmc/vehicle-depo/mv-dr",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Drainage vehicles",
+   "url": "https://www.pmc.gov.in/en/b/drainage-vehicles"
+  },
+  {
+   "id": "pmc/secretary",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Municipal Secretary",
+   "name_mr": "नगरसचिव विभाग",
+   "aliases": [
+    "Municipal Secretary"
+   ],
+   "duties": "general body and committee meetings, their agendas, minutes and resolutions",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/secretary"
+  },
+  {
+   "id": "pmc/secretary/se-hon",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PMC Honours",
+   "url": "https://www.pmc.gov.in/en/b/pmc-honours"
+  },
+  {
+   "id": "pmc/pmay",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Pradhan Mantri Awas Yojana",
+   "name_mr": "प्रधानमंत्री आवास योजना",
+   "aliases": [
+    "PMAY"
+   ],
+   "duties": "Pradhan Mantri Awas Yojana housing in the city",
+   "state_depts": [
+    9
+   ],
+   "url": "https://www.pmc.gov.in/en/d/pmay"
+  },
+  {
+   "id": "pmc/pmay/pm-2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PMAY Urban 2.0",
+   "url": null
+  },
+  {
+   "id": "pmc/pmay/pm-2/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Web portal"
+  },
+  {
+   "id": "pmc/pmay/pm-2/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Public disclosure"
+  },
+  {
+   "id": "pmc/pmay/pm-2/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Scheme guidelines"
+  },
+  {
+   "id": "pmc/primary",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Primary Education Department",
+   "name_mr": "प्राथमिक शिक्षण विभाग",
+   "aliases": [
+    "Primary Education"
+   ],
+   "duties": "municipal primary schools, their teachers and midday meals",
+   "state_depts": [
+    49
+   ],
+   "url": "https://www.pmc.gov.in/en/d/primary"
+  },
+  {
+   "id": "pmc/primary/pr-meal",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Prime Minister's Nutrition Scheme",
+   "url": null
+  },
+  {
+   "id": "pmc/road",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Road Department",
+   "name_mr": "पथ विभाग",
+   "aliases": [
+    "Road"
+   ],
+   "duties": "roads, footpaths, potholes, trenching permission, speed breakers, cycle tracks and street design",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/road"
+  },
+  {
+   "id": "pmc/road/ro-bal",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Balbharati to Paud Phata Link Road",
+   "url": "https://www.pmc.gov.in/en/b/balbharati-paud-phata-link-road"
+  },
+  {
+   "id": "pmc/road/ro-walk",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Safe Walking Plans",
+   "url": "https://www.pmc.gov.in/en/b/safe-walking-plans"
+  },
+  {
+   "id": "pmc/road/ro-walk/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Infant, toddler and caregiver mobility plan"
+  },
+  {
+   "id": "pmc/road/ro-walk/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Walk and cycle analysis"
+  },
+  {
+   "id": "pmc/road/ro-walk/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Street design guidelines"
+  },
+  {
+   "id": "pmc/road/ro-walk/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Pedestrian policy"
+  },
+  {
+   "id": "pmc/road/ro-dev",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Road development",
+   "url": "https://www.pmc.gov.in/en/b/road-development-and-maintenance"
+  },
+  {
+   "id": "pmc/road/ro-dev/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Road Asset Management System"
+  },
+  {
+   "id": "pmc/road/ro-dev/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Eco-friendly roads"
+  },
+  {
+   "id": "pmc/road/ro-dev/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Good street practices"
+  },
+  {
+   "id": "pmc/road/ro-dev/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Trenching policy"
+  },
+  {
+   "id": "pmc/road/ro-tree",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Tree Replacement and Plantation",
+   "url": "https://www.pmc.gov.in/en/initiatives/tree-replacement-plantation-initiative?dept=road"
+  },
+  {
+   "id": "pmc/road/ro-sch",
+   "org": "pmc",
+   "kind": "item",
+   "name": "School Priority Zone guidelines",
+   "url": null
+  },
+  {
+   "id": "pmc/road/ro-app",
+   "org": "pmc",
+   "kind": "item",
+   "name": "PMC Road Mitra App",
+   "url": null
+  },
+  {
+   "id": "pmc/secondary",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Secondary And Technical Education",
+   "name_mr": "माध्यमिक व तांत्रिक शिक्षण विभाग",
+   "aliases": [
+    "Secondary and Technical Education"
+   ],
+   "duties": "municipal secondary and technical schools, scholarships and e-learning",
+   "state_depts": [
+    49
+   ],
+   "url": "https://www.pmc.gov.in/en/d/secondary"
+  },
+  {
+   "id": "pmc/secondary/sc-in",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Student initiatives",
+   "url": "https://www.pmc.gov.in/en/initiatives/special-initiatives-students-pune-municipal-corporation-run-secondary-schools?dept=secondary"
+  },
+  {
+   "id": "pmc/secondary/sc-in/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Free textbooks and answer sheets"
+  },
+  {
+   "id": "pmc/secondary/sc-in/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Free uniforms through DBT"
+  },
+  {
+   "id": "pmc/secondary/sc-in/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Bus passes"
+  },
+  {
+   "id": "pmc/secondary/sc-in/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Question papers through DBT"
+  },
+  {
+   "id": "pmc/secondary/sc-in/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "₹51,000 scholarship"
+  },
+  {
+   "id": "pmc/secondary/sc-in/6",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sanitary napkins"
+  },
+  {
+   "id": "pmc/secondary/sc-in/7",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Educational excursions"
+  },
+  {
+   "id": "pmc/secondary/sc-in/8",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Board exam fees"
+  },
+  {
+   "id": "pmc/secondary/sc-el",
+   "org": "pmc",
+   "kind": "item",
+   "name": "E-Learning",
+   "url": "https://www.pmc.gov.in/en/b/e-learning"
+  },
+  {
+   "id": "pmc/secondary/sc-el/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Free online courses"
+  },
+  {
+   "id": "pmc/secondary/sc-el/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Rajiv Gandhi Academy of E-Learning"
+  },
+  {
+   "id": "pmc/secondary/sc-it",
+   "org": "pmc",
+   "kind": "item",
+   "name": "iTeach Schools partnership",
+   "url": "https://www.pmc.gov.in/en/b/iteach-school-pune"
+  },
+  {
+   "id": "pmc/skysign",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Skysign Department",
+   "name_mr": "आकाशचिन्ह व परवाना विभाग",
+   "aliases": [
+    "Skysign"
+   ],
+   "duties": "hoardings, advertisement and trade licences",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/skysign"
+  },
+  {
+   "id": "pmc/skysign/sk-h",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Authorised hoardings and rules",
+   "url": "https://www.pmc.gov.in/en/b/hoarding-rules"
+  },
+  {
+   "id": "pmc/slum",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Slum Eradication And Rehabilitation",
+   "name_mr": "झोपडपट्टी निर्मूलन व पुनर्वसन विभाग",
+   "aliases": [
+    "Slum Eradication",
+    "Chawl Department"
+   ],
+   "duties": "slum service charges, transit camps and slum rehabilitation",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/slum"
+  },
+  {
+   "id": "pmc/social-development",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Social Development Department",
+   "name_mr": "समाज विकास विभाग",
+   "aliases": [
+    "Social Development"
+   ],
+   "duties": "women and child welfare, vocational training, self-help groups and direct benefit transfers",
+   "state_depts": [
+    30
+   ],
+   "url": "https://www.pmc.gov.in/en/d/social-development"
+  },
+  {
+   "id": "pmc/social-development/sd-voc",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Vocational Training Centres",
+   "url": "https://www.pmc.gov.in/en/b/vocational-training-centres"
+  },
+  {
+   "id": "pmc/social-development/sd-wom",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Women Empowerment Centres (Sakshama Kaksha)",
+   "url": "https://www.pmc.gov.in/en/b/women-empowerment-centres"
+  },
+  {
+   "id": "pmc/social-development/sd-bac",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Bachatgat (self-help group) products",
+   "url": null
+  },
+  {
+   "id": "pmc/social-development/sd-dbt",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Direct Benefits Transfer",
+   "url": null
+  },
+  {
+   "id": "pmc/social-welfare",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Social Welfare Department",
+   "name_mr": "समाज कल्याण विभाग",
+   "aliases": [
+    "Social Welfare",
+    "Backward Cell"
+   ],
+   "duties": "schemes for backward classes: housing, slum improvement, hostels and direct benefit transfers",
+   "state_depts": [
+    22
+   ],
+   "url": "https://www.pmc.gov.in/en/d/social-welfare"
+  },
+  {
+   "id": "pmc/social-welfare/sw-house",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Housing schemes",
+   "url": null
+  },
+  {
+   "id": "pmc/social-welfare/sw-house/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Dr. Ambedkar Shram Safalya Awas Yojana"
+  },
+  {
+   "id": "pmc/social-welfare/sw-house/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Ramai Awas Yojana"
+  },
+  {
+   "id": "pmc/social-welfare/sw-com",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Community schemes",
+   "url": null
+  },
+  {
+   "id": "pmc/social-welfare/sw-com/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Annabhau Sathe Slum Improvement Scheme"
+  },
+  {
+   "id": "pmc/social-welfare/sw-com/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Dr. Ambedkar Social Development Scheme"
+  },
+  {
+   "id": "pmc/social-welfare/sw-hos",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Dr. Ambedkar Student Hostel",
+   "url": "https://www.pmc.gov.in/en/b/bharat-ratna-dr-babasaheb-ambedkar-student-hostel"
+  },
+  {
+   "id": "pmc/social-welfare/sw-dbt",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Direct Benefits Transfer (Social Welfare)",
+   "url": null
+  },
+  {
+   "id": "pmc/solid-waste-management",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Solid Waste Management Department",
+   "name_mr": "घनकचरा व्यवस्थापन विभाग",
+   "aliases": [
+    "Solid Waste Management",
+    "SWM"
+   ],
+   "duties": "collection, segregation, transport and processing of waste, sweeping, public toilets, fines, Swachh Bharat",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/solid-waste-management"
+  },
+  {
+   "id": "pmc/solid-waste-management/so-sbm",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Swachh Bharat Mission 2.0",
+   "url": "https://www.pmc.gov.in/en/b/swachh-bharat-mission"
+  },
+  {
+   "id": "pmc/solid-waste-management/so-sbm/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Swachh Survekshan toolkit"
+  },
+  {
+   "id": "pmc/solid-waste-management/so-sbm/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "RRR toolkit"
+  },
+  {
+   "id": "pmc/solid-waste-management/so-sbm/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Water Plus toolkit"
+  },
+  {
+   "id": "pmc/solid-waste-management/so-sbm/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "ODF guidelines"
+  },
+  {
+   "id": "pmc/solid-waste-management/so-deep",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Deep Cleaning Drive 2025",
+   "url": "https://www.pmc.gov.in/en/b/swachh-survekshan-2025-deep-cleaning-drive"
+  },
+  {
+   "id": "pmc/solid-waste-management/so-rrr",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Reduce, Reuse, Recycle centres",
+   "url": null
+  },
+  {
+   "id": "pmc/solid-waste-management/so-src",
+   "org": "pmc",
+   "kind": "item",
+   "name": "At-source waste processing agencies",
+   "url": "https://www.pmc.gov.in/en/b/list-agencies-providing-options-source-processing-waste"
+  },
+  {
+   "id": "pmc/sports",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Sports Department",
+   "name_mr": "क्रीडा विभाग",
+   "aliases": [
+    "Sports"
+   ],
+   "duties": "sports complexes, swimming pools, grants and competitions",
+   "state_depts": [
+    42
+   ],
+   "url": "https://www.pmc.gov.in/en/d/sports"
+  },
+  {
+   "id": "pmc/sports/sp-sup",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sports support schemes",
+   "url": "https://www.pmc.gov.in/en/initiatives?dept=sports"
+  },
+  {
+   "id": "pmc/sports/sp-sup/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sports material grant"
+  },
+  {
+   "id": "pmc/sports/sp-sup/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Non-resident Sports Academy"
+  },
+  {
+   "id": "pmc/sports/sp-fac",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sports facilities",
+   "url": "https://www.pmc.gov.in/en/initiatives?dept=sports"
+  },
+  {
+   "id": "pmc/sports/sp-fac/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Handball Stadium"
+  },
+  {
+   "id": "pmc/sports/sp-fac/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Viman Nagar skating ring"
+  },
+  {
+   "id": "pmc/sports/sp-fac/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sanas Ground"
+  },
+  {
+   "id": "pmc/sports/sp-fac/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Vaidya Stadium"
+  },
+  {
+   "id": "pmc/sports/sp-fac/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Mokate Swimming Pool"
+  },
+  {
+   "id": "pmc/sports/sp-fac/6",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Nehru Stadium"
+  },
+  {
+   "id": "pmc/sports/sp-fac/7",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Hedgewar Playground"
+  },
+  {
+   "id": "pmc/sports/sp-fac/8",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Raje Shivaji Climbing Wall"
+  },
+  {
+   "id": "pmc/sports/sp-fac/9",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Sambhaji Maharaj Sports Complex"
+  },
+  {
+   "id": "pmc/sports/sp-fac/10",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Women's Gymnasium, Baner"
+  },
+  {
+   "id": "pmc/ptax",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Taxation and Tax Collection Department",
+   "name_mr": "कर आकारणी व कर संकलन विभाग",
+   "aliases": [
+    "Taxation and Tax Collection Department"
+   ],
+   "duties": "property tax assessment, concessions, billing and recovery",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/ptax"
+  },
+  {
+   "id": "pmc/ptax/pt-pay",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Online property tax payment",
+   "url": null
+  },
+  {
+   "id": "pmc/ptax/pt-cfc",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Citizen Facilitation Centres",
+   "url": "https://www.pmc.gov.in/en/b/cfc-center"
+  },
+  {
+   "id": "pmc/tree",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Tree Authority Department",
+   "name_mr": "वृक्ष प्राधिकरण",
+   "aliases": [
+    "Tree Authority Department",
+    "वृक्ष प्राधिकरण विभाग"
+   ],
+   "duties": "permission to cut, prune or transplant trees, tree census and plantation",
+   "state_depts": [],
+   "url": "https://www.pmc.gov.in/en/d/tree"
+  },
+  {
+   "id": "pmc/tree/tr-prop",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Tree removal and replantation proposals",
+   "url": "https://www.pmc.gov.in/en/u/garden_docket"
+  },
+  {
+   "id": "pmc/tree/tr-law",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Tree protection acts and rules",
+   "url": "https://www.pmc.gov.in/en/b/tree-protection-acts-rules-legal-notifications"
+  },
+  {
+   "id": "pmc/water",
+   "org": "pmc",
+   "kind": "department",
+   "name": "Water Supply Department",
+   "name_mr": "पाणीपुरवठा विभाग",
+   "aliases": [
+    "Water Supply"
+   ],
+   "duties": "drinking water supply, connections, meters, tankers, water cuts, purification plants and the 24x7 scheme",
+   "state_depts": [
+    28
+   ],
+   "url": "https://www.pmc.gov.in/en/d/water"
+  },
+  {
+   "id": "pmc/water/wa-proj",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Water supply projects",
+   "url": "https://www.pmc.gov.in/en/project?dept=water"
+  },
+  {
+   "id": "pmc/water/wa-proj/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Bhama Askhed"
+  },
+  {
+   "id": "pmc/water/wa-proj/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Khadakwasla Dam"
+  },
+  {
+   "id": "pmc/water/wa-proj/3",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Lohgaon-Wagholi"
+  },
+  {
+   "id": "pmc/water/wa-proj/4",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Shewalewadi"
+  },
+  {
+   "id": "pmc/water/wa-proj/5",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Parvati purification"
+  },
+  {
+   "id": "pmc/water/wa-proj/6",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Keshavnagar"
+  },
+  {
+   "id": "pmc/water/wa-247",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Pune 24x7 Water Supply",
+   "url": "https://www.pmc.gov.in/en/b/pune-24x7-water-supply"
+  },
+  {
+   "id": "pmc/water/wa-247/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Old city limits"
+  },
+  {
+   "id": "pmc/water/wa-247/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "34 included villages plus Yevalewadi"
+  },
+  {
+   "id": "pmc/water/wa-con",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Water conservation",
+   "url": "https://www.pmc.gov.in/en/b/water-distribution"
+  },
+  {
+   "id": "pmc/water/wa-con/1",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Thursday water cut"
+  },
+  {
+   "id": "pmc/water/wa-con/2",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Universal metering"
+  },
+  {
+   "id": "pmc/water/wa-pur",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Water purification plants (16)",
+   "url": "https://www.pmc.gov.in/en/b/water-purification-plants"
+  },
+  {
+   "id": "pmc/water/wa-bud",
+   "org": "pmc",
+   "kind": "item",
+   "name": "Water Budget and daily consumption",
+   "url": "https://www.pmc.gov.in/en/b/water-budget-0"
+  },
+  {
+   "id": "act/mmc-1949",
+   "kind": "act",
+   "name": "Maharashtra Municipal Corporations Act, 1949",
+   "name_mr": "महाराष्ट्र महानगरपालिका अधिनियम, १९४९",
+   "aliases": [
+    "MMC Act",
+    "BPMC Act",
+    "Bombay Provincial Municipal Corporations Act",
+    "मुंबई प्रांतिक महानगरपालिका अधिनियम",
+    "महानगरपालिका अधिनियम"
+   ]
+  },
+  {
+   "id": "act/mrtp-1966",
+   "kind": "act",
+   "name": "Maharashtra Regional and Town Planning Act, 1966",
+   "name_mr": "महाराष्ट्र प्रादेशिक व नगररचना अधिनियम, १९६६",
+   "aliases": [
+    "MRTP Act",
+    "नगररचना अधिनियम"
+   ]
+  },
+  {
+   "id": "act/udcpr-2020",
+   "kind": "act",
+   "name": "Unified Development Control and Promotion Regulations, 2020",
+   "name_mr": "एकत्रिकृत विकास नियंत्रण व प्रोत्साहन नियमावली",
+   "aliases": [
+    "UDCPR",
+    "युडीसीपीआर",
+    "UDCPR Act"
+   ]
+  },
+  {
+   "id": "act/land-acquisition",
+   "kind": "act",
+   "name": "Land Acquisition Act",
+   "name_mr": "भूसंपादन अधिनियम",
+   "aliases": [
+    "भूसंपादन कायदा"
+   ]
+  },
+  {
+   "id": "act/arbitration-1996",
+   "kind": "act",
+   "name": "Arbitration and Conciliation Act, 1996",
+   "name_mr": null,
+   "aliases": [
+    "Arbitration and Conciliation Act",
+    "लवाद अधिनियम"
+   ]
+  },
+  {
+   "id": "act/mlrc-1966",
+   "kind": "act",
+   "name": "Maharashtra Land Revenue Code, 1966",
+   "name_mr": "महाराष्ट्र जमीन महसूल संहिता, १९६६",
+   "aliases": [
+    "Maharashtra Land Revenue Code",
+    "MLRC",
+    "जमीन महसूल संहिता",
+    "जमीन महसूल अधिनियम"
+   ]
+  },
+  {
+   "id": "act/posh-2013",
+   "kind": "act",
+   "name": "Sexual Harassment of Women at Workplace (Prevention, Prohibition and Redressal) Act, 2013",
+   "name_mr": null,
+   "aliases": [
+    "POSH Act",
+    "Sexual Harassment of Women at Workplace"
+   ]
+  },
+  {
+   "id": "act/rti-2005",
+   "kind": "act",
+   "name": "Right to Information Act, 2005",
+   "name_mr": "माहितीचा अधिकार अधिनियम, २००५",
+   "aliases": [
+    "Right to Information Act",
+    "RTI Act",
+    "माहिती अधिकार अधिनियम",
+    "माहितीचा अधिकार"
+   ]
+  },
+  {
+   "id": "act/pcpndt-1994",
+   "kind": "act",
+   "name": "Pre-Conception and Pre-Natal Diagnostic Techniques Act, 1994",
+   "name_mr": null,
+   "aliases": [
+    "PCPNDT Act",
+    "PCPNDT",
+    "Pre-Natal Diagnostic Techniques",
+    "गर्भधारणापूर्व व प्रसवपूर्व निदानतंत्र"
+   ]
+  },
+  {
+   "id": "act/trees-1975",
+   "kind": "act",
+   "name": "Maharashtra (Urban Areas) Protection and Preservation of Trees Act, 1975",
+   "name_mr": "महाराष्ट्र (नागरी क्षेत्रे) झाडांचे संरक्षण व जतन अधिनियम, १९७५",
+   "aliases": [
+    "Protection and Preservation of Trees Act",
+    "Trees Act",
+    "झाडांचे संरक्षण व जतन अधिनियम",
+    "वृक्ष संवर्धन अधिनियम"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "pmc/bhavan",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-school",
+   "to": "pmc/bhavan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-school",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-school/1",
+   "to": "pmc/bhavan/bh-school",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-school/2",
+   "to": "pmc/bhavan/bh-school",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-school/3",
+   "to": "pmc/bhavan/bh-school",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-school/4",
+   "to": "pmc/bhavan/bh-school",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-school/5",
+   "to": "pmc/bhavan/bh-school",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-school/6",
+   "to": "pmc/bhavan/bh-school",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-hosp",
+   "to": "pmc/bhavan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-hosp",
+   "to": "theme/health",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-hosp/1",
+   "to": "pmc/bhavan/bh-hosp",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-hosp/2",
+   "to": "pmc/bhavan/bh-hosp",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-hosp/3",
+   "to": "pmc/bhavan/bh-hosp",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-hosp/4",
+   "to": "pmc/bhavan/bh-hosp",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-hosp/5",
+   "to": "pmc/bhavan/bh-hosp",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult",
+   "to": "pmc/bhavan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult",
+   "to": "theme/culture",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult/1",
+   "to": "pmc/bhavan/bh-cult",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult/2",
+   "to": "pmc/bhavan/bh-cult",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult/3",
+   "to": "pmc/bhavan/bh-cult",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult/4",
+   "to": "pmc/bhavan/bh-cult",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult/5",
+   "to": "pmc/bhavan/bh-cult",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult/6",
+   "to": "pmc/bhavan/bh-cult",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-cult/7",
+   "to": "pmc/bhavan/bh-cult",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-safe",
+   "to": "pmc/bhavan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-safe",
+   "to": "theme/safety",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-safe/1",
+   "to": "pmc/bhavan/bh-safe",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-safe/2",
+   "to": "pmc/bhavan/bh-safe",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-safe/3",
+   "to": "pmc/bhavan/bh-safe",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-sport",
+   "to": "pmc/bhavan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-sport",
+   "to": "theme/sport",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-sport/1",
+   "to": "pmc/bhavan/bh-sport",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-sport/2",
+   "to": "pmc/bhavan/bh-sport",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-sport/3",
+   "to": "pmc/bhavan/bh-sport",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-house",
+   "to": "pmc/bhavan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-house",
+   "to": "theme/housing",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-house/1",
+   "to": "pmc/bhavan/bh-house",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-house/2",
+   "to": "pmc/bhavan/bh-house",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-reno",
+   "to": "pmc/bhavan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-reno",
+   "to": "theme/culture",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-reno/1",
+   "to": "pmc/bhavan/bh-reno",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-reno/2",
+   "to": "pmc/bhavan/bh-reno",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-reno/3",
+   "to": "pmc/bhavan/bh-reno",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-model",
+   "to": "pmc/bhavan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/bhavan/bh-model",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/building-development",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-green",
+   "to": "pmc/building-development",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-green",
+   "to": "theme/green",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/building-development/bd-green",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/building-development/bd-green/1",
+   "to": "pmc/building-development/bd-green",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-green/2",
+   "to": "pmc/building-development/bd-green",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-green/3",
+   "to": "pmc/building-development/bd-green",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-green/4",
+   "to": "pmc/building-development/bd-green",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-dig",
+   "to": "pmc/building-development",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-dig",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/building-development/bd-dig/1",
+   "to": "pmc/building-development/bd-dig",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-dig/2",
+   "to": "pmc/building-development/bd-dig",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-dig/3",
+   "to": "pmc/building-development/bd-dig",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-plan",
+   "to": "pmc/building-development",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-plan",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/building-development/bd-plan",
+   "to": "theme/housing",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/building-development/bd-plan/1",
+   "to": "pmc/building-development/bd-plan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/building-development/bd-plan/2",
+   "to": "pmc/building-development/bd-plan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/accounts",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/accounts/ac-bud",
+   "to": "pmc/accounts",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/accounts/ac-bud",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/accounts/ac-aw",
+   "to": "pmc/accounts",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/accounts/ac-aw",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/accounts/ac-aw/1",
+   "to": "pmc/accounts/ac-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/accounts/ac-aw/2",
+   "to": "pmc/accounts/ac-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-fly",
+   "to": "pmc/ce-project",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-fly",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ce-project/ce-fly/1",
+   "to": "pmc/ce-project/ce-fly",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-fly/2",
+   "to": "pmc/ce-project/ce-fly",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-fly/3",
+   "to": "pmc/ce-project/ce-fly",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-fly/4",
+   "to": "pmc/ce-project/ce-fly",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-rail",
+   "to": "pmc/ce-project",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-rail",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ce-project/ce-rail/1",
+   "to": "pmc/ce-project/ce-rail",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-rail/2",
+   "to": "pmc/ce-project/ce-rail",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-br",
+   "to": "pmc/ce-project",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-br",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ce-project/ce-br/1",
+   "to": "pmc/ce-project/ce-br",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-br/2",
+   "to": "pmc/ce-project/ce-br",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-br/3",
+   "to": "pmc/ce-project/ce-br",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-river",
+   "to": "pmc/ce-project",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-river",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ce-project/ce-park",
+   "to": "pmc/ce-project",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-park",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ce-project/ce-park/1",
+   "to": "pmc/ce-project/ce-park",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ce-project/ce-park/2",
+   "to": "pmc/ce-project/ce-park",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/census",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/census/cs-27",
+   "to": "pmc/census",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/census/cs-27",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/census/cs-27",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/census/cs-27/1",
+   "to": "pmc/census/cs-27",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/census/cs-data",
+   "to": "pmc/census",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/census/cs-data",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/cultural",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/cultural/cu-app",
+   "to": "pmc/cultural",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/cultural/cu-app",
+   "to": "theme/culture",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/cultural/cu-app",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/cultural/cu-serv",
+   "to": "pmc/cultural",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/cultural/cu-serv",
+   "to": "theme/culture",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/disaster",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-100",
+   "to": "pmc/disaster",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-100",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/disaster/di-100/1",
+   "to": "pmc/disaster/di-100",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-100/2",
+   "to": "pmc/disaster/di-100",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-cctv",
+   "to": "pmc/disaster",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-cctv",
+   "to": "theme/safety",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/disaster/di-plan",
+   "to": "pmc/disaster",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-plan",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/disaster/di-plan",
+   "to": "theme/safety",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/disaster/di-plan",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/disaster/di-plan/1",
+   "to": "pmc/disaster/di-plan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-plan/2",
+   "to": "pmc/disaster/di-plan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-plan/3",
+   "to": "pmc/disaster/di-plan",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-parmm",
+   "to": "pmc/drainage",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-parmm",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/drainage/dr-parmm/1",
+   "to": "pmc/drainage/dr-parmm",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-parmm/2",
+   "to": "pmc/drainage/dr-parmm",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-mech",
+   "to": "pmc/drainage",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-mech",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/drainage/dr-mech",
+   "to": "theme/waste",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/drainage/dr-mech/1",
+   "to": "pmc/drainage/dr-mech",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-mech/2",
+   "to": "pmc/drainage/dr-mech",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-mech/3",
+   "to": "pmc/drainage/dr-mech",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-nala",
+   "to": "pmc/drainage",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/drainage/dr-nala",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/election",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/election/el-sir",
+   "to": "pmc/election",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/election/el-sir",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/election/el-rec",
+   "to": "pmc/election",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/election/el-rec",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/election/el-rec/1",
+   "to": "pmc/election/el-rec",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/election/el-rec/2",
+   "to": "pmc/election/el-rec",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/election/el-rec/3",
+   "to": "pmc/election/el-rec",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-eff",
+   "to": "pmc/electrical",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-eff",
+   "to": "theme/ev",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-eff/1",
+   "to": "pmc/electrical/ec-eff",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-eff/2",
+   "to": "pmc/electrical/ec-eff",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-eff/3",
+   "to": "pmc/electrical/ec-eff",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-evc",
+   "to": "pmc/electrical",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-evc",
+   "to": "theme/ev",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-sol",
+   "to": "pmc/electrical",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-sol",
+   "to": "theme/ev",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-sol",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-sol/1",
+   "to": "pmc/electrical/ec-sol",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-sol/2",
+   "to": "pmc/electrical/ec-sol",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-crem",
+   "to": "pmc/electrical",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-crem",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-crem/1",
+   "to": "pmc/electrical/ec-crem",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-crem/2",
+   "to": "pmc/electrical/ec-crem",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-crem/3",
+   "to": "pmc/electrical/ec-crem",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/electrical/ec-crem/4",
+   "to": "pmc/electrical/ec-crem",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/encroachment",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/encroachment/en-hawk",
+   "to": "pmc/encroachment",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/encroachment/en-hawk",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/environment",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/environment/ev-cap",
+   "to": "pmc/environment",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/environment/ev-cap",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/environment/ev-cap/1",
+   "to": "pmc/environment/ev-cap",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/environment/ev-cap/2",
+   "to": "pmc/environment/ev-cap",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/environment/ev-res",
+   "to": "pmc/environment",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/environment/ev-res",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/environment/ev-fest",
+   "to": "pmc/environment",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/environment/ev-fest",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/environment/ev-fest",
+   "to": "theme/waste",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/environment/ev-esr",
+   "to": "pmc/environment",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/environment/ev-esr",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/estate-management",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/estate-management/es-am",
+   "to": "pmc/estate-management",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/estate-management/es-am",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/estate-management/es-reg",
+   "to": "pmc/estate-management",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/estate-management/es-reg",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/evcell",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-ready",
+   "to": "pmc/evcell",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-ready",
+   "to": "theme/ev",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/evcell/ce-ready",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/evcell/ce-ready/1",
+   "to": "pmc/evcell/ce-ready",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-on",
+   "to": "pmc/evcell",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-on",
+   "to": "theme/ev",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/evcell/ce-on",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/evcell/ce-on/1",
+   "to": "pmc/evcell/ce-on",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-on/2",
+   "to": "pmc/evcell/ce-on",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-on/3",
+   "to": "pmc/evcell/ce-on",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-on/4",
+   "to": "pmc/evcell/ce-on",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-map",
+   "to": "pmc/evcell",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-map",
+   "to": "theme/ev",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/evcell/ce-cost",
+   "to": "pmc/evcell",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-cost",
+   "to": "theme/ev",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/fire",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aw",
+   "to": "pmc/fire",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aw",
+   "to": "theme/safety",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/fire/fi-aw/1",
+   "to": "pmc/fire/fi-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aw/2",
+   "to": "pmc/fire/fi-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aw/3",
+   "to": "pmc/fire/fi-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aw/4",
+   "to": "pmc/fire/fi-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aw/5",
+   "to": "pmc/fire/fi-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aw/6",
+   "to": "pmc/fire/fi-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aw/7",
+   "to": "pmc/fire/fi-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aud",
+   "to": "pmc/fire",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-aud",
+   "to": "theme/safety",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/fire/fi-stat",
+   "to": "pmc/fire",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/fire/fi-stat",
+   "to": "theme/safety",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/garden",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/garden/ga-dir",
+   "to": "pmc/garden",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/garden/ga-dir",
+   "to": "theme/green",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/garden/ga-dir",
+   "to": "theme/sport",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/garden/ga-zoo",
+   "to": "pmc/garden",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/garden/ga-zoo",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/garden/ga-zoo",
+   "to": "theme/sport",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/health",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-init",
+   "to": "pmc/health",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-init",
+   "to": "theme/health",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/health/he-init/1",
+   "to": "pmc/health/he-init",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-init/2",
+   "to": "pmc/health/he-init",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-init/3",
+   "to": "pmc/health/he-init",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-init/4",
+   "to": "pmc/health/he-init",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-poor",
+   "to": "pmc/health",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-poor",
+   "to": "theme/health",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/health/he-poor",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/health/he-imm",
+   "to": "pmc/health",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-imm",
+   "to": "theme/health",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/health/he-units",
+   "to": "pmc/health",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-units",
+   "to": "theme/health",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/health/he-units/1",
+   "to": "pmc/health/he-units",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-units/2",
+   "to": "pmc/health/he-units",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-units/3",
+   "to": "pmc/health/he-units",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-units/4",
+   "to": "pmc/health/he-units",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con",
+   "to": "pmc/heritage",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con",
+   "to": "theme/culture",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/heritage/hr-con/1",
+   "to": "pmc/heritage/hr-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con/2",
+   "to": "pmc/heritage/hr-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con/3",
+   "to": "pmc/heritage/hr-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con/4",
+   "to": "pmc/heritage/hr-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con/5",
+   "to": "pmc/heritage/hr-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con/6",
+   "to": "pmc/heritage/hr-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con/7",
+   "to": "pmc/heritage/hr-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-con/8",
+   "to": "pmc/heritage/hr-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-phule",
+   "to": "pmc/heritage",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-phule",
+   "to": "theme/culture",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/heritage/hr-site",
+   "to": "pmc/heritage",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-site",
+   "to": "theme/culture",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/heritage/hr-site/1",
+   "to": "pmc/heritage/hr-site",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-site/2",
+   "to": "pmc/heritage/hr-site",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/heritage/hr-site/3",
+   "to": "pmc/heritage/hr-site",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-cit",
+   "to": "pmc/it",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-cit",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/it/it-cit/1",
+   "to": "pmc/it/it-cit",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-cit/2",
+   "to": "pmc/it/it-cit",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-cit/3",
+   "to": "pmc/it/it-cit",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-dbt",
+   "to": "pmc/it",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-dbt",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/it/it-dbt",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/it/it-sgy",
+   "to": "pmc/it",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-sgy",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/it/it-sgy",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/it/it-sgy",
+   "to": "theme/health",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/it/it-off",
+   "to": "pmc/it",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-off",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/it/it-off/1",
+   "to": "pmc/it/it-off",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-off/2",
+   "to": "pmc/it/it-off",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-off/3",
+   "to": "pmc/it/it-off",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-off/4",
+   "to": "pmc/it/it-off",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-aw",
+   "to": "pmc/it",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-aw",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/it/it-aw/1",
+   "to": "pmc/it/it-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-aw/2",
+   "to": "pmc/it/it-aw",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/labour-welfare",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/labour-welfare/la-in",
+   "to": "pmc/labour-welfare",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/labour-welfare/la-in",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/labour-welfare/la-in/1",
+   "to": "pmc/labour-welfare/la-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/labour-welfare/la-in/2",
+   "to": "pmc/labour-welfare/la-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/labour-welfare/la-in/3",
+   "to": "pmc/labour-welfare/la-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/labour-welfare/la-in/4",
+   "to": "pmc/labour-welfare/la-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/labour-welfare/la-in/5",
+   "to": "pmc/labour-welfare/la-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/labour-welfare/la-in/6",
+   "to": "pmc/labour-welfare/la-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/local-body-tax",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/vehicle-depo",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-swm",
+   "to": "pmc/vehicle-depo",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-swm",
+   "to": "theme/waste",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-ev",
+   "to": "pmc/vehicle-depo",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-ev",
+   "to": "theme/ev",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-ev",
+   "to": "theme/waste",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-dr",
+   "to": "pmc/vehicle-depo",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-dr",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/secretary",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secretary/se-hon",
+   "to": "pmc/secretary",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secretary/se-hon",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/pmay",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/pmay/pm-2",
+   "to": "pmc/pmay",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/pmay/pm-2",
+   "to": "theme/housing",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/pmay/pm-2",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/pmay/pm-2/1",
+   "to": "pmc/pmay/pm-2",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/pmay/pm-2/2",
+   "to": "pmc/pmay/pm-2",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/pmay/pm-2/3",
+   "to": "pmc/pmay/pm-2",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/primary",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/primary/pr-meal",
+   "to": "pmc/primary",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/primary/pr-meal",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/primary/pr-meal",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/primary/pr-meal",
+   "to": "theme/health",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-bal",
+   "to": "pmc/road",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-bal",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road/ro-walk",
+   "to": "pmc/road",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-walk",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road/ro-walk/1",
+   "to": "pmc/road/ro-walk",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-walk/2",
+   "to": "pmc/road/ro-walk",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-walk/3",
+   "to": "pmc/road/ro-walk",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-walk/4",
+   "to": "pmc/road/ro-walk",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-dev",
+   "to": "pmc/road",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-dev",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road/ro-dev/1",
+   "to": "pmc/road/ro-dev",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-dev/2",
+   "to": "pmc/road/ro-dev",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-dev/3",
+   "to": "pmc/road/ro-dev",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-dev/4",
+   "to": "pmc/road/ro-dev",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-tree",
+   "to": "pmc/road",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-tree",
+   "to": "theme/green",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road/ro-sch",
+   "to": "pmc/road",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-sch",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road/ro-sch",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road/ro-app",
+   "to": "pmc/road",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/road/ro-app",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road/ro-app",
+   "to": "theme/mobility",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/secondary",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in",
+   "to": "pmc/secondary",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/secondary/sc-in",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/secondary/sc-in/1",
+   "to": "pmc/secondary/sc-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in/2",
+   "to": "pmc/secondary/sc-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in/3",
+   "to": "pmc/secondary/sc-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in/4",
+   "to": "pmc/secondary/sc-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in/5",
+   "to": "pmc/secondary/sc-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in/6",
+   "to": "pmc/secondary/sc-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in/7",
+   "to": "pmc/secondary/sc-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in/8",
+   "to": "pmc/secondary/sc-in",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-el",
+   "to": "pmc/secondary",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-el",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/secondary/sc-el",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/secondary/sc-el/1",
+   "to": "pmc/secondary/sc-el",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-el/2",
+   "to": "pmc/secondary/sc-el",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-it",
+   "to": "pmc/secondary",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-it",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/skysign",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/skysign/sk-h",
+   "to": "pmc/skysign",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/skysign/sk-h",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/slum",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-development",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-development/sd-voc",
+   "to": "pmc/social-development",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-development/sd-voc",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-development/sd-voc",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-development/sd-wom",
+   "to": "pmc/social-development",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-development/sd-wom",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-development/sd-bac",
+   "to": "pmc/social-development",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-development/sd-bac",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-development/sd-dbt",
+   "to": "pmc/social-development",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-development/sd-dbt",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-development/sd-dbt",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-house",
+   "to": "pmc/social-welfare",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-house",
+   "to": "theme/housing",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare/sw-house",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare/sw-house/1",
+   "to": "pmc/social-welfare/sw-house",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-house/2",
+   "to": "pmc/social-welfare/sw-house",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-com",
+   "to": "pmc/social-welfare",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-com",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare/sw-com",
+   "to": "theme/housing",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare/sw-com/1",
+   "to": "pmc/social-welfare/sw-com",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-com/2",
+   "to": "pmc/social-welfare/sw-com",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-hos",
+   "to": "pmc/social-welfare",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-hos",
+   "to": "theme/school",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare/sw-hos",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare/sw-dbt",
+   "to": "pmc/social-welfare",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-dbt",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare/sw-dbt",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/solid-waste-management",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-sbm",
+   "to": "pmc/solid-waste-management",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-sbm",
+   "to": "theme/waste",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-sbm/1",
+   "to": "pmc/solid-waste-management/so-sbm",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-sbm/2",
+   "to": "pmc/solid-waste-management/so-sbm",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-sbm/3",
+   "to": "pmc/solid-waste-management/so-sbm",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-sbm/4",
+   "to": "pmc/solid-waste-management/so-sbm",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-deep",
+   "to": "pmc/solid-waste-management",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-deep",
+   "to": "theme/waste",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-rrr",
+   "to": "pmc/solid-waste-management",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-rrr",
+   "to": "theme/waste",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-src",
+   "to": "pmc/solid-waste-management",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-src",
+   "to": "theme/waste",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/sports",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-sup",
+   "to": "pmc/sports",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-sup",
+   "to": "theme/sport",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/sports/sp-sup",
+   "to": "theme/welfare",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/sports/sp-sup/1",
+   "to": "pmc/sports/sp-sup",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-sup/2",
+   "to": "pmc/sports/sp-sup",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac",
+   "to": "pmc/sports",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac",
+   "to": "theme/sport",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/sports/sp-fac/1",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/2",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/3",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/4",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/5",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/6",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/7",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/8",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/9",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/sports/sp-fac/10",
+   "to": "pmc/sports/sp-fac",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ptax",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ptax/pt-pay",
+   "to": "pmc/ptax",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ptax/pt-pay",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ptax/pt-pay",
+   "to": "theme/digital",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ptax/pt-cfc",
+   "to": "pmc/ptax",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/ptax/pt-cfc",
+   "to": "theme/gov",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/tree",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/tree/tr-prop",
+   "to": "pmc/tree",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/tree/tr-prop",
+   "to": "theme/green",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/tree/tr-law",
+   "to": "pmc/tree",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/tree/tr-law",
+   "to": "theme/green",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/water",
+   "to": "pmc",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-proj",
+   "to": "pmc/water",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-proj",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/water/wa-proj/1",
+   "to": "pmc/water/wa-proj",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-proj/2",
+   "to": "pmc/water/wa-proj",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-proj/3",
+   "to": "pmc/water/wa-proj",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-proj/4",
+   "to": "pmc/water/wa-proj",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-proj/5",
+   "to": "pmc/water/wa-proj",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-proj/6",
+   "to": "pmc/water/wa-proj",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-247",
+   "to": "pmc/water",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-247",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/water/wa-247/1",
+   "to": "pmc/water/wa-247",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-247/2",
+   "to": "pmc/water/wa-247",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-con",
+   "to": "pmc/water",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-con",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/water/wa-con",
+   "to": "theme/climate",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/water/wa-con/1",
+   "to": "pmc/water/wa-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-con/2",
+   "to": "pmc/water/wa-con",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-pur",
+   "to": "pmc/water",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-pur",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/water/wa-pur",
+   "to": "theme/health",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/water/wa-bud",
+   "to": "pmc/water",
+   "type": "part_of",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/water/wa-bud",
+   "to": "theme/river",
+   "type": "has_theme",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-model",
+   "to": "pmc/primary",
+   "type": "works_with",
+   "reason": "Model Schools is a joint scheme with the PMC Education Board",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/environment/ev-fest",
+   "to": "pmc/solid-waste-management",
+   "type": "works_with",
+   "reason": "River Festival 2025 was organised by Solid Waste and Environment",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in",
+   "to": "pmc/solid-waste-management",
+   "type": "works_with",
+   "reason": "Solid Waste Management supplies the free sanitary napkins",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/secondary/sc-in",
+   "to": "pmc/it/it-dbt",
+   "type": "works_with",
+   "reason": "Uniform and question paper money is paid through DBT",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/social-welfare/sw-hos",
+   "to": "pmc/social-welfare/sw-dbt",
+   "type": "works_with",
+   "reason": "The hostel page lists a DBT allowance",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-swm",
+   "to": "pmc/solid-waste-management",
+   "type": "works_with",
+   "reason": "Motor Vehicles supplies the daily waste collection fleet",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/evcell/ce-on",
+   "to": "pmc/vehicle-depo/mv-ev",
+   "type": "works_with",
+   "reason": "Both pages describe the 10 electric garbage vehicles",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/health/he-poor",
+   "to": "pmc/it/it-sgy",
+   "type": "works_with",
+   "reason": "The IT portal is the digital form of this scheme",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-dbt",
+   "to": "pmc/social-development/sd-dbt",
+   "type": "works_with",
+   "reason": "Same DBT portal",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/it/it-dbt",
+   "to": "pmc/social-welfare/sw-dbt",
+   "type": "works_with",
+   "reason": "Same DBT portal",
+   "basis": "stated"
+  },
+  {
+   "from": "pmc/disaster/di-100",
+   "to": "pmc/environment/ev-res",
+   "type": "works_with",
+   "reason": "100RC produced a resilience strategy; Environment publishes the Pune Resilience Strategy",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-evc",
+   "to": "pmc/evcell/ce-map",
+   "type": "works_with",
+   "reason": "Both cover EV charging in the city",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ce-project/ce-river",
+   "to": "pmc/drainage/dr-parmm",
+   "type": "works_with",
+   "reason": "Both work on the Mula and Mutha rivers",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ce-project/ce-river",
+   "to": "pmc/environment/ev-fest",
+   "type": "works_with",
+   "reason": "Both concern the river edge",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/vehicle-depo/mv-dr",
+   "to": "pmc/drainage/dr-mech",
+   "type": "works_with",
+   "reason": "Drainage vehicles and drainage machinery",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-reno",
+   "to": "pmc/cultural/cu-app",
+   "type": "works_with",
+   "reason": "Renovated auditoriums and the booking app for municipal art centres",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-hosp",
+   "to": "pmc/health",
+   "type": "works_with",
+   "reason": "Hospital buildings for health services",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-school",
+   "to": "pmc/secondary",
+   "type": "works_with",
+   "reason": "E-learning school buildings",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-safe",
+   "to": "pmc/fire",
+   "type": "works_with",
+   "reason": "Fire station buildings",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-safe",
+   "to": "pmc/disaster",
+   "type": "works_with",
+   "reason": "Disaster Management Cell premises",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/bhavan/bh-sport",
+   "to": "pmc/sports/sp-fac",
+   "type": "works_with",
+   "reason": "Sports buildings and sports facilities",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-eff",
+   "to": "pmc/heritage/hr-site",
+   "type": "works_with",
+   "reason": "Heritage illumination",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-eff",
+   "to": "pmc/garden/ga-dir",
+   "type": "works_with",
+   "reason": "Garden illumination",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/electrical/ec-eff",
+   "to": "pmc/road",
+   "type": "works_with",
+   "reason": "Road illumination",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/road/ro-tree",
+   "to": "pmc/tree",
+   "type": "works_with",
+   "reason": "Tree replacement and the Tree Authority",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/social-welfare/sw-com",
+   "to": "pmc/slum",
+   "type": "works_with",
+   "reason": "Slum improvement",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/pmay/pm-2",
+   "to": "pmc/social-welfare/sw-house",
+   "type": "works_with",
+   "reason": "Parallel housing schemes",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/disaster/di-plan",
+   "to": "pmc/drainage/dr-nala",
+   "type": "works_with",
+   "reason": "Flood planning and nala basins",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/solid-waste-management/so-deep",
+   "to": "pmc/solid-waste-management/so-sbm",
+   "type": "works_with",
+   "reason": "Both relate to Swachh Survekshan",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/ptax",
+   "to": "pmc/local-body-tax",
+   "type": "works_with",
+   "reason": "Both are municipal taxes",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/fire/fi-aw",
+   "to": "pmc/road/ro-sch",
+   "type": "works_with",
+   "reason": "Both include school safety",
+   "basis": "inferred"
+  },
+  {
+   "from": "pmc/heritage/hr-phule",
+   "to": "pmc/bhavan/bh-cult",
+   "type": "works_with",
+   "reason": "Memorial building projects",
+   "basis": "inferred"
+  },
+  {
+   "from": "act/mrtp-1966",
+   "to": "pmc/building-development",
+   "type": "works_with",
+   "reason": "The department applies this law",
+   "basis": "inferred"
+  },
+  {
+   "from": "act/udcpr-2020",
+   "to": "pmc/building-development",
+   "type": "works_with",
+   "reason": "The department applies this law",
+   "basis": "inferred"
+  },
+  {
+   "from": "act/pcpndt-1994",
+   "to": "pmc/health",
+   "type": "works_with",
+   "reason": "The department applies this law",
+   "basis": "inferred"
+  },
+  {
+   "from": "act/trees-1975",
+   "to": "pmc/tree",
+   "type": "works_with",
+   "reason": "The department applies this law",
+   "basis": "inferred"
+  }
+ ]
+}

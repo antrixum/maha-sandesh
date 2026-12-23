@@ -143,7 +143,9 @@ def judge_text_layer(pages: list[str]) -> tuple[bool, str]:
     if devanagari + latin < 40 * max(1, len(pages)):
         return False, "little or no text (scanned?)"
     bad = len(_MOJIBAKE.findall(text))
-    if bad > max(3, devanagari // 500):
+    # A long English document may have a few stray symbols (13 in the 492 pages of the UDCPR);
+    # an old Marathi font typed in Latin letters is caught by the English check below.
+    if bad > max(3, devanagari // 500, latin // 5000 if latin > devanagari else 0):
         return False, f"{bad} impossible characters (broken font)"
     if devanagari >= latin:
         found = sum(marker in text for marker in MARATHI_MARKERS)

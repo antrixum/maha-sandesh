@@ -48,14 +48,14 @@ def overview(source: str | None = None, status: str | None = None, q: str | None
         params["q"] = f"%{q}%"
     with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
         counts = cur.execute("""
-            SELECT s.id AS source_id, s.name, s.enabled,
+            SELECT s.id AS source_id, s.name, s.enabled, s.last_run,
                    count(d.id) FILTER (WHERE d.removed_at IS NULL AND d.index_status = 'waiting') AS waiting,
                    count(d.id) FILTER (WHERE d.removed_at IS NULL AND d.index_status = 'processing') AS processing,
                    count(d.id) FILTER (WHERE d.removed_at IS NULL AND d.index_status = 'indexed') AS indexed,
                    count(d.id) FILTER (WHERE d.removed_at IS NULL AND d.index_status = 'failed') AS failed,
                    count(d.id) FILTER (WHERE d.removed_at IS NOT NULL) AS removed
             FROM kb_sources s LEFT JOIN kb_documents d ON d.source_id = s.id
-            GROUP BY s.id, s.name, s.enabled ORDER BY count(d.id) DESC, s.id""").fetchall()
+            GROUP BY s.id ORDER BY count(d.id) DESC, s.id""").fetchall()
         rows = cur.execute(f"""
             SELECT d.id::text AS id, d.source_id, d.external_id, d.doc_type, d.title, d.title_en, d.lang, d.url,
                    d.published_at, d.page_count, d.licence, d.index_status, d.index_error, d.index_attempts,

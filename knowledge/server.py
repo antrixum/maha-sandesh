@@ -11,6 +11,8 @@ Internal only: the API calls it, nginx never does.
   POST /answer           {"question"}: a cited answer, checked before it is returned (answer.py)
   GET /documents         what is indexed, waiting, failed or removed, by source (admin Knowledge page)
   POST /documents        the body is a PDF, its details in the query: upload it and queue it (documents.py)
+  POST /sources/{id}     {"enabled"}: switch an outside source on (and check it now) or off (connectors/)
+  POST /sources/{id}/check   look for new documents now; a source that is off is only counted
   POST /documents/{id}/remove   take it out of the chat; /pipeline/documents/{id}/run brings it back
   GET /documents/{id}/file   our copy of a document's PDF (citations open it at the page)
   POST /chat             {"question", "history", "ref"}: the same for the chat (C.13), as lines of
@@ -41,6 +43,8 @@ import extract
 import index
 import pipeline
 import answer
+import connectors
+import graph
 import search
 from genai_client import describe_backend, gemini_configured
 
@@ -55,10 +59,23 @@ _checks = ThreadPoolExecutor(max_workers=4, thread_name_prefix="status")
 worker = pipeline.Worker()
 
 
+def _start_sources() -> None:
+    """Loads the graph's departments and Acts, then checks the outside sources as they fall due."""
+    while not worker.stop.is_set():
+        try:
+            graph.ensure_loaded()
+            break
+        except Exception as err:  # noqa: BLE001 - the API may not have applied the migration yet
+            log.warning("The knowledge graph is not loaded yet; trying again in a minute: %s", err)
+            worker.stop.wait(60)
+    connectors.run(worker.stop, worker.wake)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     if config.INDEXER and config.DATABASE_URL and config.QDRANT_URL:
         worker.start()
+        threading.Thread(target=_start_sources, name="connectors", daemon=True).start()
     yield
     worker.stop.set()  # a run in progress is canceled at its next stage
 
@@ -191,8 +208,37 @@ async def documents_overview(source: str | None = None, status: str | None = Non
                              limit: int = 50, offset: int = 0) -> dict:
     if status and status not in documents.STATUSES:
         raise HTTPException(400, "unknown status")
-    return await run_in_threadpool(documents.overview, source, status, (q or "").strip()[:100] or None,
-                                   max(1, min(limit, 200)), max(0, offset))
+    out = await run_in_threadpool(documents.overview, source, status, (q or "").strip()[:100] or None,
+                                  max(1, min(limit, 200)), max(0, offset))
+    checking = connectors.checking()
+    for row in out["sources"]:  # outside sources have a switch and a check; GRs and uploads do not
+        row.update(outside=row["source_id"] in connectors.SOURCES, checking=row["source_id"] in checking)
+    return out
+
+
+def _outside_source(source_id: str) -> str:
+    if source_id not in connectors.SOURCES:
+        raise HTTPException(404, "no such source")
+    return source_id
+
+
+@app.post("/sources/{source_id}", dependencies=[Depends(require_key)])
+async def source_switch(source_id: str, enabled: bool = Body(..., embed=True, strict=True)) -> dict:
+    _outside_source(source_id)
+    try:
+        await run_in_threadpool(connectors.set_enabled, source_id, enabled)
+    except LookupError:
+        raise HTTPException(404, "no such source") from None
+    if enabled:
+        connectors.start_check(source_id, worker.wake)
+        worker.wake.set()  # documents left waiting when it was switched off
+    return {"enabled": enabled}
+
+
+@app.post("/sources/{source_id}/check", status_code=202, dependencies=[Depends(require_key)])
+async def source_check(source_id: str) -> dict:
+    connectors.start_check(_outside_source(source_id), worker.wake)
+    return {"started": True}
 
 
 @app.post("/documents", dependencies=[Depends(require_key)])

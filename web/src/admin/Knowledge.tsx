@@ -9,7 +9,8 @@ import { EmptyState, ErrorState, Kpi, SearchBox, Skeleton } from "./ui";
 
 /** GET /api/admin/knowledge (knowledge/documents.py). */
 type DocStatus = "waiting" | "processing" | "indexed" | "failed" | "removed";
-interface SourceCount { source_id: string; name: string; enabled: boolean; waiting: number; processing: number; indexed: number; failed: number; removed: number }
+interface LastCheck { at?: string; error?: string; dry_run?: boolean; found?: number; new?: number; changed?: number; skipped?: Record<string, number> }
+interface SourceCount { source_id: string; name: string; enabled: boolean; outside?: boolean; checking?: boolean; last_run?: LastCheck | null; waiting: number; processing: number; indexed: number; failed: number; removed: number }
 interface KbDocument {
   id: string; source_id: string; external_id: string; doc_type: string; title: string; title_en: string | null; lang: string | null;
   url: string | null; published_at: string | null; page_count: number | null; licence: string | null; status: DocStatus;
@@ -29,6 +30,7 @@ const FILTERS: { id: DocStatus | "all"; label: string }[] = [
 ];
 const KIND_LABEL: Record<string, string> = {
   circular: "Circular", notification: "Notification", gr: "GR", order: "Order", act: "Act", rule: "Rule", guideline: "Guideline", report: "Report", other: "Other",
+  disclosure: "Disclosure", charter: "Citizen charter", decision: "Committee decision", agenda: "Committee agenda", project: "Project",
 };
 
 export function KnowledgePage() {
@@ -62,7 +64,7 @@ export function KnowledgePage() {
     const timer = window.setTimeout(() => void load(), q ? 300 : 0); // a pause while typing a search
     return () => window.clearTimeout(timer);
   }, [load, q]);
-  const busy = !!data?.documents.some((d) => d.status === "waiting" || d.status === "processing");
+  const busy = !!data && (data.documents.some((d) => d.status === "waiting" || d.status === "processing") || data.sources.some((s) => s.checking));
   useEffect(() => {
     if (!data) return undefined;
     const timer = window.setTimeout(() => void load(), busy ? 5000 : 30000);
@@ -85,6 +87,21 @@ export function KnowledgePage() {
         await api(`/api/admin/pipeline/documents/${doc.id}/run`, { method: "POST", body: {} });
         toast(`${doc.external_id} is queued for indexing${doc.status === "removed" ? ", and will be back in the chat when it is done" : ""}.`);
       }
+      await load();
+    } catch (err) {
+      if (!(err instanceof SessionExpired)) toast(`Could not do that: ${errorText(err)}`);
+    } finally {
+      setActing("");
+    }
+  }
+
+  async function runSource(s: SourceCount, kind: "check" | "on" | "off") {
+    setActing(s.source_id);
+    try {
+      await api(`/api/admin/knowledge/sources/${s.source_id}${kind === "check" ? "/check" : ""}`, { method: "POST", body: kind === "check" ? {} : { enabled: kind === "on" } });
+      toast(kind === "off" ? `${s.name} is off. What is already indexed stays in the chat.`
+        : kind === "on" ? `${s.name} is on. Its new documents are being found and indexed.`
+          : s.enabled ? `Checking ${s.name} for new documents.` : `Counting what ${s.name} would add. Nothing is loaded while it is off.`);
       await load();
     } catch (err) {
       if (!(err instanceof SessionExpired)) toast(`Could not do that: ${errorText(err)}`);
@@ -122,16 +139,29 @@ export function KnowledgePage() {
             <Kpi label="Removed" icon="x" value={count(totals.removed)} note="kept, but not searched or cited" />
           </div>
           <section className="card flush" aria-labelledby="src-h">
-            <div className="toolbar"><h2 id="src-h">By source</h2></div>
+            <div className="toolbar"><h2 id="src-h">By source</h2><span className="tiny muted">A source that is on is checked once a day, and its new documents are indexed, which costs money for each page read. Checking one that is off only counts what it would add.</span></div>
             <div className="table-scroll">
               <table className="data">
                 <thead><tr><th scope="col">Source</th><th scope="col" className="right">Indexed</th><th scope="col" className="right">Waiting</th><th scope="col" className="right">Indexing</th><th scope="col" className="right">Failed</th><th scope="col" className="right">Removed</th><th scope="col" /></tr></thead>
                 <tbody>{data.sources.map((s) => (
                   <tr key={s.source_id}>
-                    <td><strong>{s.name}</strong><div className="tiny muted">{s.source_id}{s.enabled ? "" : " · paused"}</div></td>
+                    <td><strong>{s.name}</strong><div className="tiny muted">{s.source_id}{s.enabled ? "" : s.outside ? " · off" : " · paused"}</div>{s.outside && <LastCheckText source={s} />}</td>
                     <td className="right">{count(s.indexed)}</td><td className="right">{count(s.waiting)}</td><td className="right">{count(s.processing)}</td>
                     <td className="right">{count(s.failed)}</td><td className="right">{count(s.removed)}</td>
-                    <td className="right"><button type="button" className="btn btn-sm" onClick={() => { setSource(s.source_id); setLimit(PAGE); }}>Show</button></td>
+                    <td className="right">
+                      <div className="row-wrap gap-8" style={{ justifyContent: "flex-end" }}>
+                        {s.outside && (
+                          <>
+                            <label className="row-wrap gap-8 tiny"><input type="checkbox" className="switch" role="switch" aria-label={`${s.name}: on or off`} checked={s.enabled}
+                              disabled={acting === s.source_id} onChange={(e) => void runSource(s, e.target.checked ? "on" : "off")} />{s.enabled ? "On" : "Off"}</label>
+                            <button type="button" className="btn btn-sm" disabled={acting === s.source_id || s.checking} aria-busy={s.checking} aria-label={`Check ${s.name} now`} onClick={() => void runSource(s, "check")}>
+                              <Icon name="refresh" size={14} />{s.checking ? "Checking…" : "Check now"}
+                            </button>
+                          </>
+                        )}
+                        <button type="button" className="btn btn-sm" aria-label={`Show documents of ${s.name}`} onClick={() => { setSource(s.source_id); setLimit(PAGE); }}>Show</button>
+                      </div>
+                    </td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -196,6 +226,22 @@ export function KnowledgePage() {
         </>
       )}
     </main>
+  );
+}
+
+/** What the last check of an outside source found, and what it left out and why. */
+function LastCheckText({ source }: { source: SourceCount }) {
+  const last = source.last_run;
+  if (source.checking) return <div className="tiny muted">Checking now…</div>;
+  if (!last?.at) return <div className="tiny muted">Never checked</div>;
+  if (last.error) return <div className="tiny bad-text">Check failed {fmtDateTime(last.at)}: {last.error}</div>;
+  const skipped = Object.entries(last.skipped ?? {});
+  const found = last.dry_run ? `would add ${plural(last.new ?? 0, "document")} (counted only)` : `${count(last.found ?? 0)} found, ${count(last.new ?? 0)} new, ${count(last.changed ?? 0)} changed`;
+  return (
+    <div className="tiny muted">
+      Checked {fmtDateTime(last.at)}: {found}
+      {skipped.length > 0 && <div>Skipped: {skipped.map(([why, n]) => `${count(n)} ${why}`).join(" · ")}</div>}
+    </div>
   );
 }
 

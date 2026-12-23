@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PMC departments: knowledge graph</title>
+<style>
+:root{--bg:#f3f5f2;--panel:#fff;--ink:#17231f;--mute:#5a6963;--line:#d3dad5;--edge:#9aa8a1;--theme:#0b6e5f;--dept:#c2571a;--item:#3d5a99;--sub:#8390a8;--cross:#a3195b;--soft:#e6ece8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#111815;--panel:#19221e;--ink:#e8efeb;--mute:#9cada5;--line:#2d3a34;--edge:#5d6e66;--theme:#3fbfa8;--dept:#f08c4a;--item:#8aa9ee;--sub:#8794ad;--cross:#f06aa6;--soft:#24302a;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;display:grid;grid-template:auto minmax(0,1fr) minmax(0,38%)/minmax(0,1fr);height:100dvh;overflow:hidden}
+header{padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line);display:grid;gap:8px}
+h1{font-size:17px;margin:0;line-height:1.25}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:9px 12px;min-height:44px}
+button.go{background:var(--theme);border-color:var(--theme);color:var(--panel);font-weight:600}
+:focus-visible{outline:3px solid var(--cross);outline-offset:2px}
+.map{position:relative;min-height:0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.levels{position:absolute;left:10px;top:10px;display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.levels button{border:0;border-radius:0;padding:6px 11px;font-size:14px}
+.levels button+button{border-left:1px solid var(--line)}
+.levels button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.zoom{position:absolute;right:10px;top:10px;display:grid;gap:6px}
+.zoom button{width:44px;padding:0;font-size:20px}
+aside{background:var(--panel);border-top:1px solid var(--line);overflow:auto;padding:14px 16px calc(24px + env(safe-area-inset-bottom));min-height:0}
+aside h2{font-size:20px;line-height:1.25;margin:2px 0 6px;text-wrap:balance}
+aside h3{font-size:14px;margin:18px 0 6px;color:var(--mute);font-weight:600}
+aside p{margin:6px 0;max-width:62ch}
+.mute{color:var(--mute);font-size:14px}
+.row{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 2px;background:none}
+.row:hover{background:var(--soft)}
+.row .n{color:var(--mute);font-variant-numeric:tabular-nums;font-size:14px;flex:none;min-width:2.6em}
+.row .t{flex:1;min-width:0}.row small{display:block;color:var(--mute);font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border-color:var(--theme);padding:6px 11px}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+a{color:var(--theme);font-weight:600}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:10px 0}
+.key span{display:inline-flex;gap:6px;align-items:center}
+.ln{width:22px;border-top:2px solid var(--edge)}.ln.c{border-top:2px dashed var(--cross)}
+@media(min-width:820px){body{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 390px}header{grid-column:1/-1;grid-template-columns:auto minmax(280px,560px);justify-content:space-between;align-items:center}aside{border-top:0;border-left:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+<h1>Pune Municipal Corporation: how departments connect</h1>
+<form id="f"><input id="q" type="search" autocomplete="off" aria-label="Ask or search the graph" placeholder="Try: who works on rivers?"><button class="go">Search</button></form>
+</header>
+<div class="map"><canvas id="c" role="img" aria-label="Network graph of PMC departments, themes and initiatives. The same content is listed in the panel."></canvas>
+<div class="levels" role="group" aria-label="Detail shown"><button data-l="0" aria-pressed="true">Departments</button><button data-l="1" aria-pressed="false">Items</button><button data-l="2" aria-pressed="false">All</button></div>
+<div class="zoom"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="zf" aria-label="Fit to screen">⤢</button></div></div>
+<aside id="p" aria-live="polite"></aside>
+<script>
+const BASE='https://www.pmc.gov.in/en';
+const THEMES={ev:'Electric mobility and energy',river:'Rivers, water and sewage',climate:'Climate and resilience',culture:'Culture and heritage',school:'Schools and skills',health:'Health',housing:'Housing and slums',mobility:'Roads, bridges and walking',green:'Trees, gardens, green building',digital:'Digital services',safety:'Fire and public safety',welfare:'Welfare and benefits',waste:'Waste and cleanliness',gov:'Finance, census, governance',sport:'Sports and recreation'};
+/* D|slug|serial|name|short   then   key|title|themes|path|sub;sub */
+const RAW=`
+D|bhavan|1|Bhavan Rachna Department|Bhavan Rachna
+bh-school|School building projects|school|/project?dept=bhavan|Dr. A. P. J. Abdul Kalam E-Learning School, Karvenagar (completed);Deendayal Upadhyay E-Learning School, Bibwewadi (completed);E-Learning School, Kharadi (ongoing);Moze School, Yerwada (ongoing);Wanjale E-Learning School, Shivane (ongoing);Tribal Learning Women's Hostel, Baner (ongoing)
+bh-hosp|Hospital building projects|health|/project?dept=bhavan|Dugad Hospital, Bibwewadi (completed);Homi Bhabha Hospital, Shivajinagar (completed);Barate Maternity Hospital, Warje (completed);Sanjay Gandhi Hospital, Bopodi (completed);Atal Bihari Vajpayee Medical College (ongoing)
+bh-cult|Cultural and memorial projects|culture|/project?dept=bhavan|Pu. La. Deshpande KalaGram (completed);R. K. Laxman Art Gallery (completed);Vithhalrao Tupe Theatre, Hadapsar (completed);City Library, Ghole Road (ongoing);G. D. Madgulkar Memorial, Kothrud (ongoing);Lahuji Vastad Salve Memorial (ongoing);Shivaji Raje Bhosale Cultural Hall (ongoing)
+bh-safe|Fire and disaster buildings|safety|/project?dept=bhavan|Kothrud Fire Station (completed);Disaster Management Cell, PMC main building (completed);Central Fire Station, Lohia Nagar (ongoing)
+bh-sport|Sports building projects|sport|/project?dept=bhavan|Dhanakwadi Sports Complex (completed);Shivaji Maharaj Stadium, Warje (ongoing);Sr. No. 113 Playground, Warje (future)
+bh-house|Colony redevelopment|housing|/project?dept=bhavan|PMC Colony 8 and 9, Ghorpade Peth (ongoing);Sane Guruji, Ambil Odha Colony (ongoing)
+bh-reno|Auditorium and cultural centre renovation|culture|/b/theater-renovation|Balgandharva;Pandit Bhimsen Joshi;Ganesh Kala
+bh-model|Model Schools|school|/b/model-schools|
+D|building-development|2|Building Development|Building Dev.
+bd-green|Green Rating System|green,climate|/b/green-rating-system|IGBC rating;GRIHA rating;SVAGRIHA;Green Building Map
+bd-dig|Digital permissions|digital||Online Building Permission System;Auto DCR Dashboard;Pune Urban App
+bd-plan|Planning tools|mobility,housing|/b/tdr-generation-info|DP Plan;Transferable Development Rights (TDR)
+D|accounts|3|Chief Accounts and Finance Office|Accounts & Finance
+ac-bud|Budget and financial statements|gov|/budget-overview|
+ac-aw|Finance awards|gov|/b/awards-accountant|Participatory budget award;Municipal bonds award
+D|ce-project|4|Chief Engineer (Project)|Chief Engineer
+ce-fly|Flyovers|mobility|/project?dept=ce-project|Shastrinagar Chowk;Vishrantwadi Junction;Sinhagad Road;Suncity flyover and bridge
+ce-rail|Railway overpasses|mobility|/project?dept=ce-project|Ghorpadi;Koregaon Park
+ce-br|Bridges|mobility|/project?dept=ce-project|Kalyani Nagar expansion;Tarkareshwar widening;Repairs to audited bridges
+ce-river|Riverfront Development Project|river|/b/riverfront|
+ce-park|Parking|mobility|/b/pmc-operational-parkings|Public Parking Policy 2016;Operational parkings
+D|census|5|City Census Office|Census
+cs-27|Census 2027|gov,digital|/b/census-2027|Self-enumeration, 10 to 24 January 2027
+cs-data|Census data and population|gov|/b/census-data|
+D|cultural|6|Cultural Centers|Cultural Centers
+cu-app|Rang Yatra app|culture,digital|/b/information-about-rang-yatra-app|
+cu-serv|Cultural centre services|culture|/b/services-cultural-department|
+D|disaster|7|Disaster Management Cell|Disaster Mgmt
+di-100|100 Resilient Cities|climate|/b/100-resilient-cities-100rc|Final Resilience Strategy;Preliminary Resilience Assessment
+di-cctv|City CCTV surveillance system|safety|/b/closed-circuit-television-system-cctv|
+di-plan|Disaster and flood plans|climate,safety,river||Flood Control Plan 2026;Regional Disaster Management Plan;Flood line guidelines
+D|drainage|8|Drainage Department|Drainage
+dr-parmm|PARMM river pollution project|river|/b/parmm-project|JICA funding;Sewage treatment, 396 MLD in total
+dr-mech|Drainage mechanisation|river,waste|/b/key-initiatives-drainage-mechanization|Suction and jetting machines;Emergency Response Sanitation Unit;Helpline 14420
+dr-nala|Nala Basins|river|/b/nala-basins|
+D|election|9|Election Department|Election
+el-sir|Special Intensive Revision (SIR)|gov|/b/special-intensive-revision|
+el-rec|Election records|gov||2012;2017;2025-26
+D|electrical|10|Electrical Department|Electrical
+ec-eff|Efficient Power Initiatives|ev|/project?dept=electrical|Garden illumination;Heritage illumination;Road illumination
+ec-evc|Electric Vehicle Charging Station|ev|/project/electric-vehicle-charging-station?dept=electrical|
+ec-sol|Solar Energy Project|ev,climate|/b/solar-energy-project|9 RESCO projects;31 CAPEX projects
+ec-crem|Crematorium eco initiatives|climate|/b/eco-friendly-crematoriums|Electric crematoriums;Gas crematoriums;Air pollution control;Emission reports
+D|encroachment|11|Encroachment / Illegal construction eradication Department|Encroachment
+en-hawk|Hawker System portal|digital||
+D|environment|12|Environment Department|Environment
+ev-cap|Pune Climate Action Plan|climate|/b/pune-climate-action-plan|NIUA partnership;GCoM South Asia partnership
+ev-res|Pune Resilience Strategy|climate||
+ev-fest|River Festival 2025|river,waste|/b/river-festival-2025|
+ev-esr|Environment Status Report|climate|/k/reports_and_dpr?dept=environment|
+D|estate-management|13|Estate And Management Department|Estate
+es-am|Amenity Spaces portal|digital||
+es-reg|Asset Distribution Regulations|gov|/b/asset-distribution-regulations|
+D|evcell|14|EV Cell|EV Cell
+ce-ready|EV Readiness Plan|ev,climate|/b/ev-readiness-plan-city|RMI and RMI India partnership
+ce-on|Ongoing EV projects|ev,mobility|/b/ongoing-ev-projects-pune|Electric buses;Public charging and e-bike sharing;PMC fleet electrification;Electric garbage vehicles
+ce-map|EV charging points map|ev|/b/ev-charging-points-pune-city|
+ce-cost|EV running-cost comparison|ev|/b/evs-economically-cheaper|
+D|fire|15|Fire Brigade|Fire Brigade
+fi-aw|Fire awareness|safety|/initiatives?dept=fire|Fire Brigade Museum;Fire Safe Buildings;Fire Safe Schools;Safety for adults;Safety for children;LPG safety;Mock drills
+fi-aud|Fire safety audits and laws|safety|/b/fire-safety-audit-laws-and-regulations|
+fi-stat|Fire incidence statistics|safety|/b/fire-incidence-statistics|
+D|garden|16|Garden Department|Garden
+ga-dir|Garden directory|green,sport|/garden-list|
+ga-zoo|Rajiv Gandhi Zoo ticket booking|digital,sport||
+D|health|17|Health Department|Health
+he-init|Public Health Initiatives|health|/initiatives?dept=health|AIDS awareness;Communicable disease control;Heatstroke guidelines;National Health Program
+he-poor|Urban Poor Health Scheme|health,welfare|/initiatives/urban-poor-health-scheme-0?dept=health|
+he-imm|National Immunization Schedule|health|/b/national-immunization-schedule|
+he-units|Specialised health units|health|/b/health-department-sub|Tuberculosis;Vector-borne disease;Veterinary;PCPNDT
+D|heritage|18|Heritage Cell|Heritage
+hr-con|Conservation projects|culture|/b/preservation-conservation-and-ongoing-projects|Swarajya museum at Nanawada;Lal Mahal;Vishrambaug Wada;Nanawada;Tanaji Malusare Memorial;Kasba Ganapati Temple;Umaji Naik Memorial;Nageshwar Temple
+hr-phule|Savitribai Phule girls' school memorial, Bhide Wada|culture||
+hr-site|Heritage sites, grading and walk|culture|/b/pune-attractions|Heritage sites;Building grading;Heritage Walk
+D|it|19|Information Technology|IT
+it-cit|Citizen Services|digital|/initiatives/citizen-services?dept=it|Right to Service portal;PMC CARE;WhatsApp chatbot
+it-dbt|DBT portal|digital,welfare|/initiatives/citizen-services?dept=it|
+it-sgy|Shahari Gareeb Yojana portal|digital,welfare,health|/initiatives/citizen-services?dept=it|
+it-off|Office Administration|digital|/initiatives/office-administration?dept=it|e-Office;SAP-ERP;SPARROW (planned);e-Sign (planned)
+it-aw|IT awards|digital|/b/it-awards|Pune 360, national e-governance Silver 2026;PMC Care, IEEE award
+D|labour-welfare|20|Labour Welfare Department|Labour Welfare
+la-in|Labour welfare initiatives|welfare|/initiatives?dept=labour-welfare|Labour Welfare Fund;Financial initiatives;Rewards and recognition;Events for women;Cultural programmes;Legal activities
+D|local-body-tax|21|Local Body Tax|Local Body Tax
+D|vehicle-depo|22|Motor Vehicles Department|Motor Vehicles
+mv-swm|Solid waste fleet|waste|/b/vehicles-solid-waste-management|
+mv-ev|Trial electric waste vehicles (10)|ev,waste|/b/vehicles-solid-waste-management|
+mv-dr|Drainage vehicles|river|/b/drainage-vehicles|
+D|secretary|23|Municipal Secretary|Municipal Secretary
+se-hon|PMC Honours|gov|/b/pmc-honours|
+D|pmay|24|Pradhan Mantri Awas Yojana|PMAY
+pm-2|PMAY Urban 2.0|housing,welfare||Web portal;Public disclosure;Scheme guidelines
+D|primary|25|Primary Education Department|Primary Education
+pr-meal|Prime Minister's Nutrition Scheme|school,welfare,health||
+D|road|26|Road Department|Road
+ro-bal|Balbharati to Paud Phata Link Road|mobility|/b/balbharati-paud-phata-link-road|
+ro-walk|Safe Walking Plans|mobility|/b/safe-walking-plans|Infant, toddler and caregiver mobility plan;Walk and cycle analysis;Street design guidelines;Pedestrian policy
+ro-dev|Road development|mobility|/b/road-development-and-maintenance|Road Asset Management System;Eco-friendly roads;Good street practices;Trenching policy
+ro-tree|Tree Replacement and Plantation|green|/initiatives/tree-replacement-plantation-initiative?dept=road|
+ro-sch|School Priority Zone guidelines|mobility,school||
+ro-app|PMC Road Mitra App|digital,mobility||
+D|secondary|27|Secondary And Technical Education|Secondary Education
+sc-in|Student initiatives|school,welfare|/initiatives/special-initiatives-students-pune-municipal-corporation-run-secondary-schools?dept=secondary|Free textbooks and answer sheets;Free uniforms through DBT;Bus passes;Question papers through DBT;₹51,000 scholarship;Sanitary napkins;Educational excursions;Board exam fees
+sc-el|E-Learning|school,digital|/b/e-learning|Free online courses;Rajiv Gandhi Academy of E-Learning
+sc-it|iTeach Schools partnership|school|/b/iteach-school-pune|
+D|skysign|28|Skysign Department|Skysign
+sk-h|Authorised hoardings and rules|gov|/b/hoarding-rules|
+D|slum|29|Slum Eradication And Rehabilitation|Slum Eradication
+D|social-development|30|Social Development Department|Social Development
+sd-voc|Vocational Training Centres|school,welfare|/b/vocational-training-centres|
+sd-wom|Women Empowerment Centres (Sakshama Kaksha)|welfare|/b/women-empowerment-centres|
+sd-bac|Bachatgat (self-help group) products|welfare||
+sd-dbt|Direct Benefits Transfer|welfare,digital||
+D|social-welfare|31|Social Welfare Department|Social Welfare
+sw-house|Housing schemes|housing,welfare||Dr. Ambedkar Shram Safalya Awas Yojana;Ramai Awas Yojana
+sw-com|Community schemes|welfare,housing||Annabhau Sathe Slum Improvement Scheme;Dr. Ambedkar Social Development Scheme
+sw-hos|Dr. Ambedkar Student Hostel|school,welfare|/b/bharat-ratna-dr-babasaheb-ambedkar-student-hostel|
+sw-dbt|Direct Benefits Transfer (Social Welfare)|welfare,digital||
+D|solid-waste-management|32|Solid Waste Management Department|Solid Waste
+so-sbm|Swachh Bharat Mission 2.0|waste|/b/swachh-bharat-mission|Swachh Survekshan toolkit;RRR toolkit;Water Plus toolkit;ODF guidelines
+so-deep|Deep Cleaning Drive 2025|waste|/b/swachh-survekshan-2025-deep-cleaning-drive|
+so-rrr|Reduce, Reuse, Recycle centres|waste||
+so-src|At-source waste processing agencies|waste|/b/list-agencies-providing-options-source-processing-waste|
+D|sports|33|Sports Department|Sports
+sp-sup|Sports support schemes|sport,welfare|/initiatives?dept=sports|Sports material grant;Non-resident Sports Academy
+sp-fac|Sports facilities|sport|/initiatives?dept=sports|Handball Stadium;Viman Nagar skating ring;Sanas Ground;Vaidya Stadium;Mokate Swimming Pool;Nehru Stadium;Hedgewar Playground;Raje Shivaji Climbing Wall;Sambhaji Maharaj Sports Complex;Women's Gymnasium, Baner
+D|ptax|34|Taxation and Tax Collection Department|Taxation
+pt-pay|Online property tax payment|gov,digital||
+pt-cfc|Citizen Facilitation Centres|gov|/b/cfc-center|
+D|tree|35|Tree Authority Department|Tree Authority
+tr-prop|Tree removal and replantation proposals|green|/u/garden_docket|
+tr-law|Tree protection acts and rules|green|/b/tree-protection-acts-rules-legal-notifications|
+D|water|36|Water Supply Department|Water Supply
+wa-proj|Water supply projects|river|/project?dept=water|Bhama Askhed;Khadakwasla Dam;Lohgaon-Wagholi;Shewalewadi;Parvati purification;Keshavnagar
+wa-247|Pune 24x7 Water Supply|river|/b/pune-24x7-water-supply|Old city limits;34 included villages plus Yevalewadi
+wa-con|Water conservation|river,climate|/b/water-distribution|Thursday water cut;Universal metering
+wa-pur|Water purification plants (16)|river,health|/b/water-purification-plants|
+wa-bud|Water Budget and daily consumption|river|/b/water-budget-0|
+`;
+/* a|b|reason|s = stated on the PMC site, i = inferred from matching subject */
+const LINKS=`
+bh-model|primary|Model Schools is a joint scheme with the PMC Education Board|s
+ev-fest|solid-waste-management|River Festival 2025 was organised by Solid Waste and Environment|s
+sc-in|solid-waste-management|Solid Waste Management supplies the free sanitary napkins|s
+sc-in|it-dbt|Uniform and question paper money is paid through DBT|s
+sw-hos|sw-dbt|The hostel page lists a DBT allowance|s
+mv-swm|solid-waste-management|Motor Vehicles supplies the daily waste collection fleet|s
+ce-on|mv-ev|Both pages describe the 10 electric garbage vehicles|s
+he-poor|it-sgy|The IT portal is the digital form of this scheme|s
+it-dbt|sd-dbt|Same DBT portal|s
+it-dbt|sw-dbt|Same DBT portal|s
+di-100|ev-res|100RC produced a resilience strategy; Environment publishes the Pune Resilience Strategy|i
+ec-evc|ce-map|Both cover EV charging in the city|i
+ce-river|dr-parmm|Both work on the Mula and Mutha rivers|i
+ce-river|ev-fest|Both concern the river edge|i
+mv-dr|dr-mech|Drainage vehicles and drainage machinery|i
+bh-reno|cu-app|Renovated auditoriums and the booking app for municipal art centres|i
+bh-hosp|health|Hospital buildings for health services|i
+bh-school|secondary|E-learning school buildings|i
+bh-safe|fire|Fire station buildings|i
+bh-safe|disaster|Disaster Management Cell premises|i
+bh-sport|sp-fac|Sports buildings and sports facilities|i
+ec-eff|hr-site|Heritage illumination|i
+ec-eff|ga-dir|Garden illumination|i
+ec-eff|road|Road illumination|i
+ro-tree|tree|Tree replacement and the Tree Authority|i
+sw-com|slum|Slum improvement|i
+pm-2|sw-house|Parallel housing schemes|i
+di-plan|dr-nala|Flood planning and nala basins|i
+so-deep|so-sbm|Both relate to Swachh Survekshan|i
+ptax|local-body-tax|Both are municipal taxes|i
+fi-aw|ro-sch|Both include school safety|i
+hr-phule|bh-cult|Memorial building projects|i
+`;
+const N={},E=[];const add=n=>N[n.id]=Object.assign(n,{x:0,y:0,vx:0,vy:0,kids:[],on:false});
+Object.entries(THEMES).forEach(([k,v])=>add({id:'t:'+k,kind:'theme',name:v,short:v}));
+let cur;RAW.trim().split('\n').forEach(l=>{const a=l.split('|');
+ if(a[0]==='D'){cur=add({id:a[1],kind:'dept',num:a[2],name:a[3],short:a[4],url:BASE+'/d/'+a[1]});return}
+ const it=add({id:a[0],kind:'item',num:cur.num+'.'+(cur.kids.length+1),name:a[1],short:a[1],par:cur,url:a[3]?BASE+a[3]:'',themes:a[2].split(',')});
+ cur.kids.push(it);E.push({a:it,b:cur,t:'h'});it.themes.forEach(t=>E.push({a:it,b:N['t:'+t],t:'t'}));
+ a[4]&&a[4].split(';').forEach((s,i)=>{const u=add({id:a[0]+'/'+i,kind:'sub',num:it.num+'.'+(i+1),name:s,short:s,par:it});it.kids.push(u);E.push({a:u,b:it,t:'h'})})});
+LINKS.trim().split('\n').forEach(l=>{const[a,b,why,k]=l.split('|');if(!N[a]||!N[b])throw Error('bad link '+l);E.push({a:N[a],b:N[b],t:'c',why,st:k==='s'})});
+const all=Object.values(N),themes=all.filter(n=>n.kind==='theme'),depts=all.filter(n=>n.kind==='dept'),items=all.filter(n=>n.kind==='item');
+const R={theme:13,dept:10,item:6.5,sub:4};
+const deptOf=n=>n.kind==='sub'?n.par.par:n.kind==='item'?n.par:n;
+
+/* ---- state and visibility ---- */
+let level=0,sel=null,hits=null,hl=null,vis=[],ed=[],alpha=1,follow=true;
+const W={x:0,y:0,k:1};
+function seed(){themes.forEach((n,i)=>{const a=i/themes.length*6.283;n.x=Math.cos(a)*190;n.y=Math.sin(a)*190});
+ depts.forEach(d=>{let x=0,y=0,c=0;d.kids.forEach(i=>i.themes.forEach(t=>{x+=N['t:'+t].x;y+=N['t:'+t].y;c++}));const a=+d.num*2.4;d.x=(c?x/c*1.5:0)+Math.cos(a)*70;d.y=(c?y/c*1.5:0)+Math.sin(a)*70})}
+function touching(n){return E.filter(e=>e.t==='c'&&(e.a===n||e.b===n))}
+function refresh(){
+ const show=new Set([...themes,...depts]);
+ if(level>0)items.forEach(i=>show.add(i));
+ if(level>1)all.forEach(i=>show.add(i));
+ const core=new Set();
+ const cross=n=>touching(n).forEach(e=>core.add(e.a===n?e.b:e.a));
+ if(sel){core.add(sel);
+  if(sel.kind==='theme')items.filter(i=>i.themes.includes(sel.id.slice(2))).forEach(i=>{core.add(i);core.add(i.par)});
+  if(sel.kind==='dept'){sel.kids.forEach(i=>{core.add(i);i.themes.forEach(t=>core.add(N['t:'+t]));cross(i)});cross(sel)}
+  const it=sel.kind==='item'?sel:sel.kind==='sub'?sel.par:null;
+  if(it){core.add(it);core.add(it.par);it.kids.forEach(k=>core.add(k));it.themes.forEach(t=>core.add(N['t:'+t]));cross(it)}
+  [...core].forEach(n=>{if(n.kind==='item')core.add(n.par)});
+ }else if(hits)hits.forEach(n=>{core.add(n);let p=n.par;while(p){core.add(p);p=p.par}const i=n.kind==='sub'?n.par:n;(i.themes||[]).forEach(t=>core.add(N['t:'+t]))});
+ core.forEach(n=>show.add(n));hl=core.size?core:null;
+ all.forEach(n=>{const s=show.has(n);if(s&&!n.on&&n.par){const a=Math.random()*6.283,p=n.par;n.x=p.x+Math.cos(a)*30;n.y=p.y+Math.sin(a)*30;n.vx=n.vy=0}n.on=s});
+ vis=[...show].sort((a,b)=>R[a.kind]-R[b.kind]);
+ const rep=n=>n.on?n:rep(n.par),m=new Map();
+ E.forEach(e=>{const a=rep(e.a),b=rep(e.b);if(a===b)return;const k=a.id+'>'+b.id+e.t,o=m.get(k);o?o.w++:m.set(k,{a,b,t:e.t,w:1})});
+ ed=[...m.values()];alpha=Math.max(alpha,.7);follow=true;
+ if(matchMedia('(prefers-reduced-motion:reduce)').matches){for(let i=0;i<220;i++)tick();fit(1)}
+ kick()}
+function tick(){
+ const L={h:46,t:95,c:120},K={h:.16,t:.035,c:.012};
+ for(let i=0;i<vis.length;i++){const a=vis[i];for(let j=i+1;j<vis.length;j++){const b=vis[j];let dx=a.x-b.x,dy=a.y-b.y,d=dx*dx+dy*dy;if(d>90000)continue;if(d<1){dx=Math.random()-.5;dy=Math.random()-.5;d=1}
+  const big=(a.kind==='theme'||a.kind==='dept')&&(b.kind==='theme'||b.kind==='dept');const s=(big?2600:a.kind==='sub'&&b.kind==='sub'?420:800)*alpha/d,q=Math.sqrt(d),f=Math.min(s,14)/q;a.vx+=dx*f;a.vy+=dy*f;b.vx-=dx*f;b.vy-=dy*f}}
+ ed.forEach(e=>{const dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,d=Math.hypot(dx,dy)||1,f=(d-L[e.t])*K[e.t]*alpha/d;e.a.vx+=dx*f;e.a.vy+=dy*f;e.b.vx-=dx*f;e.b.vy-=dy*f});
+ vis.forEach(n=>{if(n===drag)return;n.vx-=n.x*.006*alpha;n.vy-=n.y*.006*alpha;n.x+=n.vx*=.6;n.y+=n.vy*=.6});alpha*=.982}
+
+/* ---- drawing ---- */
+const cv=document.getElementById('c'),g=cv.getContext('2d');let w=1,h=1,C={},drag=null,raf=0;
+function css(){const s=getComputedStyle(document.documentElement);['bg','ink','mute','edge','theme','dept','item','sub','cross'].forEach(k=>C[k]=s.getPropertyValue('--'+k).trim())}
+function fit(t){const s=hl?[...hl]:vis;if(!s.length)return;let a=1e9,b=1e9,c=-1e9,d=-1e9;s.forEach(n=>{a=Math.min(a,n.x);b=Math.min(b,n.y);c=Math.max(c,n.x);d=Math.max(d,n.y)});
+ const px=w<600?56:90,k=Math.min(2.2,(w-px*2)/(c-a+1),(h-126)/(d-b+1)),X=(w-(w<600?40:0))/2-(a+c)/2*k,Y=h/2+18-(b+d)/2*k;W.k+=(k-W.k)*t;W.x+=(X-W.x)*t;W.y+=(Y-W.y)*t}
+function draw(){
+ const r=devicePixelRatio||1;g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+ const P=n=>[n.x*W.k+W.x,n.y*W.k+W.y],z=Math.min(1.5,Math.max(.62,Math.sqrt(W.k)));
+ ed.forEach(e=>{const lit=!hl||(hl.has(e.a)&&hl.has(e.b)),[x,y]=P(e.a),[u,v]=P(e.b);g.globalAlpha=lit?(hl?.85:e.t==='c'?.5:.38):.05;g.strokeStyle=e.t==='c'?C.cross:C.edge;g.lineWidth=e.t==='t'?Math.min(3.5,.7+e.w*.5):1.3;g.setLineDash(e.t==='c'?[5,4]:[]);g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()});
+ g.setLineDash([]);
+ vis.forEach(n=>{const[x,y]=P(n),q=R[n.kind]*z;g.globalAlpha=!hl||hl.has(n)?1:.14;g.fillStyle=C[n.kind];g.beginPath();n.kind==='theme'?g.roundRect(x-q,y-q,q*2,q*2,4*z):g.arc(x,y,q,0,7);g.fill();if(n===sel){g.lineWidth=3;g.strokeStyle=C.ink;g.stroke()}});
+ const boxes=[],pr=n=>(n===sel?100:0)+(hits&&hits.includes(n)?50:0)+(hl&&hl.has(n)?20:0)+{theme:8,dept:7,item:3,sub:1}[n.kind];
+ g.textAlign='center';g.textBaseline='top';g.lineJoin='round';
+ [...vis].sort((a,b)=>pr(b)-pr(a)).forEach(n=>{if(hl&&!hl.has(n))return;if(!hl&&n.kind==='sub'&&W.k<1.3)return;if(!hl&&n.kind==='item'&&W.k<.8)return;
+  const[x,y]=P(n);if(x<-60||y<-20||x>w+60||y>h+20)return;const fs=n.kind==='theme'||n.kind==='dept'?13:12;g.font=(n.kind==='theme'||n===sel?'700 ':n.kind==='dept'?'600 ':'')+fs+'px system-ui,sans-serif';
+  const ls=wrap(n.short,n.kind==='sub'||n.kind==='item'?20:17),tw=Math.max(...ls.map(s=>g.measureText(s).width)),th=ls.length*(fs+2),off=R[n.kind]*z+3;
+  let bx=Math.max(tw/2+3,Math.min(w-tw/2-3,x));
+  for(const top of [y+off,y-off-th]){const b=[bx-tw/2-2,top-1,bx+tw/2+2,top+th];if(boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]))continue;boxes.push(b);g.globalAlpha=1;g.strokeStyle=C.bg;g.lineWidth=4;g.fillStyle=C.ink;ls.forEach((s,i)=>{g.strokeText(s,bx,top+i*(fs+2));g.fillText(s,bx,top+i*(fs+2))});break}});
+ g.globalAlpha=1}
+function wrap(s,m){const o=[];let l='';s.split(' ').forEach(t=>{if(l&&(l+' '+t).length>m){o.push(l);l=t}else l=l?l+' '+t:t});o.push(l);return o.length>3?[o[0],o[1],o[2]+'…']:o}
+function loop(){raf=0;if(alpha>.02)tick();if(follow)fit(alpha>.6?.12:.18);draw();if(alpha>.02||drag)kick()}
+function kick(){if(!raf)raf=requestAnimationFrame(loop)}
+new ResizeObserver(()=>{w=cv.clientWidth;h=cv.clientHeight;const r=devicePixelRatio||1;cv.width=w*r;cv.height=h*r;if(follow)fit(1);draw()}).observe(cv);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{css();draw()});
+
+/* ---- pan, pinch, tap ---- */
+const pt=new Map();let moved=0,pd=0;
+const pos=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+function pick(x,y,touch){let best=null,bd=1e9;vis.forEach(n=>{if(hl&&!hl.has(n)&&level===0&&n.kind!=='theme'&&n.kind!=='dept')return;const d=Math.hypot(n.x*W.k+W.x-x,n.y*W.k+W.y-y)-R[n.kind];if(d<bd){bd=d;best=n}});return bd<(touch?20:7)?best:null}
+function zoomAt(x,y,f){const k=Math.max(.15,Math.min(5,W.k*f));f=k/W.k;W.x=x-(x-W.x)*f;W.y=y-(y-W.y)*f;W.k=k;follow=false;kick()}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);const p=pos(e);pt.set(e.pointerId,p);if(pt.size===1){moved=0;if(e.pointerType==='mouse')drag=pick(...p)}else{moved=99;const[a,b]=[...pt.values()];pd=Math.hypot(a[0]-b[0],a[1]-b[1])}};
+cv.onpointermove=e=>{const p=pos(e),o=pt.get(e.pointerId);if(!o){cv.style.cursor=pick(...p)?'pointer':'grab';return}
+ const dx=p[0]-o[0],dy=p[1]-o[1];moved+=Math.abs(dx)+Math.abs(dy);pt.set(e.pointerId,p);if(pt.size===1&&moved<7)return;follow=false;
+ if(pt.size>=2){const[a,b]=[...pt.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);W.x+=dx/2;W.y+=dy/2;zoomAt((a[0]+b[0])/2,(a[1]+b[1])/2,d/(pd||d));pd=d}
+ else if(drag){drag.x=(p[0]-W.x)/W.k;drag.y=(p[1]-W.y)/W.k;alpha=Math.max(alpha,.15)}else{W.x+=dx;W.y+=dy}kick()};
+const up=e=>{if(!pt.has(e.pointerId))return;const p=pos(e);pt.delete(e.pointerId);drag=null;if(e.type==='pointerup'&&moved<7&&!pt.size){const n=pick(...p,e.pointerType!=='mouse');n?select(n):(sel||hits)&&home()}};
+cv.onpointerup=cv.onpointercancel=up;
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(...pos(e),Math.exp(-e.deltaY*.0015))},{passive:false});
+zi.onclick=()=>zoomAt(w/2,h/2,1.35);zo.onclick=()=>zoomAt(w/2,h/2,1/1.35);zf.onclick=()=>{follow=true;fit(1);kick()};
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{level=+b.dataset.l;document.querySelectorAll('[data-l]').forEach(o=>o.setAttribute('aria-pressed',o===b));alpha=1;refresh()});
+
+/* ---- panel ---- */
+const p=document.getElementById('p');
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const KIND={theme:'Theme',dept:'Department',item:'Item',sub:'Detail'};
+function row(n,small){const b=el('button','row');b.type='button';const d=el('span','dot');d.style.background=`var(--${n.kind})`;b.append(d);if(n.num)b.append(el('span','n',n.num));const t=el('span','t',n.name);if(small)t.append(el('small','',small));b.append(t);b.onclick=()=>select(n);return b}
+const sec=(t,rows)=>{if(rows.length)p.append(el('h3','',t),...rows)};
+function head(label){p.replaceChildren();const d=el('div','top');d.append(el('span','mute',label));const b=el('button','','Whole map');b.onclick=home;d.append(b);p.append(d);p.scrollTop=0}
+function crossRows(ns){const seen=new Set(),o=[];ns.forEach(n=>touching(n).forEach(e=>{if(seen.has(e))return;seen.add(e);const q=e.a===n?e.b:e.a;o.push(row(q,(q.par?deptOf(q).name+'. ':'')+e.why+(e.st?' (stated on site)':' (inferred)')))}));return o}
+function select(n){sel=n;hits=null;refresh();head(KIND[n.kind]+(n.par?' in '+deptOf(n).name:''));p.append(el('h2','',(n.num?n.num+' ':'')+n.name));
+ if(n.url){const a=el('a','','Open on pmc.gov.in');a.href=n.url;a.target='_blank';a.rel='noopener';p.append(a)}
+ if(n.kind==='theme'){const k=n.id.slice(2),m=items.filter(i=>i.themes.includes(k)),ds=new Set(m.map(i=>i.par));p.append(el('p','mute',m.length+' items across '+ds.size+' departments'));[...ds].forEach(d=>sec(d.num+' '+d.name,m.filter(i=>i.par===d).map(i=>row(i))));return}
+ if(n.kind==='dept'&&!n.kids.length)p.append(el('p','','No substantive projects or schemes are listed on this page, only routine information such as charges and FAQs.'));
+ if(n.kind==='sub')sec('Part of',[row(n.par)]);if(n.kind==='item')sec('Department',[row(n.par)]);
+ sec(n.kind==='dept'?'Items':'Contains',n.kids.map(k=>row(k,k.kids.length?k.kids.length+' inside':'')));
+ const th=[...new Set((n.kind==='dept'?n.kids:[n]).flatMap(i=>i.themes||[]))];
+ if(th.length){const c=el('div','chips');th.forEach(t=>{const b=el('button','',THEMES[t]);b.onclick=()=>select(N['t:'+t]);c.append(b)});p.append(el('h3','','Themes'),c)}
+ sec('Direct connections',crossRows(n.kind==='dept'?[n,...n.kids]:[n]));
+ if(n.kind==='dept'&&th.length){const o=depts.filter(d=>d!==n).map(d=>[d,th.filter(t=>d.kids.some(i=>i.themes.includes(t)))]).filter(x=>x[1].length>1).sort((a,b)=>b[1].length-a[1].length).slice(0,6);sec('Departments sharing two or more themes',o.map(([d,t])=>row(d,t.map(k=>THEMES[k]).join('; '))))}}
+function home(){sel=hits=null;q.value='';alpha=Math.max(alpha,.5);refresh();p.replaceChildren(el('h2','','Tap any node to follow its connections'));p.scrollTop=0;
+ const k=el('div','key');[['theme','Theme'],['dept','Department'],['item','Item'],['sub','Detail']].forEach(([c,t])=>{const s=el('span'),d=el('i','dot');d.style.background=`var(--${c})`;if(c==='theme')d.style.borderRadius='3px';s.append(d,t);k.append(s)});
+ [['ln','Belongs to'],['ln c','Direct connection']].forEach(([c,t])=>{const s=el('span');s.append(el('i',c),t);k.append(s)});p.append(k);
+ p.append(el('p','mute','Departments and items come from pmc.gov.in, read on 22 December 2026. The themes are an added grouping, and each direct connection is marked as stated on the site or inferred.'));
+ sec('Themes',themes.map(t=>{const m=items.filter(i=>i.themes.includes(t.id.slice(2)));return row(t,m.length+' items, '+new Set(m.map(i=>i.par)).size+' departments')}));sec('Departments',depts.map(d=>row(d,d.kids.length?d.kids.length+(d.kids.length>1?' items':' item'):'No substantive items')))}
+
+/* ---- question search: match words, then pull in the connected subgraph ---- */
+const STOP=new Set('a an the of for in on to and or is are was who what which where how do does did with by about any all show me list find tell work works working department departments pmc pune project projects initiative initiatives related have has there their connected connection between run runs handle handles'.split(' '));
+const SYN={electric:['ev','electric'],vehicle:['ev','vehicle'],ev:['ev','electric'],river:['river','riverfront','parmm'],sewage:['sewage','drainage'],flood:['flood','nala'],education:['school','learning'],student:['student','school'],hospital:['hospital','health'],women:['women','girl','maternity'],girl:['girl','women'],garbage:['garbage','waste'],trash:['waste'],home:['housing','awas'],house:['housing','awas'],money:['dbt','benefits','budget'],app:['app','portal'],online:['online','portal'],solar:['solar'],bridge:['bridge','flyover','overpass'],pollution:['pollution','emission'],tax:['tax'],cycle:['cycle','bike'],pedestrian:['pedestrian','walk'],poor:['poor','gareeb','slum']};
+const stem=s=>s.length>3?s.replace(/ies$/,'y').replace(/(?<=[^s])s$/,''):s;const words=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().split(' ').map(stem);
+function search(s){const ts=words(s).filter(t=>t&&!STOP.has(t));if(!ts.length){home();return}
+ const sc=[...depts,...items,...all.filter(n=>n.kind==='sub')].map(n=>{const nw=words(n.name),tw=words((n.themes||[]).map(t=>THEMES[t]).join(' '));let v=0;ts.forEach(t=>{const m=[t,...(SYN[t]||[])];const hit=W=>m.some(k=>W.some(x=>x===k||(k.length>3&&x.startsWith(k))));if(hit(nw))v+=3;else if(hit(tw))v+=1.5});return[n,v]}).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+ const m=sc.length?sc[0][1]:0;hits=sc.filter(x=>x[1]>=m*.5).slice(0,24).map(x=>x[0]);sel=null;refresh();head('Search');
+ if(!hits.length){hits=null;p.append(el('h2','','Nothing matches “'+s+'”'),el('p','','Try a subject word such as river, solar, school, housing or fire.'));return}
+ const ds=[...new Set(hits.map(deptOf))];p.append(el('h2','',ds.length+(ds.length>1?' departments':' department')+' for “'+s+'”'),el('p','mute','Matched by word and theme. The map shows the matches and what they connect to.'));
+ ds.forEach(d=>{const r=hits.filter(n=>deptOf(n)===d&&n!==d);p.append(el('h3','','Department'),row(d),...r.map(n=>row(n,n.kind==='sub'?'In '+n.par.name:'')))})}
+const q=document.getElementById('q');document.getElementById('f').onsubmit=e=>{e.preventDefault();search(q.value);q.blur()};
+q.addEventListener('search',()=>{if(!q.value&&hits)home()});
+css();seed();home();for(let i=0;i<160;i++)tick();
+</script>
+</body>
+</html>

@@ -35,6 +35,7 @@ from urllib.parse import urlparse
 
 from psycopg.types.json import Jsonb
 
+import acts
 import config
 import db
 import embedding
@@ -256,14 +257,21 @@ def process(doc: dict, halt=lambda: False) -> str:
     log.info("Run %s: %s (%s)", run.id, ref, trigger)
     try:
         with run.stage("download", halt) as s:
-            if doc["source_id"] == UPLOAD_SOURCE:  # uploaded: our copy is the original
+            web_page = meta.get("page")  # a page of PMC's site instead of a PDF (connectors/pmc.py)
+            text = None
+            if web_page:
+                from connectors import pmc
+                (text, checksum), url, path = pmc.read_page(web_page), doc["url"], None
+                data, where = text.encode(), urlparse(url).netloc
+            elif doc["source_id"] == UPLOAD_SOURCE:  # uploaded: our copy is the original
                 data, url = extract.read_original(doc.get("storage_path")), doc["url"]
                 where = "the upload"
             else:
                 urls = extract.gr_pdf_urls(ref, doc["url"]) if doc["source_id"] == GR_SOURCE else [doc["url"]]
                 data, url = extract.download(urls)
                 where = urlparse(url).netloc
-            path, checksum = extract.keep_original(data, doc["source_id"], ref)
+            if not web_page:
+                path, checksum = extract.keep_original(data, doc["source_id"], ref)
             unchanged = checksum == doc["checksum"] and doc["indexed_at"] is not None and not meta.get("force")
             s["summary"] = f"{_size(len(data))} from {where}" + (" · unchanged since it was indexed" if unchanged else "")
             s["facts"] = {"url": url, "size": _size(len(data)), "sha256": checksum[:16], "copy": path}
@@ -279,25 +287,27 @@ def process(doc: dict, halt=lambda: False) -> str:
             def progress(done: int, total: int) -> None:
                 s["summary"] = f"Reading page {done} of {total} with OCR"
                 run.save_soon()
-            pages, why = extract.extract(data, ref=ref, progress=progress)
+            pages, why = ([extract.Page(1, extract.clean(text), "text")], "web page") if web_page else extract.extract(data, ref=ref, progress=progress)
             ocr = sum(p.method == "ocr" for p in pages)
             blank = sum(not p.text.strip() for p in pages)
             if blank == len(pages):
                 raise extract.ExtractError("No text was found on any page.")
-            how = "the PDF's own text" if not ocr else f"OCR of {ocr} page{'s' * (ocr != 1)}"
+            how = "a web page" if web_page else "the PDF's own text" if not ocr else f"OCR of {ocr} page{'s' * (ocr != 1)}"
             s["summary"] = f"{len(pages)} page{'s' * (len(pages) != 1)} · {how}"
             s["facts"] = {"pages": len(pages), "method": "text layer" if not ocr else "OCR", "why": why,
                           "blank pages": blank, "characters": sum(len(p.text) for p in pages)}
 
         with run.stage("split", halt) as s:
-            parts = passages.split([(p.no, p.text) for p in pages])
+            numbered = [(p.no, p.text) for p in pages]
+            # An Act or a set of regulations is cited by section; other documents by heading and clause.
+            parts = (acts.split(numbered) if doc["doc_type"] in ("act", "rule") else []) or passages.split(numbered)
             if not parts:
                 raise ValueError("The text did not split into any passages.")
-            # An upload keeps the title it was given; a GR's comes from its text (its subject line).
-            title = doc["title"] if doc["source_id"] == UPLOAD_SOURCE else passages.title_of(parts) or doc["title"]
+            # A GR's title comes from its text (its subject line); other documents keep the one their source gives.
+            title = (doc["source_id"] == GR_SOURCE and passages.title_of(parts)) or doc["title"]
             sections = list(dict.fromkeys(p.section for p in parts if p.section))
             s["summary"] = f"{len(parts)} passages in {len(sections)} section{'s' * (len(sections) != 1)}"
-            s["facts"] = {"passages": len(parts), "sections": ", ".join(sections), "title": title[:200],
+            s["facts"] = {"passages": len(parts), "sections": ", ".join(sections[:30]) + (f" and {len(sections) - 30} more" if len(sections) > 30 else ""), "title": title[:200],
                           "longest passage": f"{max(len(p.text) for p in parts)} characters"}
 
         with run.stage("embed", halt) as s:

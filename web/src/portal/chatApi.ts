@@ -122,8 +122,9 @@ export function pagesText(s: Pick<ChatSource, "page_from" | "page_to">): string 
   return s.page_to > s.page_from ? `pages ${s.page_from}–${s.page_to}` : `page ${s.page_from}`;
 }
 
-/** Our copy of the document, opened at the page; the official link if we have no copy. */
+/** Our copy of the document, opened at the page; the official link if we have no copy (a project is a web page). */
 export function sourceLink(s: ChatSource): string | null {
+  if (s.doc_type === "project" && s.url) return s.url;
   if (s.doc_id) return `${apiUrl(`/api/kb/documents/${s.doc_id}/file`)}#page=${s.page_from}`;
   return s.url ? `${s.url}#page=${s.page_from}` : null;
 }

@@ -274,6 +274,13 @@ test("admins upload a PDF, list documents and remove one, through the knowledge 
   assert.equal((await call("POST", "/api/admin/knowledge/documents/44444444-4444-4444-8444-444444444444/remove", { body: {} })).status, 401);
 });
 
+test("only admins switch or check an outside source, with a plain true or false (M.08b)", { skip }, async () => {
+  const admin = (await call("POST", "/api/admin/login", { body: { username: "admin", password: "admin-test-pass" } })).data.token;
+  assert.equal((await call("POST", "/api/admin/knowledge/sources/pmc-law", { body: { enabled: true } })).status, 401);
+  assert.equal((await call("POST", "/api/admin/knowledge/sources/pmc-law/check", { body: {} })).status, 401);
+  assert.equal((await call("POST", "/api/admin/knowledge/sources/pmc-law", { token: admin, body: { enabled: "yes" } })).status, 400);
+});
+
 test("admins switch GR WhatsApp alerts off and on (migration 010)", { skip }, async () => {
   const admin = (await call("POST", "/api/admin/login", { body: { username: "admin", password: "admin-test-pass" } })).data.token;
   const flag = async () => (await sql("SELECT value FROM app_settings WHERE key = 'alerts.gr_whatsapp'"))[0].value;
