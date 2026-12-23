@@ -33,6 +33,8 @@ OCR_DPI = 200
 MAX_SIDE_PX = 4000  # a page bigger than A3 is drawn smaller: some scans say they are over a metre wide
 MAX_IMAGE_BYTES = 3 * 2**20  # Gemini refused a scan whose biggest page was 4.3 MB
 OCR_PARALLEL = 4  # pages read at once
+SCANNED_PAGE_LETTERS = 40  # a page with an image and fewer letters than this is a scan (a header and page number is about 12)
+MAX_REFUSED = 0.1  # the share of pages Gemini may refuse before the document fails
 OCR_PROMPT_VERSION = "ocr-2"
 OCR_PROMPT = (
     "This image is one page of an official Maharashtra Government document. "
@@ -134,6 +136,10 @@ _DEVANAGARI = re.compile(r"[\u0900-\u097f]")
 _LATIN = re.compile(r"[A-Za-z]")
 
 
+def _letters(text: str) -> int:
+    return len(_DEVANAGARI.findall(text)) + len(_LATIN.findall(text))
+
+
 def text_layer(pdf: fitz.Document) -> list[str]:
     return [unicodedata.normalize("NFC", page.get_text()) for page in pdf]
 
@@ -199,6 +205,10 @@ def without_loop(text: str) -> str | None:
     return text[:start].rstrip()
 
 
+class PageRefused(ExtractError):
+    """Gemini would not read this page."""
+
+
 def ocr_page(image: bytes, *, ref: str | None = None) -> str:
     from google.genai import types
 
@@ -216,11 +226,15 @@ def ocr_page(image: bytes, *, ref: str | None = None) -> str:
         text = response.text or ""
         if not reason or reason.endswith(("STOP", "FINISH_REASON_UNSPECIFIED")):
             return clean(text)
+        if reason.endswith("RECITATION"):  # it thinks it is quoting somebody: often gone on the second try
+            continue
         if not reason.endswith("MAX_TOKENS"):
             raise ExtractError(f"OCR stopped early ({reason})")
         if attempt == len(OCR_TRIES) and (kept := without_loop(text)) is not None:
             log.warning("OCR of a page of %s repeated itself; kept the %d characters before the repetition", ref, len(kept))
             return clean(kept)
+    if reason.endswith("RECITATION"):
+        raise PageRefused(f"OCR stopped early ({reason})")
     raise ExtractError(f"OCR stopped early ({reason})")
 
 
@@ -258,16 +272,25 @@ def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, pro
     layer = text_layer(pdf)
     usable, why = (False, "OCR forced") if force_ocr else judge_text_layer(layer)
     if usable:
-        return [Page(i + 1, clean(t), "text") for i, t in enumerate(layer)], why
-    wanted = [bool(layer[i].strip() or pdf[i].get_images() or pdf[i].get_drawings()) for i in range(pdf.page_count)]
+        # Scanned pages bound into a document with its own text (the State's letters at the end of the UDCPR)
+        wanted = [_letters(layer[i]) < SCANNED_PAGE_LETTERS and bool(pdf[i].get_images()) for i in range(pdf.page_count)]
+    else:
+        wanted = [bool(layer[i].strip() or pdf[i].get_images() or pdf[i].get_drawings()) for i in range(pdf.page_count)]
+    refused: list[int] = []
     total, done, lock = sum(wanted), [0], threading.Lock()
 
     # Each page is drawn only when it is about to be read: a long scan's pages together would
     # not fit in the service's memory (1 GB).
     def read(i: int) -> str:
         if not wanted[i]:
-            return ""
-        text = ocr_page(page_image(pdf, i), ref=ref)
+            return clean(layer[i]) if usable else ""
+        try:
+            text = ocr_page(page_image(pdf, i), ref=ref)
+        except PageRefused:  # one page must not cost the document its other pages
+            if total < 5:
+                raise
+            text = ""
+            refused.append(i + 1)
         with lock:
             done[0] += 1
             if progress:
@@ -276,4 +299,9 @@ def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, pro
 
     with ThreadPoolExecutor(max_workers=OCR_PARALLEL, thread_name_prefix="ocr") as pool:
         texts = list(pool.map(read, range(pdf.page_count)))
-    return [Page(i + 1, text, "ocr") for i, text in enumerate(texts)], why
+    if len(refused) > total * MAX_REFUSED:
+        raise ExtractError(f"OCR was refused for {len(refused)} of {total} pages")
+    if refused:
+        log.warning("%s: OCR was refused for page %s", ref, sorted(refused))
+        why += f"; could not be read: page {', '.join(map(str, sorted(refused)))}"
+    return [Page(i + 1, text, "ocr" if wanted[i] or not usable else "text") for i, text in enumerate(texts)], why

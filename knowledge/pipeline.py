@@ -292,9 +292,9 @@ def process(doc: dict, halt=lambda: False) -> str:
             blank = sum(not p.text.strip() for p in pages)
             if blank == len(pages):
                 raise extract.ExtractError("No text was found on any page.")
-            how = "a web page" if web_page else "the PDF's own text" if not ocr else f"OCR of {ocr} page{'s' * (ocr != 1)}"
+            how = "a web page" if web_page else "the PDF's own text" if not ocr else f"OCR of {ocr} page{'s' * (ocr != 1)}" + (", the rest from the PDF's own text" if ocr < len(pages) else "")
             s["summary"] = f"{len(pages)} page{'s' * (len(pages) != 1)} · {how}"
-            s["facts"] = {"pages": len(pages), "method": "text layer" if not ocr else "OCR", "why": why,
+            s["facts"] = {"pages": len(pages), "method": "text layer" if not ocr else "OCR" if ocr == len(pages) else "text layer, OCR for scanned pages", "why": why,
                           "blank pages": blank, "characters": sum(len(p.text) for p in pages)}
 
         with run.stage("split", halt) as s:

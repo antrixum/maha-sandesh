@@ -152,6 +152,49 @@ class Extract(unittest.TestCase):
             extract.extract(b"")
 
 
+class MixedDocuments(unittest.TestCase):
+    """A scanned page inside a document with its own text; a page Gemini refuses."""
+
+    @staticmethod
+    def document(pages: int, scanned: set[int], text: bool = True) -> bytes:
+        picture = fitz.Pixmap(fitz.csGRAY, fitz.IRect(0, 0, 50, 50))
+        picture.clear_with(90)
+        pdf = fitz.open()
+        for n in range(1, pages + 1):
+            page = pdf.new_page()
+            if n in scanned:
+                page.insert_text((400, 30), "UDCPR-2020")
+                page.insert_image(fitz.Rect(50, 50, 500, 700), pixmap=picture)
+            elif text:
+                page.insert_textbox(fitz.Rect(50, 50, 550, 800), "The owner of the land shall apply to the authority for the permission. " * 12)
+        return pdf.tobytes()
+
+    def test_only_the_scanned_page_goes_to_ocr(self):
+        with patch.object(extract, "ocr_page", return_value="scanned letter") as ocr:
+            pages, _ = extract.extract(self.document(4, {3}))
+        self.assertEqual(ocr.call_count, 1)
+        self.assertEqual([p.method for p in pages], ["text", "text", "ocr", "text"])
+        self.assertEqual(pages[2].text, "scanned letter")
+        self.assertIn("The owner", pages[0].text)
+
+    def test_one_refused_page_does_not_fail_a_long_document(self):
+        calls = []
+
+        def ocr(image, ref=None):
+            calls.append(1)
+            if len(calls) == 1:
+                raise extract.PageRefused("RECITATION")
+            return "text of a page"
+        with patch.object(extract, "ocr_page", side_effect=ocr), patch.object(extract, "OCR_PARALLEL", 1):
+            pages, why = extract.extract(self.document(12, set(range(1, 13)), text=False))
+        self.assertEqual(sum(not p.text for p in pages), 1)
+        self.assertIn("could not be read: page 1", why)
+
+    def test_many_refused_pages_fail_it(self):
+        with patch.object(extract, "ocr_page", side_effect=extract.PageRefused("RECITATION")), self.assertRaises(extract.ExtractError):
+            extract.extract(self.document(12, set(range(1, 13)), text=False))
+
+
 class PageImages(unittest.TestCase):
     def test_a_huge_page_is_drawn_small_enough_to_send(self):
         pdf = fitz.open()
