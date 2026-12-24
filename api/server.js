@@ -1250,10 +1250,10 @@ app.post(/^\/api\/admin\/pipeline\/(pause|resume|queue|settings|documents\/[0-9a
 // The cited chat (C.13): api/chat.js.
 registerChat(app, { query, requireUser, verifyAdminSession, knowledgeUrl: KNOWLEDGE_URL, knowledgeKey: KNOWLEDGE_API_KEY });
 
-// Starts a worker job now (scrape = check for new GRs, cleanup = remove old GRs).
+// Starts a worker job now (scrape = check for new GRs).
 app.post("/api/admin/jobs/:name", verifyAdminSession, async (req, res) => {
   const name = req.params.name;
-  if (name !== "scrape" && name !== "cleanup") return res.status(404).json({ error: "Unknown job." });
+  if (name !== "scrape") return res.status(404).json({ error: "Unknown job." });
   if (!WORKER_URL || !WORKER_API_KEY) {
     return res.status(503).json({ error: "Worker connection is not configured (WORKER_URL / WORKER_API_KEY)." });
   }

@@ -20,7 +20,7 @@ export interface GrList { table: string | null; grs: AdminGr[] }
 export interface GrFilter { q: string; dept: string; limit: number }
 export const GR_PAGE = 100;
 export const NO_GR_FILTER: GrFilter = { q: "", dept: "all", limit: GR_PAGE };
-export type JobName = "scrape" | "cleanup";
+export type JobName = "scrape";
 
 interface ConsoleState {
   /** Calls the admin API with the session; ends the session on 401/403. */
@@ -141,9 +141,7 @@ export function ConsoleProvider({ session, onExpired, toast, children }: {
   const startJob = useCallback(async (name: JobName) => {
     try {
       await api(`/api/admin/jobs/${name}`, { method: "POST" });
-      toast(name === "scrape"
-        ? "Checking for new GRs. This takes a few minutes; refresh the list afterwards."
-        : "Clean-up started. It usually finishes within a minute.");
+      toast("Checking for new GRs. This takes a few minutes; refresh the list afterwards.");
       return true;
     } catch (err) {
       if (!(err instanceof SessionExpired)) {

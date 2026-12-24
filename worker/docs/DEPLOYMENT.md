@@ -20,7 +20,7 @@ Guide for running this app on a small GCP VM. Covers VM setup, Git auth, build, 
 - **Express** listens on port 3000 (`/` and `/health`)
 - **WhatsApp Web** stays connected via Puppeteer/Chromium (session cached in `.wwebjs_auth/`)
 - **Scrape cron** (default every 10 min) scrapes Maharashtra GR website with Playwright, syncs to Supabase, and sends WhatsApp alerts
-- **Daily cleanup cron** deletes nothing by default; set `GR_RETENTION_DAYS=N` to delete GR rows older than N days (`gr_date`)
+- **GRs are never deleted**: every GR is kept for good
 - `APP_ENV` selects staging vs production tables (see [STAGING.md](./STAGING.md))
 
 Both WhatsApp (Puppeteer) and the scraper (Playwright) need Chromium and system libraries on the VM.
@@ -226,7 +226,7 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 `APP_ENV=production` → `gov-res` / `gov-users` and **error-only logs** by default.  
 For staging VMs use `APP_ENV=staging` after running `sql/001_create_staging_tables.sql` (see [STAGING.md](./STAGING.md)).
 
-See `.env.example` for optional tuning (cron, retention, WhatsApp delays).
+See `.env.example` for optional tuning (cron, WhatsApp delays).
 
 ---
 
@@ -453,9 +453,9 @@ sudo journalctl -u gov-server -n 30
 
 
 
-## 10. Manual scrape / cleanup (without waiting for cron)
+## 10. Manual scrape (without waiting for cron)
 
-Scrape cron defaults to every 10 minutes (`SCRAPE_CRON`). Cleanup runs daily at 02:00 (`CLEANUP_CRON`).
+Scrape cron defaults to every 10 minutes (`SCRAPE_CRON`).
 
 ### Via HTTP (no auth token required)
 
@@ -464,21 +464,12 @@ While the service is running (`systemd` or foreground), trigger jobs with a plai
 ```bash
 # Full scrape + Supabase sync + WhatsApp notifications
 curl -X POST http://localhost:3000/admin/scrape
-
-# Delete GRs older than GR_RETENTION_DAYS (default 0: delete nothing)
-curl -X POST http://localhost:3000/admin/cleanup
 ```
 
 Expected success response:
 
 ```json
 { "status": "ok" }
-```
-
-Cleanup also returns counts:
-
-```json
-{ "status": "ok", "result": { "scanned": 100, "deleted": 12, "unparseable": 0 } }
 ```
 
 Watch progress in logs:
@@ -585,7 +576,6 @@ sudo systemctl daemon-reload
 | Health         | `curl http://localhost:3000/health`                |
 | Build          | `npm ci && npm run build`                          |
 | Manual scrape  | `curl -X POST http://localhost:3000/admin/scrape`  |
-| Manual cleanup | `curl -X POST http://localhost:3000/admin/cleanup` |
 | CLI scrape     | `node dist/services/resolutionScraper.js`          |
 
 

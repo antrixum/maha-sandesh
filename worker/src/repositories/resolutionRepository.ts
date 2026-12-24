@@ -1,9 +1,5 @@
 import pg from "pg";
 import { DB_TABLES, loadConfig } from "../config/index.js";
-import {
-  isOlderThanRetentionPeriod,
-  parseGovernmentResolutionDate,
-} from "../lib/dateUtils.js";
 import { getDepartmentCodeFromName } from "../domain/departments.js";
 import { createLogger } from "../lib/logger.js";
 import { notifyUsersOfNewResolutions } from "../services/resolutionNotifier.js";
@@ -52,12 +48,6 @@ export type GovernmentUserRecord = {
   pro_sub?: number | null;
   created_at?: string;
   updated_at?: string;
-};
-
-export type RetentionCleanupResult = {
-  scanned: number;
-  deleted: number;
-  unparseable: number;
 };
 
 export function toGovernmentResolutionRecord(
@@ -301,63 +291,6 @@ export async function sendPendingAlerts(): Promise<number> {
     log.error("Sending the waiting alerts failed", error);
     return 0;
   }
-}
-
-export async function deleteExpiredResolutions(
-  retentionDays: number = loadConfig().resolutionRetentionDays
-): Promise<RetentionCleanupResult> {
-  // Anything that is not a positive number of days keeps every GR.
-  if (!(retentionDays > 0)) {
-    log.info("GR retention is off (GR_RETENTION_DAYS=0): every GR is kept");
-    return { scanned: 0, deleted: 0, unparseable: 0 };
-  }
-
-  const db = getPool();
-  if (!db) {
-    log.warn("Database not configured — skipping resolution cleanup");
-    return { scanned: 0, deleted: 0, unparseable: 0 };
-  }
-
-  // gr_date is DD-MM-YYYY text, so the age is worked out here, not in SQL.
-  let rows: { ref_id: string; gr_date: string | null }[];
-  try {
-    ({ rows } = await db.query(`SELECT ref_id, gr_date FROM ${GR_TABLE} ORDER BY ref_id`));
-  } catch (error) {
-    throw wrapDatabaseError(error, `Failed to scan resolutions for retention cleanup from ${GR_TABLE}`);
-  }
-
-  let unparseable = 0;
-  const referenceIdsToDelete: string[] = [];
-  for (const row of rows) {
-    if (!row.ref_id?.trim()) continue;
-    if (parseGovernmentResolutionDate(row.gr_date) == null) {
-      unparseable += 1;
-      continue;
-    }
-    if (isOlderThanRetentionPeriod(row.gr_date, retentionDays)) {
-      referenceIdsToDelete.push(row.ref_id);
-    }
-  }
-
-  let deleted = 0;
-  if (referenceIdsToDelete.length) {
-    try {
-      const result = await db.query(
-        `DELETE FROM ${GR_TABLE} WHERE ref_id = ANY($1::text[])`,
-        [referenceIdsToDelete]
-      );
-      deleted = result.rowCount ?? 0;
-    } catch (error) {
-      throw wrapDatabaseError(error, `Failed to delete expired resolutions from ${GR_TABLE}`);
-    }
-  }
-
-  const scanned = rows.length;
-  log.info(
-    `Cleanup complete: scanned ${scanned}, deleted ${deleted}, unparseable ${unparseable}`
-  );
-
-  return { scanned, deleted, unparseable };
 }
 
 export async function syncNewResolutionRecords(

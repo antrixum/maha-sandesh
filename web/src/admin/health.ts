@@ -4,7 +4,7 @@ import type { Tone } from "./sender";
 
 export interface JobRun { ok?: boolean; kind?: string; startedAt: string; finishedAt?: string | null; source?: string; summary?: string | null; error?: string | null }
 export interface Job {
-  schedule: string; running?: boolean; last?: JobRun | null; retentionDays?: number;
+  schedule: string; running?: boolean; last?: JobRun | null;
   /** Scrape only: when a check last finished without an error, and the deeper sweeps (task 1.27). */
   lastOkAt?: string | null; sweeps?: { name: string; cron: string; pages: number }[];
 }
@@ -17,7 +17,7 @@ export interface WorkerStatus {
   whatsapp: string;
   senders?: { alerts: { provider: string; enabled?: boolean }; codes: { provider: string; state: string } };
   tables?: { resolutions?: string; users?: string } | null;
-  jobs: { scrape: Job; cleanup: Job };
+  jobs: { scrape: Job };
 }
 
 /** The knowledge service's GET /internal/status. */

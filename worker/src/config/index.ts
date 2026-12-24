@@ -35,9 +35,6 @@ export type AppConfig = {
   scrapeCronExpression: string;
   /** Deeper reads of the GR list for GRs listed late (task 1.27); empty = off. */
   sweeps: { name: string; cron: string; pages: number }[];
-  cleanupCronExpression: string;
-  /** GRs older than this many days are deleted; 0 (the default) keeps every GR. */
-  resolutionRetentionDays: number;
   scrapeOutputFile: string;
   database: DatabaseConfig | null;
   scrape: {
@@ -157,13 +154,11 @@ export function loadConfig(): AppConfig {
     logLevel: parseLogLevel(process.env.LOG_LEVEL, defaultLogLevel),
     scrapeCronExpression:
       process.env.SCRAPE_CRON?.trim() || "*/10 * * * *",
-    cleanupCronExpression: process.env.CLEANUP_CRON?.trim() || "0 2 * * *",
     // node-cron runs in UTC here: minute 5 of every hour, and 20:30 UTC = 02:00 IST.
     sweeps: [
       { name: "hourly sweep", cron: readCron("SWEEP_CRON", "5 * * * *"), pages: readEnvInteger("SWEEP_PAGES", 15) || 15 },
       { name: "nightly sweep", cron: readCron("NIGHTLY_SWEEP_CRON", "30 20 * * *"), pages: readEnvInteger("NIGHTLY_SWEEP_PAGES", 60) || 60 },
     ].filter((sweep) => sweep.cron),
-    resolutionRetentionDays: readEnvInteger("GR_RETENTION_DAYS", 0),
     scrapeOutputFile:
       process.env.OUTPUT_FILE?.trim() || "government-resolutions.json",
     database: databaseUrl

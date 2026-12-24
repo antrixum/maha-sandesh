@@ -20,7 +20,7 @@ Supabase MCP DDL timed out from this environment, so run the SQL manually:
 That script:
 
 - Creates `gov-res-staging` and `gov-users-staging`
-- Adds a `gr_date` index on both GR tables (helps cleanup scans)
+- Adds a `gr_date` index on both GR tables
 - Copies all production users into staging for safe WhatsApp testing
 
 ## 2. Local / VM `.env`
@@ -57,19 +57,7 @@ curl -s http://localhost:3000/health | jq
 3. Run a scrape — new GRs land in `gov-res-staging` only
 4. Production `gov-res` / `gov-users` stay untouched
 
-## 4. Retention cleanup
-
-Daily cron (`CLEANUP_CRON`, default `0 2 * * *`) deletes GR rows whose `gr_date` is older than `GR_RETENTION_DAYS`. The default, 0, keeps every GR.
-
-`gr_date` is stored as `DD-MM-YYYY` text; cleanup parses that format in app code.
-
-Manual trigger:
-
-```bash
-curl -X POST http://localhost:3000/admin/cleanup
-```
-
-## 5. Optional: separate Supabase projects
+## 4. Optional: separate Supabase projects
 
 If you later want fully isolated projects (recommended at larger scale):
 

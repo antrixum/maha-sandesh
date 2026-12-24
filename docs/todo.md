@@ -54,7 +54,7 @@ Agreed 23 Dec 2026. The demo is Ask only, for Pune (PMC). Existing GRs stay, and
 - [ ] **Gate M1**: you try the five departments on mahasandesh2.antrixum.com. *You: also approve the cost of Step B.*
 
 **Step B: all departments**
-- [ ] **M.11a Pay lists**: *you decide.* PMC's RTI disclosures print named employees' pay and retirement dates (about 98 passages, 94 of them in the Water Supply one). They are public, but Ask can now quote them. Suggested: leave those pages out before loading 31 more departments.
+- [x] **M.11a Pay lists** (agreed 24 Dec 2026): named employees' pay and retirement dates are left out of every PMC document before it is stored or indexed (`knowledge/paylists.py`). Four disclosures held them: Water Supply, Building Development and both Tree Authority ones.
 - [ ] **M.11 Load the rest**: every department's disclosures, charters, reports and projects; circulars and committee decisions from Jan 2025, without staffing ones.
   Done when: at least 95% are indexed and each failure has a reason.
   *Estimate, 23 Dec, from PMC's lists and a sample of about 60 files: 688 circulars, 171 disclosures and charters, 93 reports, 41 projects and about 340 committee papers (over half are agendas), so 14,000 to 19,000 pages, more than the 8,000-10,000 first guessed for both steps. About $20-35. Around a quarter of the reports sampled have dead links on PMC's site.*

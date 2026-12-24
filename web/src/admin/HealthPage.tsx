@@ -82,21 +82,19 @@ function ServiceCard({ s }: { s: Service }) {
 
 function Jobs({ worker: w }: { worker: WorkerStatus | null }) {
   if (!w) return <div className="state"><span className="muted">Job times come from the worker, which did not answer.</span></div>;
-  const keepDays = w.jobs.cleanup.retentionDays ?? 0; // 0 = nothing is ever deleted
   return (
     <div className="table-scroll">
       <table className="data" style={{ minWidth: 860 }}>
         <thead><tr><th scope="col">Job</th><th scope="col">Runs</th><th scope="col">Last run</th><th scope="col">Result</th><th scope="col">Next run</th><th scope="col" className="right">Run it</th></tr></thead>
         <tbody>
           <JobRow id="scrape" name="Check for new GRs" what={`Reads the GR site, stores new GRs, tags them and sends WhatsApp alerts to matching subscribers. Also reads deeper for GRs listed late: ${(w.jobs.scrape.sweeps ?? []).map((s) => `${s.name}, ${s.pages} pages`).join("; ") || "off"}`} job={w.jobs.scrape} timeZone={w.timeZone} />
-          <JobRow id="cleanup" name="Clean up old GRs" what={keepDays ? `Removes GRs older than ${plural(keepDays, "day")}` : "Off: every GR is kept"} off={!keepDays} job={w.jobs.cleanup} timeZone={w.timeZone} />
         </tbody>
       </table>
     </div>
   );
 }
 
-function JobRow({ id, name, what, job, timeZone, off = false }: { id: JobName; name: string; what: string; job: Job; timeZone: string; off?: boolean }) {
+function JobRow({ id, name, what, job, timeZone }: { id: JobName; name: string; what: string; job: Job; timeZone: string }) {
   const { startJob, checkHealth } = useConsole();
   const [starting, setStarting] = useState(false);
   const cron = describeCron(job.schedule, timeZone);
@@ -110,7 +108,7 @@ function JobRow({ id, name, what, job, timeZone, off = false }: { id: JobName; n
   return (
     <tr>
       <td><div className="gr-title">{name}</div><div className="tiny muted">{what}</div></td>
-      <td className="nowrap">{off ? "—" : cron.words}</td>
+      <td className="nowrap">{cron.words}</td>
       <td className="num nowrap">{last ? <>{fmtDateTime(last.startedAt)}{last.source === "manual" && <div className="tiny muted">started by hand</div>}</> : "—"}</td>
       <td>
         {running ? <Chip tone="neutral">Running</Chip>
@@ -118,8 +116,8 @@ function JobRow({ id, name, what, job, timeZone, off = false }: { id: JobName; n
           : last.ok === false ? <><Chip tone="bad">Failed</Chip><div className="tiny muted">{last.error}</div></>
           : <><Chip tone="ok">OK</Chip><div className="tiny muted">{last.summary}</div></>}
       </td>
-      <td className="num nowrap">{!off && cron.next ? fmtDateTime(cron.next) : "—"}</td>
-      <td className="right"><button type="button" className="btn btn-xs" disabled={off || running || starting} aria-busy={starting} onClick={start}><Icon name="playPlain" size={14} />Run now</button></td>
+      <td className="num nowrap">{cron.next ? fmtDateTime(cron.next) : "—"}</td>
+      <td className="right"><button type="button" className="btn btn-xs" disabled={running || starting} aria-busy={starting} onClick={start}><Icon name="playPlain" size={14} />Run now</button></td>
     </tr>
   );
 }

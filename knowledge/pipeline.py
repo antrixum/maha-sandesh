@@ -44,6 +44,7 @@ import extract
 import graph
 import index
 import passages
+import paylists
 
 log = logging.getLogger("knowledge.pipeline")
 
@@ -294,18 +295,17 @@ def process(doc: dict, halt=lambda: False) -> str:
             blank = sum(not p.text.strip() for p in pages)
             if blank == len(pages):
                 raise extract.ExtractError("No text was found on any page.")
+            pages, pay_rows = paylists.strip(pages) if paylists.applies_to(doc) else (pages, 0)
             how = "a web page" if web_page else "the PDF's own text" if not ocr else f"OCR of {ocr} page{'s' * (ocr != 1)}" + (", the rest from the PDF's own text" if ocr < len(pages) else "")
             s["summary"] = f"{len(pages)} page{'s' * (len(pages) != 1)} · {how}"
             s["facts"] = {"pages": len(pages), "method": "text layer" if not ocr else "OCR" if ocr == len(pages) else "text layer, OCR for scanned pages", "why": why,
                           "blank pages": blank, "characters": sum(len(p.text) for p in pages)}
+            if pay_rows:
+                s["summary"] += f" · {pay_rows} rows of employees' pay left out"
+                s["facts"]["pay rows left out"] = pay_rows
 
         with run.stage("split", halt) as s:
-            numbered = [(p.no, p.text) for p in pages]
-            # An Act or a set of regulations is cited by section, a charter by service; other documents by heading and clause.
-            by_kind = {"act": acts.split, "rule": acts.split, "charter": charters.split}.get(doc["doc_type"])
-            parts = (by_kind(numbered) if by_kind else []) or passages.split(numbered)
-            if not parts:
-                raise ValueError("The text did not split into any passages.")
+            parts = split(doc, pages)
             # A GR's title comes from its text (its subject line); other documents keep the one their source gives.
             title = (doc["source_id"] == GR_SOURCE and passages.title_of(parts)) or doc["title"]
             sections = list(dict.fromkeys(p.section for p in parts if p.section))
@@ -333,6 +333,17 @@ def process(doc: dict, halt=lambda: False) -> str:
         run.close("failed", message)
         _set_document(doc["id"], "failed", message)
         return "failed"
+
+
+def split(doc: dict, pages: list) -> list:
+    """The document's passages. An Act or a set of regulations is cited by section, a charter by
+    service; other documents by heading and clause."""
+    numbered = [(p.no, p.text) for p in pages]
+    by_kind = {"act": acts.split, "rule": acts.split, "charter": charters.split}.get(doc["doc_type"])
+    parts = (by_kind(numbered) if by_kind else []) or passages.split(numbered)
+    if not parts:
+        raise ValueError("The text did not split into any passages.")
+    return parts
 
 
 def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url: str, path: str, checksum: str) -> int:

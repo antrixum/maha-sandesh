@@ -6,7 +6,6 @@ import cron from "node-cron";
 import { DB_TABLES, loadConfig } from "./config/index.js";
 import { createLogger, formatError } from "./lib/logger.js";
 import {
-  deleteExpiredResolutions,
   isDatabaseConfigured,
   refreshAlertsSwitch,
   sendPendingAlerts,
@@ -28,7 +27,6 @@ const app = express();
 app.use(express.json());
 
 let isScrapeRunning = false;
-let isCleanupRunning = false;
 
 // Last run of each scheduled job, for the admin System health page. In memory,
 // so it resets when the worker restarts.
@@ -42,9 +40,8 @@ type JobRun = {
   summary?: string;
   error?: string;
 };
-const lastJobRuns: { scrape: JobRun | null; cleanup: JobRun | null } = {
+const lastJobRuns: { scrape: JobRun | null } = {
   scrape: null,
-  cleanup: null,
 };
 // When a scrape or sweep last finished without an error: System health warns when this is old.
 let lastScrapeOkAt: string | null = null;
@@ -233,45 +230,6 @@ async function runScrapeJob(source: "cron" | "manual", kind: ScrapeKind = REGULA
   }
 }
 
-async function runCleanupJob(source: "cron" | "manual"): Promise<{
-  scanned: number;
-  deleted: number;
-  unparseable: number;
-} | null> {
-  if (isCleanupRunning) {
-    log.warn(`Cleanup already in progress — skipping (${source})`);
-    return null;
-  }
-
-  isCleanupRunning = true;
-  const run: JobRun = { source, startedAt: new Date().toISOString() };
-  lastJobRuns.cleanup = run;
-  log.info(
-    `Starting resolution retention cleanup (${source}, ${config.resolutionRetentionDays}d)`
-  );
-  try {
-    const result = await deleteExpiredResolutions(
-      config.resolutionRetentionDays
-    );
-    log.info(
-      `Cleanup finished (${source}): scanned ${result.scanned}, deleted ${result.deleted}`
-    );
-    run.ok = true;
-    run.summary = config.resolutionRetentionDays === 0
-      ? "Nothing removed: every GR is kept"
-      : `${result.deleted} old GR${result.deleted === 1 ? "" : "s"} removed of ${result.scanned} checked`;
-    return result;
-  } catch (error) {
-    log.error(`Cleanup failed (${source})`, error);
-    run.ok = false;
-    run.error = formatError(error);
-    throw error;
-  } finally {
-    run.finishedAt = new Date().toISOString();
-    isCleanupRunning = false;
-  }
-}
-
 app.get("/", (_req: Request, res: Response) => {
   res.json({
     status: "ok",
@@ -298,7 +256,6 @@ app.get("/health", (_request: Request, response: Response) => {
     whatsapp,
     senders,
     isScrapeRunning,
-    isCleanupRunning,
     tables: config.database ? DB_TABLES : null,
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
@@ -398,12 +355,6 @@ app.get("/internal/status", (request: Request, response: Response) => {
         lastOkAt: lastScrapeOkAt,
         sweeps: config.sweeps,
       },
-      cleanup: {
-        schedule: config.cleanupCronExpression,
-        running: isCleanupRunning,
-        retentionDays: config.resolutionRetentionDays,
-        last: lastJobRuns.cleanup,
-      },
     },
     // node-cron runs in the process time zone (UTC in the container unless TZ is set).
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -423,17 +374,15 @@ app.post("/internal/jobs/:name", (request: Request, response: Response) => {
     response.status(401).json({ error: "unauthorized" });
     return;
   }
-  const name = request.params.name;
-  if (name !== "scrape" && name !== "cleanup") {
+  if (request.params.name !== "scrape") {
     response.status(404).json({ error: "unknown job" });
     return;
   }
-  if (name === "scrape" ? isScrapeRunning : isCleanupRunning) {
+  if (isScrapeRunning) {
     response.status(409).json({ error: "already_running" });
     return;
   }
-  const job = name === "scrape" ? runScrapeJob("manual") : runCleanupJob("manual");
-  void job.catch(() => {
+  void runScrapeJob("manual").catch(() => {
     // Logged by the job and kept in lastJobRuns.
   });
   response.status(202).json({ started: true });
@@ -445,19 +394,6 @@ app.post("/admin/scrape", async (_request: Request, response: Response) => {
     response.json({ status: "ok" });
   } catch (error) {
     log.error("Manual scrape failed", error);
-    response.status(500).json({
-      status: "error",
-      message: formatError(error),
-    });
-  }
-});
-
-app.post("/admin/cleanup", async (_request: Request, response: Response) => {
-  try {
-    const result = await runCleanupJob("manual");
-    response.json({ status: "ok", result });
-  } catch (error) {
-    log.error("Manual cleanup failed", error);
     response.status(500).json({
       status: "error",
       message: formatError(error),
@@ -500,9 +436,6 @@ process.on("uncaughtException", (error) => {
 if (!cron.validate(config.scrapeCronExpression)) {
   throw new Error(`Invalid SCRAPE_CRON: ${config.scrapeCronExpression}`);
 }
-if (!cron.validate(config.cleanupCronExpression)) {
-  throw new Error(`Invalid CLEANUP_CRON: ${config.cleanupCronExpression}`);
-}
 
 cron.schedule(config.scrapeCronExpression, () => {
   void runScrapeJob("cron").catch((error) => {
@@ -519,14 +452,7 @@ for (const sweep of config.sweeps) {
   });
 }
 
-cron.schedule(config.cleanupCronExpression, () => {
-  void runCleanupJob("cron").catch((error) => {
-    log.error("Cleanup cron failed", error);
-  });
-});
-
 log.info(
-  `Cron scheduled: scrape=${config.scrapeCronExpression}, ` +
-    config.sweeps.map((s) => `${s.name}=${s.cron} (${s.pages} pages), `).join("") +
-    `cleanup=${config.cleanupCronExpression}`
+  `Cron scheduled: scrape=${config.scrapeCronExpression}` +
+    config.sweeps.map((s) => `, ${s.name}=${s.cron} (${s.pages} pages)`).join("")
 );
