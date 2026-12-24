@@ -3,8 +3,8 @@ MahaGR Translation Service — HTTP wrapper around gr_translator.py.
 
 Endpoints:
   GET  /health                 liveness check
-  POST /translate              {"gr_code": "...", "user_id": "..."} -> download + translate a GR
-  POST /translate-sample       re-run translation of the bundled sample GR
+  POST /translate              {"gr_code": "<18 digits>"} -> download + translate a GR
+                               with "cached_only": true, 404 unless it is translated already (never calls Gemini)
   GET  /files/<name>           serve a generated/sample file from OUTPUT_DIR
   POST /documents              body = a PDF, .docx, JPG or PNG; starts translating it (documents.py)
   GET  /documents/<id>         how far it is
@@ -14,6 +14,7 @@ Endpoints:
 Env:
   PORT                 listen port (default 8001)
   OUTPUT_DIR           where PDFs/PNGs are written and served from (default ./translations)
+  GR_MAX_PARALLEL      GRs translated at the same time (default 3); one more is answered 429
   TRANSLATOR_API_KEY   if set, POST endpoints and /documents require header X-Translator-Key with this value
 """
 
@@ -36,7 +37,7 @@ import documents  # noqa: E402
 PORT = int(os.getenv("PORT", "8001"))
 OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", str(HERE / "translations"))).resolve()
 API_KEY = os.getenv("TRANSLATOR_API_KEY", "").strip()
-SAMPLE_CODE = "202608071854394103"
+MAX_TRANSLATIONS = max(1, int(os.getenv("GR_MAX_PARALLEL", "3") or 3))  # GRs translated at the same time
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -53,6 +54,7 @@ IMMUTABLE_EXT = {".png", ".jpg", ".jpeg"}
 # Serialize work per GR code so concurrent requests don't write the same files.
 _locks: dict = {}
 _locks_guard = threading.Lock()
+_translating = threading.BoundedSemaphore(MAX_TRANSLATIONS)
 
 
 def _lock_for(code: str) -> threading.Lock:
@@ -101,22 +103,27 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(401, {"error": "Invalid translator API key."})
         if path == "/translate":
             return self._translate()
-        if path == "/translate-sample":
-            return self._translate_sample()
         if path == "/documents":
             return self._new_document()
         return self._json(404, {"error": "Not found"})
 
     def _translate(self):
         body = self._read_json()
-        match = re.search(r"\d{10,20}", str(body.get("gr_code", "")))
-        if not match:
-            return self._json(400, {"error": "Invalid GR code. Please enter a valid numerical GR code."})
-        code = match.group(0)
-        user_id = str(body.get("user_id") or "").strip() or None
+        code = str(body.get("gr_code", ""))
+        if not re.fullmatch(r"[0-9]{18}", code):
+            return self._json(400, {"error": "Enter the 18-digit GR number."})
+        if body.get("cached_only") and not gr_translator.is_cached(code, OUTPUT_DIR):
+            return self._json(404, {"error": "Not translated yet."})
         try:
             with _lock_for(code):
-                result = gr_translator.fetch_and_process_gr(code, str(OUTPUT_DIR), user_id=user_id)
+                result = self._translated(code)
+            if result is None:
+                return self._json(429, {"error": "Many translations are running. Please try again in a minute."})
+        except gr_translator.GRNotFound as e:
+            return self._json(404, {"error": str(e)})
+        except gr_translator.GRSiteUnavailable as e:
+            print(f"[gr] {e}", file=sys.stderr, flush=True)
+            return self._json(503, {"error": "gr.maharashtra.gov.in is not answering. Please try again later."})
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             return self._json(500, {"error": f"Failed to process GR: {e}"})
@@ -126,16 +133,17 @@ class Handler(BaseHTTPRequestHandler):
                 result[key] = Path(result[key]).name
         return self._json(200, result)
 
-    def _translate_sample(self):
-        sample_pdf = OUTPUT_DIR / f"{SAMPLE_CODE}.pdf"
-        out_pdf = OUTPUT_DIR / "authentic_translated_gr.pdf"
+    @staticmethod
+    def _translated(code: str):
+        """The GR's files, translated now if need be; None when too many are being translated."""
+        if gr_translator.is_cached(code, OUTPUT_DIR):
+            return gr_translator.fetch_and_process_gr(code, str(OUTPUT_DIR))
+        if not _translating.acquire(blocking=False):
+            return None
         try:
-            with _lock_for(SAMPLE_CODE):
-                result = gr_translator.GRTranslator().translate_gr_file(str(sample_pdf), str(out_pdf))
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            return self._json(500, {"error": f"Translation execution failed: {e}"})
-        return self._json(200, {"success": True, "result": result})
+            return gr_translator.fetch_and_process_gr(code, str(OUTPUT_DIR))
+        finally:
+            _translating.release()
 
     def _new_document(self):
         try:

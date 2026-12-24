@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Icon } from "../components/Icon";
 import { ApiError, apiUrl, errorText, request } from "../lib/api";
 import { onlyDigits } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
 import { DocumentTranslate } from "./DocumentTranslate";
+import { usePortal } from "./PortalContext";
 
 interface Translation {
   gr_code: string;
@@ -40,9 +41,11 @@ export function Translate() {
 }
 
 function GrTranslate({ linked }: { linked: string }) {
+  const token = usePortal().session?.token;
   const [text, setText] = useState(linked);
   const [working, setWorking] = useState<{ code: string; started: number } | null>(null);
   const [error, setError] = useState("");
+  const [signIn, setSignIn] = useState<string | null>(null); // the GR that needs a sign-in
   const [invalid, setInvalid] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -52,6 +55,7 @@ function GrTranslate({ linked }: { linked: string }) {
   const translate = useCallback(async (raw: string) => {
     const code = onlyDigits(raw);
     setError("");
+    setSignIn(null);
     if (code.length !== 18) {
       setError(code
         ? `GR numbers have 18 digits; this one has ${code.length}. Copy it from the GR's page or PDF name on gr.maharashtra.gov.in.`
@@ -67,15 +71,17 @@ function GrTranslate({ linked }: { linked: string }) {
     setWorking({ code, started });
     const current = () => last.current === code; // a newer request replaces this one
     try {
-      const data = await request<Translation>("/api/translation/process", { method: "POST", body: { gr_code: code } });
+      const data = await request<Translation>("/api/translation/process", { method: "POST", body: { gr_code: code }, token });
       const at = Date.now();
       if (current()) setResult({ data, at, seconds: Math.max(1, Math.round((at - started) / 1000)) });
     } catch (err) {
-      if (current()) setError(explain(err, code));
+      if (!current()) return;
+      setError(explain(err, code));
+      if (err instanceof ApiError && err.status === 401) setSignIn(code);
     } finally {
       if (current()) setWorking(null);
     }
-  }, []);
+  }, [token]);
 
   // A link such as /translate?code=… starts straight away.
   useEffect(() => {
@@ -99,7 +105,7 @@ function GrTranslate({ linked }: { linked: string }) {
         <span id="tr-hint" className="small muted" style={{ flexBasis: "100%" }}>Paste the 18-digit number from gr.maharashtra.gov.in. Most GRs take 10 to 40 seconds. Long GRs with many tables can take up to 3 minutes.</span>
       </form>
       {working && <Working key={working.started} {...working} />}
-      {error && <div className="notice notice-bad" role="alert"><Icon name="alert" /><span>{error}</span></div>}
+      {error && <div className="notice notice-bad" role="alert"><Icon name="alert" /><span>{error}{signIn && <> <Link to={`/sign-in?next=${encodeURIComponent(`/translate?code=${signIn}`)}`}>Sign in</Link></>}</span></div>}
       {result && <ResultPanel result={result} ref={resultBox} />}
     </>
   );
@@ -109,7 +115,7 @@ function explain(err: unknown, code: string): string {
   const text = errorText(err);
   const status = err instanceof ApiError ? err.status : 0;
   if (status === 404 || /not found|no gr/i.test(text)) return `No GR with number ${code} on gr.maharashtra.gov.in. Check the number and try again.`;
-  if (status === 429) return "Many translations are running. Please try again in a minute.";
+  if (status === 503) return text;
   if (status >= 500) return "The translator is not available right now. Please try again in a few minutes.";
   return text;
 }

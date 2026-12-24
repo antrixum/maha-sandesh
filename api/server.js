@@ -5,7 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { randomUUID, randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { randomBytes, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
@@ -1315,61 +1315,65 @@ app.get([
   return pipeTranslatorFile(SAMPLE_TRANSLATED_PDF, res, disposition);
 });
 
-// 3. Dynamic GR Processing & Translation via Gemini
+// 3. A GR in English, by its number. Finished translations are free for everyone. A new one costs
+// money (Gemini), so it must be a GR we know or be asked for by someone signed in, and both the
+// person (or address) and the whole site have a number of new translations a day.
+const NEW_GR_TRANSLATIONS = new AttemptLimiter({ max: 20, windowMs: 24 * 60 * 60 * 1000, lockMs: 24 * 60 * 60 * 1000 });
+const DAILY_NEW_GR_TRANSLATIONS = 200; // app_settings 'translate.daily_new' overrides it
+const TRANSLATOR_DOWN = "The translator is not available right now. Please try again in a few minutes.";
+
+// Counts one more for today (IST), or returns false when the day's number is reached. One
+// statement, so requests at the same moment cannot pass the limit together.
+async function countToday(name, limit) {
+  if (limit < 1) return false;
+  const rows = await query(
+    `INSERT INTO daily_counts AS d (day, name, count) VALUES ((now() AT TIME ZONE 'Asia/Kolkata')::date, $1, 1)
+     ON CONFLICT (day, name) DO UPDATE SET count = d.count + 1 WHERE d.count < $2 RETURNING count`, [name, limit]);
+  return rows.length > 0;
+}
+
 app.post("/api/translation/process", async (req, res) => {
+  const grCode = String(req.body?.gr_code ?? "").trim();
+  if (!/^[0-9]{18}$/.test(grCode)) return res.status(400).json({ error: "Enter the 18-digit GR number." });
   try {
-    const rawCode = (req.body && req.body.gr_code) || SAMPLE_GR_CODE;
-    const cleanMatch = String(rawCode).match(/\d{10,20}/);
-    if (!cleanMatch) {
-      return res.status(400).json({ error: "Invalid GR code. Please enter a valid numerical GR code." });
-    }
-    const grCode = cleanMatch[0];
-
-    // Resolve or generate a valid UUID for user_id (uuid, Primary, Non-nullable)
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    let userId = req.body && req.body.user_id ? String(req.body.user_id).trim() : "";
-
-    if (!userId || !uuidRegex.test(userId)) {
-      if (req.body && req.body.phone && dbReady) {
-        try {
-          const data = await findUserByPhone(extractPhoneDigits(req.body.phone).slice(-10));
-          if (data && data.id && uuidRegex.test(data.id)) {
-            userId = data.id;
-          }
-        } catch {}
+    let { status, data } = await translatorJson("POST", "/translate", { gr_code: grCode, cached_only: true });
+    if (status === 404) {
+      const phone = await sessionPhone(req);
+      const known = phone ? true : (await query("SELECT 1 FROM grs WHERE ref_id = $1", [grCode])).length > 0;
+      if (!known) {
+        return res.status(401).json({ code: "signin_required", error: "This GR is not in our list yet. Sign in to have it translated." });
       }
+      const caller = phone || `ip:${req.ip}`;
+      if (NEW_GR_TRANSLATIONS.lockedUntil(caller)) {
+        return res.status(429).json({ code: "daily_limit", error: "You have had 20 GRs translated today, the most for one day. GRs that are already translated still open." });
+      }
+      NEW_GR_TRANSLATIONS.fail(caller); // counts this one; the 20th locks for a day
+      const [setting] = await query("SELECT value FROM app_settings WHERE key = 'translate.daily_new'");
+      const limit = setting ? Math.floor(Number(setting.value)) || 0 : DAILY_NEW_GR_TRANSLATIONS;
+      if (!await countToday("gr_translation", limit)) {
+        console.warn(`GR translations: today's ${limit} are used up.`);
+        return res.status(429).json({ code: "daily_limit", error: "No more GRs can be translated today. Please try again tomorrow. GRs that are already translated still open." });
+      }
+      ({ status, data } = await translatorJson("POST", "/translate", { gr_code: grCode }));
     }
-    if (!userId || !uuidRegex.test(userId)) {
-      userId = randomUUID();
+    if (status !== 200 || !data.success) {
+      console.error(`GR translation ${grCode}:`, status, data.error || "");
+      if (status === 404 || status === 429) return res.status(status).json({ error: data.error });
+      return res.status(status === 503 ? 503 : 502).json({ error: status === 503 ? data.error : TRANSLATOR_DOWN });
     }
-
-    console.log(`[API] Processing GR Code: ${grCode} for User ID: ${userId}...`);
-    const { status, data: result } = await translatorJson("POST", "/translate", { gr_code: grCode, user_id: userId });
-    if (status !== 200 || !result.success) {
-      console.error("Translation processing error:", result.error || status);
-      return res.status(status >= 400 && status < 500 ? status : 500)
-        .json({ error: result.error || "Failed to process GR." });
-    }
-
-    const flowUsed = result.flow_used || "grtext is extractable -> vector DB get glossary -> inject in prompt -> translation";
-    const file = (key, fallback) => `/translations/${result[key] || fallback}`;
-
-    console.log(`[API] GR ${grCode} processed successfully. Flow: ${flowUsed}`);
+    const file = (key, fallback) => `/translations/${data[key] || fallback}`;
     res.json({
       success: true,
       gr_code: grCode,
-      user_id: userId,
-      flow_used: flowUsed,
       original_pdf_url: file("original_pdf", `${grCode}.pdf`),
       original_preview_url: file("original_preview", `original_${grCode}_page_1.png`),
       translated_pdf_url: file("translated_pdf", `translated_${grCode}.pdf`),
       translated_preview_url: file("translated_preview", `translated_${grCode}_page_1.png`),
-      filename: result.filename || `Maharashtra_GR_${grCode}_Official_English_Translation.pdf`
+      filename: `GR_${grCode}_English_machine_translation.pdf`
     });
   } catch (err) {
-    const reason = err.message || err.code || "unknown error";
-    console.error("Translation processing error:", reason);
-    res.status(502).json({ error: "Translator service unavailable: " + reason });
+    console.error(`GR translation ${grCode}:`, err.message || err.code || err);
+    res.status(502).json({ error: TRANSLATOR_DOWN });
   }
 });
 
@@ -1426,34 +1430,6 @@ app.get(/^\/api\/translation\/documents\/([0-9a-f-]{36})\/(translated\.pdf|trans
   } catch (err) {
     console.error("Document file error:", err.message || err);
     if (!res.headersSent) res.status(502).json({ error: "The translator is not available right now." });
-  }
-});
-
-// 4. Trigger / Re-run Gemini Translation Pipeline (Legacy/Simulated)
-app.post("/api/translation/run", async (req, res) => {
-  try {
-    const { run_live } = req.body || {};
-
-    if (run_live) {
-      const { status, data } = await translatorJson("POST", "/translate-sample");
-      if (status !== 200 || !data.success) {
-        console.error("Python translation error:", data.error || status);
-        return res.status(500).json({ error: "Translation execution failed: " + (data.error || status) });
-      }
-      res.json({
-        success: true,
-        message: "Translation executed successfully via Gemini!",
-        output: JSON.stringify(data.result || {})
-      });
-    } else {
-      res.json({
-        success: true,
-        message: "Translation loaded successfully from verified Gemini model output.",
-        pdf_url: `/translations/${SAMPLE_TRANSLATED_PDF}`
-      });
-    }
-  } catch (err) {
-    res.status(500).json({ error: err.message || "Translation execution error." });
   }
 });
 

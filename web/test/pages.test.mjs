@@ -25,6 +25,10 @@ function api(req, res) {
   const authed = req.headers.authorization === `Bearer ${SESSION.token}`;
   const json = (status, body) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
   if (url.pathname === "/api/grs") return json(200, { grs: [] });
+  // A GR nobody has translated and that is not in our list: only for someone signed in.
+  if (url.pathname === "/api/translation/process") return authed
+    ? json(200, { success: true, gr_code: GR, original_pdf_url: "/o.pdf", translated_pdf_url: "/t.pdf", original_preview_url: "/o.png", translated_preview_url: "/t.png" })
+    : json(401, { code: "signin_required", error: "This GR is not in our list yet. Sign in to have it translated." });
   if (url.pathname === "/api/chat/departments") return json(200, { organisations: [{ id: "pmc", name: "Pune Municipal Corporation", name_mr: "पुणे महानगरपालिका",
     departments: [{ id: "pmc/water", name: "Water Supply Department", name_mr: "पाणीपुरवठा विभाग" }] }] });
   const mine = { "/api/me": { user: USER }, "/api/chat/status": { available: true, code: null, message: null, used: 0, limit: 20, left: 20 },
@@ -33,6 +37,7 @@ function api(req, res) {
   return json(404, { error: "Not found" });
 }
 
+const GR = "202612071153183116";
 // Translate, "Your document": one upload that is working on the first check and done on the next.
 const DOC = "55555555-5555-4555-8555-555555555555";
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -181,6 +186,11 @@ test("translate: a GR needs no sign-in, your own document does", async () => {
   const out = await visitor(false);
   await open(out.page, "/translate");
   assert.equal(await out.page.locator("#tr-code").count(), 1);
+  await out.page.fill("#tr-code", GR);
+  await out.page.getByRole("button", { name: "Translate", exact: true }).click();
+  await out.page.getByRole("alert").getByRole("link", { name: "Sign in" }).click();
+  await out.page.waitForURL((u) => u.pathname === "/sign-in" && u.searchParams.get("next") === `/translate?code=${GR}`);
+  await open(out.page, "/translate");
   await out.page.getByRole("button", { name: "Your document" }).click();
   await out.page.locator("main").getByRole("link", { name: "Sign in" }).click();
   await out.page.waitForURL((u) => u.pathname === "/sign-in" && u.searchParams.get("next") === "/translate?doc=new");
@@ -188,6 +198,8 @@ test("translate: a GR needs no sign-in, your own document does", async () => {
   await out.close();
 
   const { page, errors, close } = await visitor(true);
+  await open(page, `/sign-in?next=${encodeURIComponent(`/translate?code=${GR}`)}`);
+  await page.getByRole("heading", { name: `GR ${GR}` }).waitFor(); // back at the GR, translated with the session
   assert.equal((await open(page, `/sign-in?next=${encodeURIComponent("/translate?doc=new")}`)).path, "/translate");
   const input = page.locator('input[type="file"]');
   await input.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });

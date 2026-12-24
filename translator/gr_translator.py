@@ -17,6 +17,7 @@ import json
 import time
 import re
 import math
+import urllib.error
 import urllib.request
 import ssl
 import threading
@@ -1152,6 +1153,33 @@ def _render_first_page_preview(pdf_path: str, png_path: str):
         print(f"[GRTranslator] Preview generation fallback notice: {e}", file=sys.stderr)
 
 
+class GRNotFound(Exception):
+    """gr.maharashtra.gov.in has no PDF under this number."""
+
+
+class GRSiteUnavailable(Exception):
+    """gr.maharashtra.gov.in could not be reached, so we cannot say whether the GR exists."""
+
+
+def _is_pdf(path: Path) -> bool:
+    try:
+        with open(path, "rb") as f:
+            return f.read(5) == b"%PDF-"
+    except OSError:
+        return False
+
+
+def is_cached(code: str, out_dir: Path) -> bool:
+    """Whether a finished translation of this very GR is on disk.
+
+    translated_<code>.json is written from <code>.pdf itself. A translated PDF without it was
+    made from another document (failed downloads used to be replaced by the sample GR) or by
+    a run that broke off, so it does not count and is made again.
+    """
+    return (_is_pdf(out_dir / f"{code}.pdf") and _is_pdf(out_dir / f"translated_{code}.pdf")
+            and (out_dir / f"translated_{code}.json").is_file())
+
+
 def fetch_and_process_gr(
     gr_code: str,
     output_dir: Optional[str] = None,
@@ -1179,12 +1207,18 @@ def fetch_and_process_gr(
     orig_png_path = out_dir / f"original_{code}_page_1.png"
     trans_pdf_path = out_dir / f"translated_{code}.pdf"
     trans_png_path = out_dir / f"translated_{code}_page_1.png"
+    part_pdf_path = out_dir / f"translated_{code}.part.pdf"
+
+    if not is_cached(code, out_dir):
+        # Nothing left over from an earlier, wrong or unfinished run may be served.
+        for stale in (trans_pdf_path, trans_png_path, orig_png_path, part_pdf_path):
+            stale.unlink(missing_ok=True)
 
     flow_used = FLOW_EXTRACTABLE
 
     try:
         # 1. Download original PDF if not exists
-        if not orig_pdf_path.exists() or orig_pdf_path.stat().st_size < 1000:
+        if not _is_pdf(orig_pdf_path):
             urls = [
                 f"https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/English/{code}.pdf",
                 f"https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/{code}.pdf"
@@ -1194,7 +1228,7 @@ def fetch_and_process_gr(
             ctx.verify_mode = ssl.CERT_NONE
 
             downloaded = False
-            last_dl_err = None
+            unreachable = None
             for u in urls:
                 try:
                     print(f"[GRTranslator] Attempting download: {u}")
@@ -1202,21 +1236,24 @@ def fetch_and_process_gr(
                     res = urllib.request.urlopen(req, context=ctx, timeout=20)
                     if res.status == 200:
                         data = res.read()
-                        if len(data) > 1000:
+                        # The site can answer 200 with a web page; only a PDF is the GR.
+                        if data.startswith(b"%PDF-"):
                             with open(orig_pdf_path, "wb") as f:
                                 f.write(data)
                             print(f"[GRTranslator] Successfully downloaded {len(data)} bytes to {orig_pdf_path.name}")
                             downloaded = True
                             break
+                except urllib.error.HTTPError as e:
+                    if e.code not in (404, 410):
+                        unreachable = e
                 except Exception as e:
-                    last_dl_err = e
+                    unreachable = e
 
-            if not downloaded and not orig_pdf_path.exists():
-                sample = out_dir / "202608071854394103.pdf"
-                if sample.exists():
-                    orig_pdf_path = sample
-                else:
-                    raise RuntimeError(f"Could not download GR {code} from Maharashtra Government repository: {last_dl_err}")
+            # Never stand in another document for the one that was asked for.
+            if not downloaded:
+                if unreachable:
+                    raise GRSiteUnavailable(f"Could not download GR {code}: {unreachable}")
+                raise GRNotFound(f"No GR with number {code} on gr.maharashtra.gov.in.")
 
         # 2. Render original page 1 image
         if not orig_png_path.exists():
@@ -1225,8 +1262,10 @@ def fetch_and_process_gr(
         # 3. Translate if translated PDF does not exist
         translator = GRTranslator()
         meta = {}
-        if not trans_pdf_path.exists() or trans_pdf_path.stat().st_size < 1000:
-            meta = translator.translate_gr_file(str(orig_pdf_path), str(trans_pdf_path), user_id=resolved_user_id)
+        if not trans_pdf_path.exists():
+            # Drawn beside its final name, so a half-drawn PDF is never served.
+            meta = translator.translate_gr_file(str(orig_pdf_path), str(part_pdf_path), user_id=resolved_user_id)
+            os.replace(part_pdf_path, trans_pdf_path)
             flow_used = meta.get("flow_used", FLOW_EXTRACTABLE)
         else:
             flow_used = FLOW_EXTRACTABLE
