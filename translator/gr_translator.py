@@ -1255,8 +1255,9 @@ def fetch_and_process_gr(
                     raise GRSiteUnavailable(f"Could not download GR {code}: {unreachable}")
                 raise GRNotFound(f"No GR with number {code} on gr.maharashtra.gov.in.")
 
-        # 2. Render original page 1 image
-        if not orig_png_path.exists():
+        # 2. Render original page 1 image. A picture older than the PDF was made from something else
+        # (the sample GR, after a download that failed), so it is made again.
+        if not orig_png_path.exists() or orig_png_path.stat().st_mtime < orig_pdf_path.stat().st_mtime:
             _render_first_page_preview(str(orig_pdf_path), str(orig_png_path))
 
         # 3. Translate if translated PDF does not exist

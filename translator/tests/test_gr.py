@@ -90,6 +90,18 @@ class GrTests(unittest.TestCase):
         self.assertEqual(self.translated, [f"{CODE}.pdf"])
         self.assertTrue((self.dir / f"original_{CODE}_page_1.png").read_bytes().startswith(b"\x89PNG"))
 
+    def test_a_picture_from_before_the_download_is_made_again(self):
+        self.site(pdf())
+        self.run_gr()
+        picture = self.dir / f"original_{CODE}_page_1.png"
+        picture.write_bytes(b"the sample's page 1")
+        old = (self.dir / f"{CODE}.pdf").stat().st_mtime - 60
+        os.utime(picture, (old, old))
+        self.assertTrue(gr_translator.is_cached(CODE, self.dir))
+        self.run_gr()
+        self.assertTrue(picture.read_bytes().startswith(b"\x89PNG"))
+        self.assertEqual(self.translated, [f"{CODE}.pdf"], "the translation itself was right")
+
     def test_a_run_that_breaks_off_leaves_nothing_to_serve(self):
         self.site(pdf())
         with mock.patch.object(gr_translator.GRTranslator, "translate_gr_file", side_effect=RuntimeError("Gemini")):
