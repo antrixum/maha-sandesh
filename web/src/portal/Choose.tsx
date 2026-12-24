@@ -1,61 +1,41 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import { Icon, PathIcon, ROLE_ICONS, TOPIC_ICONS } from "../components/Icon";
+import { Icon, PathIcon, TOPIC_ICONS } from "../components/Icon";
 import { DEPARTMENTS, DEPT_BY_CODE, DIVISIONS, ROLE_BY_ID, ROLES, TOPIC_IDS, TOPICS } from "../data/reference";
-import { ApiError, errorText, request } from "../lib/api";
+import { errorText } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
-import { addRole, editableChoices, effectiveIntents, estimate, freshChoices, ownIntents, removeRole, toggled, toPreferences, type Choices } from "./choices";
-import { WorkSelect } from "./departments";
-import { CodeInput, FieldError, ResendCode } from "./fields";
-import { mask } from "./format";
-import { lockSignIn } from "./lock";
+import { editableChoices, effectiveIntents, estimate, ownIntents, personaText, toggled, toPreferences, type Choices } from "./choices";
+import { FieldError } from "./fields";
 import { usePortal } from "./PortalContext";
-import type { CodeSent, PortalUser, Session } from "./types";
+import type { PortalUser } from "./types";
 
 export function Choose() {
-  const { session, pending, exitTo } = usePortal();
-  // Fixed on arrival: confirming the code starts a session but must not turn sign-up into editing.
-  const [signup] = useState(() => !session);
-  if (!session && !pending) return <Navigate to={exitTo("/alerts")} replace />;
-  return <ChooseForm signup={signup} />;
+  const { session, exitTo } = usePortal();
+  if (!session) return <Navigate to={exitTo("/sign-in")} replace />;
+  return <ChooseForm user={session.user ?? {}} />;
 }
 
 interface PartProps { s: Choices; set: Dispatch<SetStateAction<Choices>> }
 
-function ChooseForm({ signup }: { signup: boolean }) {
-  useTitle("Choose your alerts · MahaSandesh");
+function ChooseForm({ user }: { user: PortalUser }) {
+  useTitle("Change your alerts · MahaSandesh");
   const navigate = useNavigate();
-  const { session, signupDraft, refreshMe, authed, updateUser, toast } = usePortal();
-  // Signed in straight after a password sign-up, choices made for a role (?role= on /alerts) wait in the draft.
-  const [s, set] = useState<Choices>(() => (session ? signupDraft.current ?? editableChoices(session.user ?? {}) : signupDraft.current ?? freshChoices()));
-  useEffect(() => { if (session) signupDraft.current = null; }, [session, signupDraft]); // used once
-  const [work, setWork] = useState<string | null>(session?.user?.work_unit ?? null);
+  const { refreshMe, authed, updateUser, toast } = usePortal();
+  const [s, set] = useState<Choices>(() => editableChoices(user));
   const [deptError, setDeptError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const codeInput = useRef<HTMLInputElement>(null);
   const deptBlock = useRef<HTMLElement>(null);
   const deptSearch = useRef<HTMLInputElement>(null);
-  const saveButton = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (signup) signupDraft.current = s;
-  }, [signup, signupDraft, s]);
 
   // Pick up changes an admin made to the profile since it was last loaded.
   useEffect(() => {
-    if (signup) return;
     let stale = false;
-    void refreshMe().then((user) => { if (user && !stale) set(editableChoices(user)); });
+    void refreshMe().then((latest) => { if (latest && !stale) set(editableChoices(latest)); });
     return () => { stale = true; };
-  }, [signup, refreshMe]);
+  }, [refreshMe]);
 
   async function save() {
-    if (!session) {
-      setError("Confirm your number with the WhatsApp code first.");
-      codeInput.current?.focus();
-      return;
-    }
     if (!s.depts.length) {
       setDeptError("Choose at least one department.");
       deptBlock.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -68,9 +48,6 @@ function ChooseForm({ signup }: { signup: boolean }) {
     try {
       const data = await authed<{ user: PortalUser }>("/api/preferences", { method: "POST", body: toPreferences(s) });
       updateUser(data.user);
-      if (signup && work) { // only orders Ask's results: a failure here must not hold up the alerts
-        await authed<{ user: PortalUser }>("/api/me/work", { method: "POST", body: { work_unit: work } }).then((d) => updateUser(d.user), () => undefined);
-      }
       toast("Saved. Your alerts follow these choices from now on.");
       navigate("/settings");
     } catch (err) {
@@ -85,30 +62,10 @@ function ChooseForm({ signup }: { signup: boolean }) {
       <div className="split">
         <div className="split-main">
           <div>
-            <h1 className="page-title">{signup ? "Choose your alerts" : "Change your alerts"}</h1>
+            <h1 className="page-title">Change your alerts</h1>
             <p className="page-lead">You can change all of this later. Fewer choices means fewer, more useful messages.</p>
           </div>
-          {signup && <ConfirmNumber codeInput={codeInput} onConfirmed={() => { setError(""); saveButton.current?.focus(); }} />}
-
-          <section className="panel block" aria-labelledby="who-h">
-            <div>
-              <h2 id="who-h" className="section-title"><Icon name="user" size={18} />What best describes you?</h2>
-              <p className="section-sub">Pick one or more. Each sets sensible topics and departments, which you can adjust below.</p>
-            </div>
-            <div className="roles">
-              {ROLES.map((r) => {
-                const on = s.roles.includes(r.id);
-                return (
-                  <button key={r.id} type="button" className="role" aria-pressed={on} onClick={() => set(on ? removeRole(s, r.id) : addRole(s, r.id))}>
-                    <span className="role-tile"><PathIcon path={ROLE_ICONS[r.id]} size={18} /></span>
-                    <span className="role-name">{r.name}</span>
-                    <span className="role-desc">{r.desc}</span>
-                    <span className="role-est">About {r.est} alerts a week</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          <p className="small muted" style={{ margin: 0 }}><Icon name="user" size={14} /> Your persona is <strong>{personaText(s)}</strong>. It is set by your administrator; ask them to change it.</p>
 
           <section className="panel block" aria-labelledby="topic-h">
             <div>
@@ -150,97 +107,15 @@ function ChooseForm({ signup }: { signup: boolean }) {
             </label>
           </section>
 
-          {signup && (
-            <section className="panel block" aria-labelledby="work-h">
-              <div>
-                <h2 id="work-h" className="section-title"><Icon name="building" size={18} />Where do you work? (optional)</h2>
-                <p className="section-sub">Helps Ask, not your alerts: when your question names no department, yours comes first. You can change it or turn it off in Settings.</p>
-              </div>
-              <label className="sr-only" htmlFor="work-unit">Which department or office do you work in?</label>
-              <WorkSelect id="work-unit" value={work} onChange={setWork} />
-            </section>
-          )}
-
           <FieldError>{error}</FieldError>
           <div className="actions">
-            <button ref={saveButton} className="btn btn-primary btn-lg" type="button" disabled={busy} aria-busy={busy} onClick={save}><Icon name="check" size={18} /><span>{signup ? "Save and start alerts" : "Save changes"}</span></button>
-            <Link className="btn btn-lg" to={signup ? "/alerts" : "/settings"}><Icon name="arrowL" size={18} />Back</Link>
+            <button className="btn btn-primary btn-lg" type="button" disabled={busy} aria-busy={busy} onClick={save}><Icon name="check" size={18} /><span>Save changes</span></button>
+            <Link className="btn btn-lg" to="/settings"><Icon name="arrowL" size={18} />Back</Link>
           </div>
         </div>
         <Preview s={s} />
       </div>
     </div>
-  );
-}
-
-function ConfirmNumber({ codeInput, onConfirmed }: { codeInput: RefObject<HTMLInputElement | null>; onConfirmed: () => void }) {
-  const { session, saveSession, signOut, pending, setPending, toast } = usePortal();
-  const [sentTo] = useState(() => (pending ? pending.sent_to || mask(pending.phone) : ""));
-  const [code, setCode] = useState("");
-  const [invalid, setInvalid] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const confirmed = Boolean(session);
-
-  async function verify() {
-    if (!pending) return;
-    if (code.length !== 6) {
-      setInvalid(true);
-      setError("Enter the 6-digit code from WhatsApp.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const data = await request<Session>("/api/auth/verify-code", { method: "POST", body: { phone: pending.phone, code } });
-      saveSession({ token: data.token, user: data.user });
-      setPending(null);
-      setInvalid(false);
-      setError("");
-      toast("Number confirmed. Now save your choices to start alerts.");
-      onConfirmed();
-    } catch (err) {
-      if (err instanceof ApiError && err.data.code === "locked") {
-        lockSignIn(err.data.locked_until);
-        setPending(null);
-        signOut("/sign-in"); // shows how long sign-in is paused
-        return;
-      }
-      setInvalid(true);
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function resend() {
-    if (!pending) return;
-    const { phone, first_name, last_name } = pending;
-    try {
-      const data = await request<CodeSent>("/api/auth/request-code", { method: "POST", body: { phone, purpose: "signup", first_name, last_name, messaging_consent: true } });
-      setPending({ ...pending, sent_at: Date.now(), resend_in: data.resend_in || 60 });
-      setError("");
-      toast("A new code is on its way on WhatsApp.");
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-
-  return (
-    <section className="panel block" aria-labelledby="code-h">
-      <div className="actions" style={{ alignItems: "flex-end", gap: 16 }}>
-        <div className="field" style={{ flex: "1 1 260px" }}>
-          <h2 id="code-h" className="section-title"><Icon name="shield" size={18} />Confirm your number</h2>
-          <label htmlFor="su-code" className="muted" style={{ fontWeight: 400 }}>Enter the 6-digit code we sent on WhatsApp to {sentTo}</label>
-          <div className="actions" style={{ gap: 8 }}>
-            <CodeInput ref={codeInput} id="su-code" describedBy="su-code-msg" value={code} onChange={(v) => { setCode(v); setInvalid(false); }} invalid={invalid} disabled={confirmed} onEnter={verify} />
-            {!confirmed && <button className="btn btn-primary btn-lg" type="button" disabled={busy} aria-busy={busy} onClick={verify}>Confirm</button>}
-          </div>
-          <FieldError id="su-code-msg">{error}</FieldError>
-          <span className="small muted"><ResendCode readyAt={pending ? pending.sent_at + pending.resend_in * 1000 : 0} disabled={confirmed} onResend={resend} /></span>
-        </div>
-        {confirmed && <span className="status status-ok"><Icon name="check" />Number confirmed</span>}
-      </div>
-    </section>
   );
 }
 
@@ -280,7 +155,7 @@ function Departments({ s, set, searchInput }: PartProps & { searchInput: RefObje
         </div>
       )}
       <div className="dept-list">
-        {!s.depts.length && <div className="empty">No departments yet. Search above, pick a role, or select all.</div>}
+        {!s.depts.length && <div className="empty">No departments yet. Search above, or select all.</div>}
         {s.depts.map((code) => {
           const d = DEPT_BY_CODE[code];
           if (!d) return null;
@@ -347,7 +222,7 @@ function Districts({ s, set }: PartProps) {
 const BANDS = {
   1: ["Very focused", "Very focused. You will hear only about GRs close to your work."],
   2: ["Balanced", "Balanced. Each extra district adds about 2 alerts a week."],
-  3: ["High volume", "High volume. Remove a role, topic or district to get fewer messages."],
+  3: ["High volume", "High volume. Remove a topic, department or district to get fewer messages."],
 } as const;
 
 function Preview({ s }: { s: Choices }) {

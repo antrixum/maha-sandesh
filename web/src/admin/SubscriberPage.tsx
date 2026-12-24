@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Icon } from "../components/Icon";
-import { DIVISION_OF, TOPICS } from "../data/reference";
+import { DIVISION_OF, ROLES, TOPICS } from "../data/reference";
 import { digits10 } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
 import { useConsole } from "./ConsoleContext";
@@ -56,12 +56,12 @@ function Detail({ u }: { u: Subscriber }) {
       <div className="user-head">
         <div>
           <div className="row-wrap gap-12"><h1>{u.name}</h1>
-            {u.active ? <Chip tone="ok">Active</Chip> : <Chip tone="warn">Paused</Chip>}
+            {u.active && !u.confirmed ? <Chip tone="neutral">Not signed in yet</Chip> : u.active ? <Chip tone="ok">Active</Chip> : <Chip tone="warn">Paused</Chip>}
             {u.pro && <Chip tone="navy">Pro</Chip>}
           </div>
           <p className="muted"><span className="num">{showPhone ? fullPhone(u.p10) : `+91 ${maskPhone(u.p10)}`}</span>
             <button type="button" className="btn btn-xs" onClick={() => setShowPhone(!showPhone)}>{showPhone ? "Hide number" : "Show full number"}</button>
-            {u.createdAt && <span>· Joined {fmtDate(u.createdAt)}</span>}
+            {u.createdAt && <span>· Added {fmtDate(u.createdAt)}</span>}
           </p>
         </div>
         <div className="row-wrap gap-8">
@@ -74,7 +74,7 @@ function Detail({ u }: { u: Subscriber }) {
           <section className="card" aria-labelledby="pref-h">
             <h2 id="pref-h">Alert choices</h2>
             <dl className="facts">
-              <dt>Roles</dt><dd>{u.roleText}</dd>
+              <dt>Persona</dt><dd>{u.roleText}</dd>
               <dt>Topics</dt><dd>{u.intents.length ? u.intents.map(topicName).join(", ") : "All topics"}</dd>
               <dt>Districts</dt><dd>{placesText(u)}</dd>
               <dt>Corrigendums</dt><dd>{u.skipAmendments ? "Skipped" : "Included"}</dd>
@@ -83,6 +83,7 @@ function Detail({ u }: { u: Subscriber }) {
           </section>
         </div>
         <aside className="user-side">
+          <PersonaCard key={u.presets.join()} u={u} />
           <section className="card" aria-labelledby="plan-h">
             <h2 id="plan-h">Plan</h2>
             <label className="plan-row"><span><span style={{ fontWeight: 500 }}>Pro access</span><br /><span className="small muted">Full translations, GR assistant, API</span></span>
@@ -92,14 +93,34 @@ function Detail({ u }: { u: Subscriber }) {
           </section>
           <section className="card small" aria-labelledby="acct-h">
             <h2 id="acct-h">Account</h2>
-            <span><span className="muted">Sign-in:</span> code sent on WhatsApp</span>
-            <span><span className="muted">Consent:</span> {u.consentAt ? `given ${fmtDateTime(u.consentAt, true)}, on the sign-up form` : "no time recorded (signed up before consent was stored)"}</span>
+            <span><span className="muted">Sign-in:</span> {u.confirmed ? "number confirmed by a WhatsApp code" : "not yet; no alerts go out until the first sign-in"}</span>
+            <span><span className="muted">Consent:</span> {u.consentAt ? `given ${fmtDateTime(u.consentAt, true)}` : u.confirmed ? "no time recorded" : "asked for at the first sign-in"}</span>
             {u.updatedAt && <span><span className="muted">Last changed:</span> {fmtDateTime(u.updatedAt, true)}</span>}
           </section>
           <DeleteCard u={u} />
         </aside>
       </div>
     </>
+  );
+}
+
+/** Only admins set the persona; the subscriber sees it but cannot change it. */
+function PersonaCard({ u }: { u: Subscriber }) {
+  const { setPersona } = useConsole();
+  const current = u.presets.length === 1 && ROLES.some((r) => r.id === u.presets[0]) ? u.presets[0] : "";
+  const [role, setRole] = useState(current);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="card" aria-labelledby="persona-h">
+      <h2 id="persona-h">Persona</h2>
+      <select className="input" aria-labelledby="persona-h" value={role} disabled={busy} onChange={(e) => setRole(e.target.value)}>
+        {!current && <option value="">{u.roleText}</option>}
+        {ROLES.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+      </select>
+      <span className="tiny muted">Changing it swaps the old persona's departments and topics for the new one's. Others the subscriber added, and their districts, stay.</span>
+      <button type="button" className="btn btn-primary" style={{ alignSelf: "flex-start" }} disabled={busy || !role || role === current} aria-busy={busy}
+        onClick={() => { setBusy(true); void setPersona(u, role).finally(() => setBusy(false)); }}>Save persona</button>
+    </section>
   );
 }
 

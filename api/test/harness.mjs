@@ -6,6 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { hashPassword } from "../auth.js";
 
 export const DB = process.env.TEST_DATABASE_URL;
 export const skip = DB ? false : "set TEST_DATABASE_URL to a throwaway Postgres to run";
@@ -26,6 +27,12 @@ export async function sql(text, params) {
   } finally {
     await client.end();
   }
+}
+
+/** A profile with a password whose number is not confirmed yet, put in the database directly: only admins make profiles. */
+export async function addProfile(phone, password) {
+  await sql("INSERT INTO users (phone, first_name, last_name, full_name, password_hash, password_set_at) VALUES ($1, 'Test', 'User', 'Test User', $2, now())",
+    [`91${phone}`, await hashPassword(password)]);
 }
 
 /** Starts the API; returns { base, stop }. */

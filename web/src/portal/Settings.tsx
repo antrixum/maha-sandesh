@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
 import { Icon } from "../components/Icon";
-import { ROLE_BY_ID, TOPIC_NAME, TOPICS } from "../data/reference";
+import { TOPIC_NAME, TOPICS } from "../data/reference";
 import { ApiError, errorText, request } from "../lib/api";
 import { listText } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
 import { Account } from "./Account";
-import { choicesFromUser, estimate, ownIntents } from "./choices";
+import { choicesFromUser, estimate, ownIntents, personaText } from "./choices";
 import { deptName, grDate, translatePath } from "./format";
 import { WorkSelect, type Work } from "./departments";
 import { usePortal } from "./PortalContext";
@@ -46,7 +46,7 @@ function Alerts({ user }: { user: PortalUser }) {
   }
 
   async function deleteProfile() {
-    if (!(await confirm("Delete your profile?", "This removes your number and all your choices. You will get no more alerts. This cannot be undone.", "Delete profile"))) return;
+    if (!(await confirm("Delete your profile?", "This removes your number and all your choices. You will get no more alerts. This cannot be undone, and only an administrator can add you again.", "Delete profile"))) return;
     try {
       await authed("/api/profile", { method: "DELETE" });
       signOut("/", "Your profile has been deleted.");
@@ -55,13 +55,12 @@ function Alerts({ user }: { user: PortalUser }) {
     }
   }
 
-  const roles = s.roles.map((id) => ROLE_BY_ID[id]?.name).filter((n) => n !== undefined);
   const depts = s.depts.map((c) => {
     const n = ownIntents(s, c)?.length ?? 0;
     return deptName(c) + (n && n < TOPICS.length ? ` (${n} of ${TOPICS.length} action types)` : "");
   });
   const choices: [string, string][] = [
-    ["I am a", roles.length ? listText(roles) : "Custom selection"],
+    ["Persona", `${personaText(s)} (set by your administrator)`],
     ["Topics", s.topics.length ? s.topics.map((t) => TOPIC_NAME[t]).join(", ") : "All topics"],
     ["Departments", depts.length ? depts.join(", ") : "None chosen yet. Choose at least one to get alerts."],
     ["Place", s.districts.length ? `${listText(s.districts)}, plus all statewide GRs` : "All statewide GRs"],

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Icon } from "../components/Icon";
 import { DIVISIONS, ROLE_NAMES, ROLES } from "../data/reference";
 import { useTitle } from "../lib/useTitle";
 import { errorText } from "../lib/api";
+import { onlyDigits } from "../lib/format";
 import { useConsole } from "./ConsoleContext";
 import { SessionExpired } from "./session";
 import { count, deptName, fmtDate, fmtDateTime, fmtTime, maskPhone } from "./format";
@@ -18,6 +19,7 @@ export function Subscribers() {
   const { users: { data: users, at, error }, ensureUsers, reloadUsers, subscriberFilter: f, setSubscriberFilter, toast } = useConsole();
   useEffect(ensureUsers, [ensureUsers]);
   const rows = users ? filterUsers(users, f) : [];
+  const [adding, setAdding] = useState(false);
   const change = (part: Partial<SubscriberFilter>) => setSubscriberFilter({ ...f, ...part });
 
   return (
@@ -27,7 +29,9 @@ export function Subscribers() {
           <h1>Subscribers</h1>
           <p className="sub muted"><Icon name="database" size={14} /><span>{at ? `Updated ${fmtDateTime(at, true)}` : error ? "Could not load" : "Loading…"}</span></p>
         </div>
+        {!adding && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />Add subscriber</button>}
       </div>
+      {adding && <AddSubscriber onClose={() => setAdding(false)} />}
       <SenderCard />
       <AlertsSwitchCard />
       <div className="kpis kpis-5">{users && <Kpis users={users} />}</div>
@@ -39,8 +43,8 @@ export function Subscribers() {
           <div className="seg" role="group" aria-label="Status">
             {STATUSES.map((s) => <button key={s} type="button" aria-pressed={f.status === s} onClick={() => change({ status: s })}>{s} <span className="count">{users?.filter((u) => hasStatus(u, s)).length}</span></button>)}
           </div>
-          <select className="select" aria-label="Profile" value={f.profile} onChange={(e) => change({ profile: e.target.value })}>
-            <option value="">All profiles</option>
+          <select className="select" aria-label="Persona" value={f.profile} onChange={(e) => change({ profile: e.target.value })}>
+            <option value="">All personas</option>
             {PROFILE_FILTERS.map((r) => <option key={r} value={r}>{ROLE_NAMES[r]}</option>)}
           </select>
           <select className="select" aria-label="Division" value={f.division} onChange={(e) => change({ division: e.target.value })}>
@@ -54,7 +58,7 @@ export function Subscribers() {
         {users
           ? rows.length ? <Table rows={rows} />
             : users.length ? <EmptyState title="No subscribers match" text={describeFilter(f)} onClear={() => setSubscriberFilter(NO_SUBSCRIBER_FILTER)} />
-            : <EmptyState title="No subscribers yet" text="People who sign up on the portal appear here." />
+            : <EmptyState title="No subscribers yet" text="Add the first one with Add subscriber. People cannot sign up themselves." />
           : error ? <ErrorState title="Subscribers could not be loaded" text={`${error} Nothing was changed.`} onRetry={reloadUsers} />
           : <Skeleton label="Loading subscribers…" />}
         <div className="table-foot tiny muted">{users && `Showing ${rows.length} of ${users.length}`}</div>
@@ -65,24 +69,75 @@ export function Subscribers() {
   );
 }
 
+/** The only way in: there is no sign-up on the portal. */
+function AddSubscriber({ onClose }: { onClose: () => void }) {
+  const { addUser } = useConsole();
+  const [p, setP] = useState({ phone: "", first_name: "", last_name: "", role: "" });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!/^[6-9]\d{9}$/.test(p.phone)) return setError("Enter a 10-digit mobile number.");
+    if (!p.first_name.trim()) return setError("Enter the first name.");
+    if (!p.role) return setError("Choose a persona.");
+    setBusy(true);
+    setError("");
+    try {
+      await addUser({ ...p, first_name: p.first_name.trim(), last_name: p.last_name.trim() });
+      onClose();
+    } catch (err) {
+      if (err instanceof SessionExpired) return;
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card" aria-labelledby="add-h">
+      <h2 id="add-h">Add subscriber</h2>
+      <form className="stack gap-14" noValidate onSubmit={submit}>
+        <div className="add-grid">
+          <label className="field"><span>WhatsApp mobile number</span>
+            <input className="input" type="tel" inputMode="numeric" placeholder="10-digit number" maxLength={10} autoComplete="off" autoFocus value={p.phone} onChange={(e) => setP({ ...p, phone: onlyDigits(e.target.value).slice(0, 10) })} /></label>
+          <label className="field"><span>First name</span>
+            <input className="input" type="text" maxLength={80} autoComplete="off" value={p.first_name} onChange={(e) => setP({ ...p, first_name: e.target.value })} /></label>
+          <label className="field"><span>Last name (optional)</span>
+            <input className="input" type="text" maxLength={80} autoComplete="off" value={p.last_name} onChange={(e) => setP({ ...p, last_name: e.target.value })} /></label>
+          <label className="field"><span>Persona</span>
+            <select className="input" value={p.role} onChange={(e) => setP({ ...p, role: e.target.value })}>
+              <option value="">Choose…</option>
+              {ROLES.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select></label>
+        </div>
+        <p className="small muted">The persona sets the starting departments and topics. Nothing is sent now: tell them to sign in at the portal with this number. Their first WhatsApp code confirms it, and alerts start then.</p>
+        {error && <p className="alert alert-bad" role="alert">{error}</p>}
+        <div className="row-wrap gap-8">
+          <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>Add subscriber</button>
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 function describeFilter(f: SubscriberFilter): string {
   const bits: string[] = [];
   if (f.status !== "All") bits.push(f.status === "Pro" ? "on Pro" : f.status);
   if (f.division) bits.push(`in ${f.division} division`);
-  if (f.profile) bits.push(`with the profile ${ROLE_NAMES[f.profile]}`);
+  if (f.profile) bits.push(`with the persona ${ROLE_NAMES[f.profile]}`);
   if (f.q) bits.push(`matching “${f.q}”`);
   return `Nobody is ${bits.join(" ") || "listed"}.`;
 }
 
 function Kpis({ users }: { users: Subscriber[] }) {
-  const active = users.filter((u) => u.active).length;
+  const active = users.filter((u) => u.active && u.confirmed).length;
+  const paused = users.filter((u) => !u.active).length;
   const weekAgo = Date.now() - 7 * 86400000;
   const joined = users.filter((u) => u.createdAt && new Date(u.createdAt).getTime() >= weekAgo).length;
   const statewide = users.filter((u) => !u.districts.length && !u.divisions.length).length;
   return (
     <>
-      <Kpi label="Subscribers" value={count(users.length)} note={`${joined} joined in the last 7 days`} icon="users" />
-      <Kpi label="Receiving alerts" value={count(active)} note={`${users.length - active} paused`} icon="bell" />
+      <Kpi label="Subscribers" value={count(users.length)} note={`${joined} added in the last 7 days`} icon="users" />
+      <Kpi label="Receiving alerts" value={count(active)} note={`${paused} paused · ${users.length - active - paused} not signed in yet`} icon="bell" />
       <Kpi label="Pro" value={count(users.filter((u) => u.pro).length)} note="set here, not from the portal" icon="star" />
       <Kpi label="Districts chosen" value={count(new Set(users.flatMap((u) => u.districts)).size)} note={`of 36 · ${statewide} ${statewide === 1 ? "follows" : "follow"} all districts`} icon="pin" />
       <Kpi label="Follow every department" value={count(users.filter((u) => u.followsAll).length)} note="no department filter" icon="building" />
@@ -95,7 +150,7 @@ function Table({ rows }: { rows: Subscriber[] }) {
     <div className="table-scroll">
       <table className="data subs-table">
         <thead><tr>
-          <th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Profile</th><th scope="col">Districts</th>
+          <th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Persona</th><th scope="col">Districts</th>
           <th scope="col">Departments</th><th scope="col">Status</th><th scope="col">Joined</th><th scope="col" className="right">Actions</th>
         </tr></thead>
         <tbody>{rows.map((u) => <Row key={u.p10} u={u} />)}</tbody>
@@ -115,7 +170,7 @@ function Row({ u }: { u: Subscriber }) {
       <td><Chip tone="neutral">{u.roleText}</Chip></td>
       <td>{districtText(u)}</td>
       <td className="muted">{deptText(u)}</td>
-      <td>{u.active ? <Chip tone="ok"><Icon name="check" size={12} />Active</Chip> : <Chip tone="warn"><Icon name="pauseBars" size={12} />Paused</Chip>}</td>
+      <td>{u.active && !u.confirmed ? <Chip tone="neutral"><Icon name="clock" size={12} />Not signed in yet</Chip> : u.active ? <Chip tone="ok"><Icon name="check" size={12} />Active</Chip> : <Chip tone="warn"><Icon name="pauseBars" size={12} />Paused</Chip>}</td>
       <td className="muted num nowrap">{fmtDate(u.createdAt)}</td>
       <td className="right nowrap">
         <button type="button" className="btn btn-xs" disabled={busy} aria-busy={busy} onClick={() => { setBusy(true); void setActive(u, !u.active).finally(() => setBusy(false)); }}><Icon name={u.active ? "pauseBars" : "playPlain"} size={14} />{u.active ? "Pause" : "Resume"}</button>{" "}
@@ -149,8 +204,8 @@ function Charts({ users, failed }: { users: Subscriber[] | null; failed: boolean
         <Bars rows={depts} empty="No active subscriber has narrowed their departments yet." />
       </section>
       <section className="card" aria-labelledby="role-h">
-        <h2 id="role-h" className="card-title"><Icon name="users" size={20} />Profiles</h2>
-        <p className="tiny muted">Active subscribers by the role they picked. A person with several roles counts once for each.</p>
+        <h2 id="role-h" className="card-title"><Icon name="users" size={20} />Personas</h2>
+        <p className="tiny muted">Active subscribers by persona. Someone with several, from before admins set it, counts once for each.</p>
         <Bars rows={roles} empty="No active subscribers." />
       </section>
     </div>

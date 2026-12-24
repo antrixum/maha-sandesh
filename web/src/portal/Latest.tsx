@@ -5,13 +5,11 @@ import { DEPARTMENTS } from "../data/reference";
 import { request } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 import { deptName, grDate, translatePath } from "./format";
-import { usePortal } from "./PortalContext";
 import type { Gr } from "./types";
 
 /** Every GR as it is published, for anyone. */
 export function Latest() {
   useTitle("Latest GRs · MahaSandesh");
-  const { session } = usePortal();
   return (
     <div className="container">
       <div className="title-row">
@@ -20,16 +18,6 @@ export function Latest() {
           <p className="page-lead">Government Resolutions from gr.maharashtra.gov.in, newest first, with the official PDF and an English reading. New GRs are checked every 10 minutes.</p>
         </div>
       </div>
-      {!session && (
-        <section className="panel alerts-promo" aria-labelledby="promo-h">
-          <span className="tile"><Icon name="bell" size={20} /></span>
-          <div className="stack" style={{ gap: 2 }}>
-            <strong id="promo-h">Get only the GRs that concern you, on WhatsApp</strong>
-            <span className="small muted">Free. Choose your work, departments and district; we send each matching GR the day it is published.</span>
-          </div>
-          <Link className="btn btn-primary" to="/alerts">Get free alerts</Link>
-        </section>
-      )}
       <LatestGrs />
     </div>
   );

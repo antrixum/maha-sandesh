@@ -124,7 +124,7 @@ const CODE_MAX_TRIES = 3;
 const CODE_LOCK_MS = 15 * 60 * 1000;
 const USER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-// phone (91XXXXXXXXXX) -> { hash, expiresAt, tries, purpose, pending, sentAt[] }
+// phone (91XXXXXXXXXX) -> { hash, expiresAt, tries, sentAt[] }
 const PENDING_CODES = new Map();
 // phone -> locked-until (ms)
 const SIGNIN_LOCKS = new Map();
@@ -163,14 +163,16 @@ function readUserToken(token) {
 }
 
 // The signed-in phone (91XXXXXXXXXX) from the request's token, or null. A token
-// issued before the profile's sessions_valid_from no longer counts.
+// issued before the profile's sessions_valid_from no longer counts, nor one whose
+// profile is gone: only admins add people, so removing someone ends their access.
 async function sessionPhone(req) {
   const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
   const session = readUserToken(token);
   if (!session) return null;
   if (dbReady) {
     const [row] = await query("SELECT sessions_valid_from FROM users WHERE phone = $1", [session.phone]);
-    if (row?.sessions_valid_from && session.issuedAt < new Date(row.sessions_valid_from).getTime()) return null;
+    if (!row) return null;
+    if (row.sessions_valid_from && session.issuedAt < new Date(row.sessions_valid_from).getTime()) return null;
   }
   return session.phone;
 }
@@ -272,15 +274,14 @@ function lockedUntil(phone) {
   return until;
 }
 
-// Ask for a code. purpose "signup" needs first_name and consent; "login" needs an existing profile.
+// Ask for a sign-in code. There is no sign-up: admins add people (POST /api/admin/users).
 app.post("/api/auth/request-code", async (req, res) => {
   try {
-    const { phone, purpose, first_name, last_name, messaging_consent } = req.body || {};
+    const { phone } = req.body || {};
     const last10 = extractPhoneDigits(phone).slice(-10);
     if (last10.length !== 10) {
       return res.status(400).json({ error: "Enter your 10-digit WhatsApp mobile number." });
     }
-    const mode = purpose === "signup" ? "signup" : "login";
     const standardPhone = `91${last10}`;
 
     const until = lockedUntil(standardPhone);
@@ -292,19 +293,8 @@ app.post("/api/auth/request-code", async (req, res) => {
       return res.status(503).json({ error: "The database is not connected. Please try again later." });
     }
 
-    const existing = await findUserByPhone(last10);
-    if (mode === "signup") {
-      if (!first_name || !String(first_name).trim()) {
-        return res.status(400).json({ error: "Enter your first name." });
-      }
-      if (messaging_consent !== true) {
-        return res.status(400).json({ error: "Tick the box to agree to receive alerts on WhatsApp and SMS." });
-      }
-      if (existing && (existing.first_name || existing.full_name)) {
-        return res.status(409).json({ error: "This number already has an alert profile. Sign in to change it.", code: "exists" });
-      }
-    } else if (!existing) {
-      return res.status(404).json({ error: "No alert profile uses this number. Create one first.", code: "not_found" });
+    if (!(await findUserByPhone(last10))) {
+      return res.status(404).json({ error: "This number is not registered. Ask your administrator to add it.", code: "not_found" });
     }
 
     const now = Date.now();
@@ -332,10 +322,6 @@ app.post("/api/auth/request-code", async (req, res) => {
       hash: hashCode(standardPhone, code),
       expiresAt: now + CODE_TTL_MS,
       tries: 0,
-      purpose: mode,
-      pending: mode === "signup"
-        ? { first_name: String(first_name).trim(), last_name: String(last_name || "").trim() }
-        : null,
       sentAt: [...recent, now],
     });
 
@@ -346,8 +332,8 @@ app.post("/api/auth/request-code", async (req, res) => {
   }
 });
 
-// Check the code. On success: creates the profile (sign-up), marks the number
-// confirmed, sets `new_password` if given (forgot password), and returns a session token.
+// Check the code. On success: marks the number confirmed (the first time, with the
+// consent to messages that the sign-in page asks for), sets `new_password` if given (forgot password), and returns a session token.
 app.post("/api/auth/verify-code", async (req, res) => {
   try {
     const { phone, code, new_password } = req.body || {};
@@ -391,26 +377,8 @@ app.post("/api/auth/verify-code", async (req, res) => {
     entry.hash = null; // one use
     let user = await findUserByPhone(last10);
 
-    if (entry.purpose === "signup" && !(user && (user.first_name || user.full_name))) {
-      const { first_name: fn, last_name: ln } = entry.pending || {};
-      const now = new Date().toISOString();
-      user = await upsertUserRecord({
-        phone: standardPhone,
-        first_name: fn,
-        last_name: ln,
-        full_name: `${fn} ${ln}`.trim(),
-        role_preset: "CITIZEN_PUBLIC",
-        is_active: true,
-        exclude_amendments: true,
-        interests: JSON.stringify({ first_name: fn, last_name: ln }),
-        messaging_consent: true,
-        messaging_consent_at: now,
-        phone_verified_at: now,
-      });
-    }
-
     if (!user) {
-      return res.status(404).json({ error: "No alert profile uses this number.", code: "not_found" });
+      return res.status(404).json({ error: "This number is not registered. Ask your administrator to add it.", code: "not_found" });
     }
     PENDING_CODES.delete(standardPhone);
 
@@ -424,7 +392,8 @@ app.post("/api/auth/verify-code", async (req, res) => {
         await query("UPDATE users SET password_hash = NULL, password_set_at = NULL WHERE phone = $1", [user.phone]);
         token = await restartSessions(user.phone);
       }
-      await query("UPDATE users SET phone_verified_at = now() WHERE phone = $1", [user.phone]);
+      await query(`UPDATE users SET phone_verified_at = now(), messaging_consent = true,
+         messaging_consent_at = coalesce(messaging_consent_at, now()) WHERE phone = $1`, [user.phone]);
     }
     if (new_password !== undefined) {
       await query("UPDATE users SET password_hash = $1, password_set_at = now() WHERE phone = $2",
@@ -437,7 +406,6 @@ app.post("/api/auth/verify-code", async (req, res) => {
       success: true,
       token: token || issueUserToken(user.phone),
       user: toPublicUser(user),
-      is_new: entry.purpose === "signup",
     });
   } catch (err) {
     console.error("verify-code error:", err);
@@ -454,54 +422,10 @@ app.post("/api/auth/verify-code", async (req, res) => {
 const PASSWORD_TRIES = new AttemptLimiter({ max: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 });
 // Per address: 30 wrong passwords an hour, across numbers.
 const PASSWORD_TRIES_BY_IP = new AttemptLimiter({ max: 30, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 });
-// Per address: 5 password sign-ups an hour, so chat accounts can't be made in bulk.
-const PASSWORD_SIGNUPS_BY_IP = new AttemptLimiter({ max: 5, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 });
 
 function lockedAnswer(res, until) {
   return res.status(429).json({ error: "Too many wrong passwords. Try again later, or sign in with a WhatsApp code.", code: "password_locked", locked_until: new Date(until).toISOString() });
 }
-
-// New profile with a password, no code. The number is not confirmed yet: it can
-// use chat, but gets no alerts until it is confirmed by a code.
-app.post("/api/auth/signup-password", async (req, res) => {
-  try {
-    const { phone, first_name, last_name, password, messaging_consent } = req.body || {};
-    const last10 = extractPhoneDigits(phone).slice(-10);
-    if (last10.length !== 10) return res.status(400).json({ error: "Enter your 10-digit mobile number." });
-    const fn = String(first_name || "").trim();
-    const ln = String(last_name || "").trim();
-    if (!fn) return res.status(400).json({ error: "Enter your first name." });
-    if (messaging_consent !== true) {
-      return res.status(400).json({ error: "Tick the box to agree to receive alerts on WhatsApp and SMS." });
-    }
-    const problem = passwordProblem(password);
-    if (problem) return res.status(400).json({ error: problem, code: "weak_password" });
-    const ipUntil = PASSWORD_SIGNUPS_BY_IP.lockedUntil(req.ip);
-    if (ipUntil) return res.status(429).json({ error: "Too many new profiles from this connection. Try again in an hour.", code: "too_many" });
-    if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
-
-    if (await findUserByPhone(last10)) {
-      return res.status(409).json({ error: "This number already has a profile. Sign in, or use Forgot password.", code: "exists" });
-    }
-    const standardPhone = `91${last10}`;
-    const hash = await hashPassword(password);
-    const now = new Date().toISOString();
-    const [created] = await query(
-      `INSERT INTO users (phone, first_name, last_name, full_name, interests, messaging_consent, messaging_consent_at, password_hash, password_set_at)
-       VALUES ($1, $2, $3, $4, $5, true, $6, $7, $6)
-       ON CONFLICT (phone) DO NOTHING RETURNING *`,
-      [standardPhone, fn, ln, `${fn} ${ln}`.trim(), JSON.stringify({ first_name: fn, last_name: ln }), now, hash],
-    );
-    if (!created) {
-      return res.status(409).json({ error: "This number already has a profile. Sign in, or use Forgot password.", code: "exists" });
-    }
-    PASSWORD_SIGNUPS_BY_IP.fail(req.ip); // counts sign-ups, not failures
-    res.json({ success: true, token: issueUserToken(standardPhone), user: toPublicUser(created), is_new: true });
-  } catch (err) {
-    console.error("signup-password error:", err);
-    res.status(500).json({ error: "Could not create your profile. Please try again." });
-  }
-});
 
 app.post("/api/auth/login-password", async (req, res) => {
   try {
@@ -656,7 +580,8 @@ app.get("/api/stats", async (req, res) => {
   }
 });
 
-// Update Preferences
+// The signed-in person's alert choices: departments, topics, districts, pause. The persona, and the
+// audiences and beneficiaries that come with it, are set by admins only: sent here, they are ignored.
 app.post("/api/preferences", requireUser, async (req, res) => {
   try {
     const payload = req.body || {};
@@ -669,8 +594,9 @@ app.post("/api/preferences", requireUser, async (req, res) => {
 
     const standardPhone = `91${last10}`;
 
-    // Fetch existing user to preserve auth metadata & interests
+    if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
     const existingUser = await findUserByPhone(last10);
+    if (!existingUser) return res.status(404).json({ error: "Profile not found.", code: "not_found" });
 
     let mergedInterests = {};
     if (existingUser && existingUser.interests) {
@@ -678,13 +604,6 @@ app.post("/api/preferences", requireUser, async (req, res) => {
         mergedInterests = typeof existingUser.interests === "string" ? JSON.parse(existingUser.interests) : existingUser.interests;
       } catch {}
     }
-    if (payload.interests) {
-      try {
-        const incoming = typeof payload.interests === "string" ? JSON.parse(payload.interests) : payload.interests;
-        mergedInterests = { ...mergedInterests, ...incoming };
-      } catch {}
-    }
-
     const incomingDeptIntents = payload.department_intents || 
       (typeof payload.interests === "object" && payload.interests?.department_intents) ||
       mergedInterests.department_intents || {};
@@ -693,13 +612,10 @@ app.post("/api/preferences", requireUser, async (req, res) => {
 
     const dbPayload = {
       phone: standardPhone,
-      role_preset: payload.role_preset || existingUser?.role_preset || "CITIZEN_PUBLIC",
       preferred_departments: Array.isArray(payload.preferred_departments) ? payload.preferred_departments : (existingUser?.preferred_departments || []),
       preferred_intents: Array.isArray(payload.preferred_intents) ? payload.preferred_intents : (existingUser?.preferred_intents || []),
-      preferred_audiences: Array.isArray(payload.preferred_audiences) ? payload.preferred_audiences : (existingUser?.preferred_audiences || []),
       preferred_districts: Array.isArray(payload.preferred_districts) ? payload.preferred_districts : (existingUser?.preferred_districts || []),
       preferred_divisions: Array.isArray(payload.preferred_divisions) ? payload.preferred_divisions : (existingUser?.preferred_divisions || []),
-      preferred_beneficiaries: Array.isArray(payload.preferred_beneficiaries) ? payload.preferred_beneficiaries : (existingUser?.preferred_beneficiaries || []),
       exclude_amendments: payload.exclude_amendments !== undefined ? payload.exclude_amendments : (existingUser?.exclude_amendments ?? true),
       is_active: payload.is_active !== undefined ? payload.is_active : (existingUser?.is_active ?? true),
       department_intents: incomingDeptIntents,
@@ -711,8 +627,6 @@ app.post("/api/preferences", requireUser, async (req, res) => {
     if (payload.full_name || existingUser?.full_name) dbPayload.full_name = payload.full_name || existingUser?.full_name;
 
     // pro_sub is not in the payload, so the stored value stays: only admins set Pro.
-    if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
-
     const updated = await upsertUserRecord(dbPayload);
 
     res.json({ success: true, user: toPublicUser(updated) });
@@ -917,6 +831,77 @@ app.get("/api/admin/users", verifyAdminSession, async (req, res) => {
   } catch (err) {
     console.error("Admin fetch subscribers error:", err);
     res.status(500).json({ error: err.message || "Failed to load subscribers list." });
+  }
+});
+
+// The personas an admin can give (ids of ROLES in web/src/data/reference.ts).
+const PERSONAS = new Set(["CITIZEN_PUBLIC", "BUREAUCRACY_OFFICIALS", "CONSULTANTS_ADVISORY", "STUDENTS_EDUCATION", "COMMERCIAL_VENDOR", "BANKING_FINANCE"]);
+const PERSONA_LISTS = ["preferred_intents", "preferred_audiences", "preferred_beneficiaries"];
+
+// The columns a persona sets: itself, and the departments, topics, audiences and beneficiaries the
+// admin console sends with it. Null if the request is not valid.
+function personaColumns(body, interests = {}) {
+  const role = body?.role_preset;
+  if (!PERSONAS.has(role)) return null;
+  const codes = body.preferred_departments;
+  if (!Array.isArray(codes) || !codes.length || !codes.every((c) => Number.isInteger(c) && c > 0 && c < 1000)) return null;
+  if (!PERSONA_LISTS.every((k) => Array.isArray(body[k]) && body[k].every((v) => /^[A-Z_]{1,60}$/.test(v)))) return null;
+  const narrowed = Object.fromEntries(Object.entries(body.department_intents || {})
+    .filter(([code, list]) => codes.includes(Number(code)) && Array.isArray(list) && list.every((v) => /^[A-Z_]{1,60}$/.test(v))));
+  return {
+    role_preset: role,
+    preferred_departments: codes,
+    ...Object.fromEntries(PERSONA_LISTS.map((k) => [k, body[k]])),
+    department_intents: narrowed,
+    interests: JSON.stringify({ ...interests, selected_presets: [role], department_intents: narrowed }),
+  };
+}
+
+function parseInterests(value) {
+  try {
+    const meta = typeof value === "string" ? JSON.parse(value) : value;
+    return meta && typeof meta === "object" ? meta : {};
+  } catch {
+    return {};
+  }
+}
+
+// Admin adds a subscriber, with their persona. This is the only way to make a profile. Nothing is
+// sent to the number: alerts start after the person's first sign-in by WhatsApp code confirms it.
+app.post("/api/admin/users", verifyAdminSession, async (req, res) => {
+  try {
+    const { phone, first_name, last_name } = req.body || {};
+    const digits = extractPhoneDigits(phone);
+    if (!/^(91)?[6-9]\d{9}$/.test(digits)) return res.status(400).json({ error: "Enter a 10-digit mobile number." });
+    const fn = String(first_name || "").trim().slice(0, 80);
+    const ln = String(last_name || "").trim().slice(0, 80);
+    if (!fn) return res.status(400).json({ error: "Enter the first name." });
+    const persona = personaColumns(req.body, { first_name: fn, last_name: ln });
+    if (!persona) return res.status(400).json({ error: "Choose a persona." });
+    if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
+    const last10 = digits.slice(-10);
+    if (await findUserByPhone(last10)) return res.status(409).json({ error: "This number is already a subscriber.", code: "exists" });
+    await upsertUserRecord({ phone: `91${last10}`, first_name: fn, last_name: ln, full_name: `${fn} ${ln}`.trim(), ...persona });
+    res.status(201).json({ success: true });
+  } catch (err) {
+    console.error("Admin add subscriber error:", err);
+    res.status(500).json({ error: "Could not add the subscriber." });
+  }
+});
+
+// Admin sets a subscriber's persona
+app.patch("/api/admin/users/:phone/persona", verifyAdminSession, async (req, res) => {
+  try {
+    if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
+    const user = await findUserByPhone(extractPhoneDigits(req.params.phone).slice(-10));
+    if (!user) return res.status(404).json({ error: "Nobody has this number." });
+    const persona = personaColumns(req.body, parseInterests(user.interests));
+    if (!persona) return res.status(400).json({ error: "Choose a persona." });
+    await upsertUserRecord({ phone: user.phone, ...persona });
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Admin set persona error:", err);
+    res.status(500).json({ error: "Could not change the persona." });
   }
 });
 

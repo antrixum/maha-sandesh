@@ -1,14 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useToast } from "../components/Toast";
 import { ApiError, request, type RequestOptions } from "../lib/api";
 import { readJson, writeJson } from "../lib/storage";
-import type { Choices } from "./choices";
 import { ConfirmDialog, type ConfirmRequest } from "./ConfirmDialog";
-import type { PendingSignup, PortalUser, Session } from "./types";
+import type { PortalUser, Session } from "./types";
 
 const SESSION_KEY = "ms_session";
-const SIGNUP_KEY = "ms_signup";
 
 interface PortalState {
   session: Session | null;
@@ -16,10 +14,6 @@ interface PortalState {
   updateUser: (u: PortalUser) => void;
   /** Ends the session and goes to the given page. */
   signOut: (to: string, message?: string) => void;
-  pending: PendingSignup | null;
-  setPending: (p: PendingSignup | null) => void;
-  /** Choices made during sign-up, kept if the person goes back to step 1. */
-  signupDraft: RefObject<Choices | null>;
   /** Where a page that needs a session sends people without one. */
   exitTo: (fallback: string) => string;
   /** A request that carries the session. A 401 signs the person out. */
@@ -43,10 +37,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { toast, toastNode } = useToast(4000);
   const [session, setSession] = useState<Session | null>(() => readJson<Session>(localStorage, SESSION_KEY));
-  const [pending, setPendingState] = useState<PendingSignup | null>(() => readJson<PendingSignup>(sessionStorage, SIGNUP_KEY));
   const [question, setQuestion] = useState<ConfirmRequest | null>(null);
   const sessionRef = useRef(session); // the latest session, for requests already under way
-  const signupDraft = useRef<Choices | null>(null);
   const exit = useRef<string | null>(null);
 
   useEffect(() => localStorage.removeItem("maha_gr_user"), []); // pre-redesign session (birth-year sign-in)
@@ -64,14 +56,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     if (sessionRef.current) saveSession({ ...sessionRef.current, user });
   }, [saveSession]);
 
-  const setPending = useCallback((p: PendingSignup | null) => {
-    writeJson(sessionStorage, SIGNUP_KEY, p);
-    setPendingState(p);
-  }, []);
-
   const signOut = useCallback((to: string, message?: string) => {
     exit.current = to;
-    signupDraft.current = null;
     saveSession(null);
     if (message) toast(message);
     navigate(to);
@@ -105,10 +91,10 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<PortalState>(() => ({
-    session, saveSession, updateUser, signOut, pending, setPending, signupDraft,
+    session, saveSession, updateUser, signOut,
     exitTo: (fallback) => exit.current ?? fallback,
     authed, refreshMe, toast, confirm,
-  }), [session, saveSession, updateUser, signOut, pending, setPending, authed, refreshMe, toast, confirm]);
+  }), [session, saveSession, updateUser, signOut, authed, refreshMe, toast, confirm]);
 
   return (
     <PortalContext value={value}>

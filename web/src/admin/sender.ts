@@ -77,8 +77,8 @@ export function senderView(wa: SenderStatus): SenderView {
   const down = DOWN.includes(codes.state);
   return {
     pill: down ? "Codes not working" : "Codes starting", tone: "warn",
-    text: `${alerts} Sign-in codes still use a linked phone, and ${down ? "none is linked, so nobody can sign up or sign in" : "it is starting"}.`,
-    banner: down ? { title: "Sign-in codes can't be sent.", text: `${alertsOff ? "Nobody" : "GR alerts still go out, but nobody"} can sign up or sign in until a phone is linked.`, link: true } : null,
+    text: `${alerts} Sign-in codes still use a linked phone, and ${down ? "none is linked, so nobody can sign in" : "it is starting"}.`,
+    banner: down ? { title: "Sign-in codes can't be sent.", text: `${alertsOff ? "Nobody" : "GR alerts still go out, but nobody"} can sign in until a phone is linked.`, link: true } : null,
   };
 }
 

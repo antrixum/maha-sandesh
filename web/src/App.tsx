@@ -2,7 +2,6 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { PortalLayout } from "./portal/PortalLayout";
 import { Chat } from "./portal/Chat";
-import { Alerts } from "./portal/Alerts";
 import { Latest } from "./portal/Latest";
 import { Choose } from "./portal/Choose";
 import { SignIn } from "./portal/SignIn";
@@ -24,7 +23,8 @@ export function App() {
           <Route index element={null} />
           <Route path="chat/:id?" element={null} />
         </Route>
-        <Route path="alerts" element={<Alerts />} />
+        {/* There is no sign-up: admins add people. Old links to it go to Settings, or sign-in. */}
+        <Route path="alerts" element={<Navigate to="/settings" replace />} />
         <Route path="latest" element={<Latest />} />
         <Route path="choose" element={<Choose />} />
         <Route path="sign-in" element={<SignIn />} />

@@ -24,16 +24,6 @@ export interface PortalUser {
 
 export interface Session { token: string; user: PortalUser }
 
-/** Sign-up details kept between step 1 and confirming the code. */
-export interface PendingSignup {
-  phone: string;
-  first_name: string;
-  last_name: string;
-  sent_to: string;
-  sent_at: number;
-  resend_in: number;
-}
-
 export interface Gr {
   code: string;
   title: string;

@@ -25,6 +25,7 @@ export interface RawUser {
   created_at?: string | null;
   updated_at?: string | null;
   messaging_consent_at?: string | null;
+  phone_verified_at?: string | null;
 }
 
 export interface Subscriber {
@@ -34,6 +35,8 @@ export interface Subscriber {
   presets: string[];
   roleText: string;
   active: boolean;
+  /** Has signed in by WhatsApp code at least once; no alerts go out before that. */
+  confirmed: boolean;
   pro: boolean;
   depts: number[];
   followsAll: boolean;
@@ -72,6 +75,7 @@ export function normalizeUser(u: RawUser): Subscriber {
     presets,
     roleText: presets.map((r) => ROLE_NAMES[r] ?? r).join(", "),
     active: u.is_active !== false,
+    confirmed: Boolean(u.phone_verified_at),
     pro: Number(u.pro_sub) === 1,
     depts: legacy.length ? legacy : depts,
     followsAll: u.role_preset === "ALL_RESOLUTIONS" || (!legacy.length && (depts.length === 0 || depts.length >= ALL_DEPTS_THRESHOLD)),

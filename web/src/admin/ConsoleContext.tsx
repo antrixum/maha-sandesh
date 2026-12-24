@@ -6,6 +6,8 @@ import { OFFLINE, SessionExpired, type AdminApi, type AdminSession } from "./ses
 import type { Health } from "./health";
 import { NO_SUBSCRIBER_FILTER, normalizeUser, type RawUser, type Subscriber, type SubscriberFilter } from "./users";
 import { useResource, type Resource } from "./useResource";
+import { ROLE_NAMES } from "../data/reference";
+import { choicesFromUser, freshChoices, toPreferences, withPersona } from "../portal/choices";
 
 export interface AdminGr {
   code: string;
@@ -34,6 +36,10 @@ interface ConsoleState {
   setSubscriberFilter: Dispatch<SetStateAction<SubscriberFilter>>;
   setActive: (u: Subscriber, active: boolean) => Promise<void>;
   setPro: (u: Subscriber, pro: boolean) => Promise<void>;
+  /** Throws if it could not be added, for the form to show why. */
+  addUser: (person: NewSubscriber) => Promise<void>;
+  /** Replaces the persona, with its departments and topics. */
+  setPersona: (u: Subscriber, role: string) => Promise<boolean>;
   /** True when the subscriber is gone. */
   deleteUser: (u: Subscriber) => Promise<boolean>;
   grs: Resource<GrList>;
@@ -48,6 +54,8 @@ interface ConsoleState {
   /** True when the job was started. */
   startJob: (name: JobName) => Promise<boolean>;
 }
+
+export interface NewSubscriber { phone: string; first_name: string; last_name: string; role: string }
 
 const ConsoleContext = createContext<ConsoleState | null>(null);
 
@@ -108,6 +116,23 @@ export function ConsoleProvider({ session, onExpired, toast, children }: {
     toast(pro ? `${u.name} now has Pro.` : `${u.name} is back on the free plan.`);
   }, [api, attempt, patchUsers, toast]);
 
+  const addUser = useCallback(async ({ role, ...person }: NewSubscriber) => {
+    await api("/api/admin/users", { method: "POST", body: { ...toPreferences(freshChoices(role)), ...person } });
+    toast(`${person.first_name} was added. Alerts start after their first sign-in.`);
+    reloadUsers();
+  }, [api, reloadUsers, toast]);
+
+  const setPersona = useCallback(async (u: Subscriber, role: string) => {
+    const now = choicesFromUser({
+      phone: u.p10, selected_presets: u.presets, preferred_departments: u.depts, preferred_intents: u.intents,
+      preferred_districts: u.districts, department_intents: u.deptIntents, exclude_amendments: u.skipAmendments,
+    });
+    if (!(await attempt("Could not change the persona", () => api(userPath(u, "/persona"), { method: "PATCH", body: toPreferences(withPersona(now, role)) })))) return false;
+    toast(`${u.name} is now: ${ROLE_NAMES[role] ?? role}.`);
+    reloadUsers();
+    return true;
+  }, [api, attempt, reloadUsers, toast]);
+
   const deleteUser = useCallback(async (u: Subscriber) => {
     if (!(await attempt("Could not delete", () => api(userPath(u), { method: "DELETE" })))) return false;
     patchUsers((list) => list.filter((x) => x.p10 !== u.p10));
@@ -152,9 +177,9 @@ export function ConsoleProvider({ session, onExpired, toast, children }: {
   }, [api, toast]);
 
   const value = useMemo<ConsoleState>(() => ({
-    api, toast, sender, users, ensureUsers, reloadUsers, subscriberFilter, setSubscriberFilter, setActive, setPro, deleteUser,
+    api, toast, sender, users, ensureUsers, reloadUsers, subscriberFilter, setSubscriberFilter, setActive, setPro, addUser, setPersona, deleteUser,
     grs, days, ensureGrs, reloadGrs, grFilter, setGrFilter, health, checkHealth, startJob,
-  }), [api, toast, sender, users, ensureUsers, reloadUsers, subscriberFilter, setActive, setPro, deleteUser,
+  }), [api, toast, sender, users, ensureUsers, reloadUsers, subscriberFilter, setActive, setPro, addUser, setPersona, deleteUser,
     grs, days, ensureGrs, reloadGrs, grFilter, health, checkHealth, startJob]);
 
   return <ConsoleContext value={value}>{children}</ConsoleContext>;

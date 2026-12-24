@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
-import { caller, freshSchema, skip, sql, startApi } from "./harness.mjs";
+import { addProfile, caller, freshSchema, skip, sql, startApi } from "./harness.mjs";
 
 let api;
 const asked = []; // bodies the stub knowledge service received
@@ -75,9 +75,8 @@ after(() => {
 let n = 0;
 async function newUser() {
   const phone = `98${String(76500000 + ++n).padStart(8, "0")}`;
-  const r = await call("POST", "/api/auth/signup-password", {
-    body: { phone, password: "chat-test-pass-1", first_name: "Chat", last_name: "Tester", messaging_consent: true }, ip: `10.9.${n}.1`,
-  });
+  await addProfile(phone, "chat-test-pass-1");
+  const r = await call("POST", "/api/auth/login-password", { body: { phone, password: "chat-test-pass-1" }, ip: `10.9.${n}.1` });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   return { phone, token: r.data.token };
 }

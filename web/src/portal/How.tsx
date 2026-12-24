@@ -7,7 +7,7 @@ const STEPS: readonly (readonly [title: string, what: string, example: string])[
   ["Your alerts are on", "Your profile is active and not paused. If you chose to skip corrigendums, typo fixes and date extensions stop here.", "An original GR, not a corrigendum, so it carries on."],
   ["Department", "A strict filter. A GR from a department you did not choose never reaches you, whatever else matches.", "Only people who chose Industry, Energy and Labour carry on."],
   ["Action type", "The kind of decision: funds, welfare, tenders, transfers and so on. If you narrowed a department to some action types, only those pass; otherwise your topics apply.", "Welfare and subsidies. People who chose only transfers for this department stop here."],
-  ["Who it is for", "Public schemes go to citizens; service rules and postings go to officials. Your role decides which you get.", "For citizens and workers, so officials-only profiles stop here."],
+  ["Who it is for", "Public schemes go to citizens; service rules and postings go to officials. Your persona, set by your administrator, decides which you get.", "For citizens and workers, so officials-only profiles stop here."],
   ["Place", "Statewide GRs reach everyone. A GR for one district or division reaches only people who chose it.", "Pune district only, so it reaches people who chose Pune."],
 ];
 
@@ -70,7 +70,7 @@ export function How() {
         </ul>
         <div className="actions">
           {session ? <Link className="btn btn-primary" to="/settings">Change my alerts</Link>
-            : <><Link className="btn btn-primary" to="/alerts">Create an alert profile</Link><Link className="btn" to="/sign-in">Sign in to change yours</Link></>}
+            : <Link className="btn btn-primary" to="/sign-in">Sign in to change yours</Link>}
         </div>
       </section>
     </div>

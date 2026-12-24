@@ -12,6 +12,9 @@ import type { CodeSent, Session } from "./types";
 interface Sent { phone: string; to: string; readyAt: number }
 type Mode = "code" | "password" | "reset";
 
+/** There is no sign-up. */
+const NOT_REGISTERED = "Not registered yet? Ask your administrator to add your number.";
+
 /** Pages that sign-in may return to. */
 export const SIGN_IN_RETURN = /^\/(chat(\/[0-9a-f-]{36})?|latest|translate|how|settings)?$/;
 
@@ -88,7 +91,7 @@ function PasswordStep({ phone, setPhone, onMode }: { phone: string; setPhone: (v
       </form>
       <p className="small muted" style={{ margin: 0 }}>
         <button className="link-btn" type="button" onClick={() => onMode("reset")}>Forgot password?</button>{" · "}
-        Not registered yet? <Link to="/alerts">Create a profile</Link>
+        {NOT_REGISTERED}
       </p>
     </section>
   );
@@ -114,7 +117,6 @@ function PhoneStep({ phone, setPhone, reset, autoFocus, onSent, onLocked, onMode
       const data = err instanceof ApiError ? err.data : {};
       if (data.code === "locked") onLocked(data.locked_until);
       else if (data.code === "too_soon") onSent({ phone, to: mask(phone), readyAt: readyIn(data.resend_in) });
-      else if (data.code === "not_found") setError(<>No alert profile uses this number. <Link to="/alerts">Create one</Link>.</>);
       else setError(errorText(err));
     } finally {
       setBusy(false);
@@ -139,7 +141,8 @@ function PhoneStep({ phone, setPhone, reset, autoFocus, onSent, onLocked, onMode
       </form>
       <p className="small muted" style={{ margin: 0 }}>{reset
         ? <button className="link-btn" type="button" onClick={() => onMode("password")}>Back to sign in with password</button>
-        : <>Not registered yet? <Link to="/alerts">Create an alert profile</Link></>}</p>
+        : NOT_REGISTERED}</p>
+      <p className="tiny muted" style={{ margin: 0 }}>By signing in you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>, and to receive Government Resolution alerts, account notifications and verification codes from MahaSandesh by SMS and WhatsApp at this number. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help.</p>
     </section>
   );
 }

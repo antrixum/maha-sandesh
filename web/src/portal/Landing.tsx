@@ -19,16 +19,16 @@ interface Stats { grs: number; grs_this_week: number; departments: number; docum
 // Every word on the page, in both languages.
 const TEXT = {
   en: {
-    tag: "Free · English and मराठी",
+    tag: "English and मराठी",
     h1: "Ask anything about Maharashtra government decisions",
     lead: "Answers written only from official documents: Government Resolutions, Acts, and Pune Municipal Corporation's circulars, charters and reports. Every statement shows its document and page. Ask in English or Marathi.",
     label: "Your question or a GR number", placeholder: "Type your question, or a GR number", ask: "Ask",
     tryLabel: "Try a real question:",
-    note: "Free with your mobile number: we send a code on WhatsApp, no app to install. Know the GR number? Type it to open the GR, no sign-in needed.",
+    note: "For registered users: sign in with a code on WhatsApp, no app to install. Know the GR number? Type it to open the GR, no sign-in needed.",
     figures: ["new GRs in the last 7 days", "government departments covered", "documents the chat can cite"],
     figuresLabel: "MahaSandesh in figures",
     whoEyebrow: "Who it's for", whoTitle: "Alerts set up for your work",
-    whoLead: "Pick yours: your alerts start with the departments and topics that matter to it. You can change everything afterwards.",
+    whoLead: "Your administrator adds you with one of these personas, so your alerts start with the departments and topics that matter to it.",
     perWeek: (n: string) => `about ${n} GRs a week`,
     howEyebrow: "How an answer is made", howTitle: "From your question to the paragraph that answers it",
     steps: [
@@ -38,23 +38,23 @@ const TEXT = {
       ["Every statement is checked", "Each one is checked against the passage it cites. Anything not supported is left out."],
     ],
     moreEyebrow: "More than answers", moreTitle: "Never miss a GR that concerns you",
-    alertsTitle: "GR alerts on WhatsApp", alertsText: "Choose your work, departments and district. When a matching GR is published, you get a short summary and the PDF the same day.", alertsBtn: "Get free alerts",
+    alertsTitle: "GR alerts on WhatsApp", alertsText: "Follow the departments and district that matter to your work. When a matching GR is published, you get a short summary and the PDF the same day.",
     trTitle: "Read any GR in English", trText: "Most GRs are only in Marathi. Open one in English, laid out like the original, with official terms kept consistent.", trBtn: "Translate a GR",
     recent: "Published recently", recentEmpty: "The latest GRs appear here.", recentAll: "See all latest GRs",
-    finalTitle: "Ask your first question", finalText: "Free with your mobile number. Answers you can check, from the documents themselves.",
-    signIn: "Sign in to ask", getAlerts: "Get WhatsApp alerts",
+    finalTitle: "Ask your first question", finalText: "Answers you can check, from the documents themselves.",
+    signIn: "Sign in to ask",
   },
   mr: {
-    tag: "मोफत · मराठी आणि English",
+    tag: "मराठी आणि English",
     h1: "महाराष्ट्र शासनाच्या निर्णयांबद्दल काहीही विचारा",
     lead: "उत्तरे फक्त अधिकृत दस्तऐवजांमधूनच लिहिली जातात: शासन निर्णय, कायदे, आणि पुणे महानगरपालिकेची परिपत्रके, नागरिकांची सनद व अहवाल. प्रत्येक विधानासोबत त्याचा दस्तऐवज व पान दिले जाते. मराठी किंवा इंग्रजीत विचारा.",
     label: "तुमचा प्रश्न किंवा शासन निर्णय क्रमांक", placeholder: "तुमचा प्रश्न किंवा शासन निर्णय क्रमांक लिहा", ask: "विचारा",
     tryLabel: "हे खरे प्रश्न विचारून पाहा:",
-    note: "मोबाईल क्रमांकाने मोफत: आम्ही WhatsApp वर कोड पाठवतो, कोणतेही ॲप लागत नाही. शासन निर्णय क्रमांक माहीत आहे? तो लिहा, साइन इन न करता शासन निर्णय उघडेल.",
+    note: "नोंदणीकृत वापरकर्त्यांसाठी: WhatsApp वरील कोडने साइन इन करा, कोणतेही ॲप लागत नाही. शासन निर्णय क्रमांक माहीत आहे? तो लिहा, साइन इन न करता शासन निर्णय उघडेल.",
     figures: ["गेल्या ७ दिवसांतील नवीन शासन निर्णय", "शासकीय विभाग", "चॅट संदर्भ देऊ शकेल असे दस्तऐवज"],
     figuresLabel: "महासंदेश आकडेवारी",
     whoEyebrow: "कोणासाठी", whoTitle: "तुमच्या कामानुसार सूचना",
-    whoLead: "तुमचे काम निवडा: त्याच्याशी संबंधित विभाग आणि विषयांनुसार तुमच्या सूचना सुरू होतील. नंतर सर्व काही बदलता येते.",
+    whoLead: "प्रशासक तुम्हाला यांपैकी एका प्रकारात जोडतात, त्यामुळे तुमच्या कामाशी संबंधित विभाग आणि विषयांनुसार सूचना सुरू होतात.",
     perWeek: (n: string) => `आठवड्याला सुमारे ${n} शासन निर्णय`,
     howEyebrow: "उत्तर कसे तयार होते", howTitle: "तुमच्या प्रश्नापासून त्याचे उत्तर असलेल्या परिच्छेदापर्यंत",
     steps: [
@@ -64,11 +64,11 @@ const TEXT = {
       ["प्रत्येक विधान तपासले जाते", "प्रत्येक विधान त्याच्या संदर्भ परिच्छेदाशी तपासले जाते. आधार नसलेले काहीही वगळले जाते."],
     ],
     moreEyebrow: "उत्तरांपलीकडे", moreTitle: "तुमच्याशी संबंधित एकही शासन निर्णय चुकवू नका",
-    alertsTitle: "WhatsApp वर शासन निर्णयांच्या सूचना", alertsText: "तुमचे काम, विभाग आणि जिल्हा निवडा. जुळणारा शासन निर्णय प्रसिद्ध होताच त्याच दिवशी तुम्हाला थोडक्यात सारांश आणि PDF मिळेल.", alertsBtn: "मोफत सूचना मिळवा",
+    alertsTitle: "WhatsApp वर शासन निर्णयांच्या सूचना", alertsText: "तुमच्या कामाशी संबंधित विभाग आणि जिल्हा निवडा. जुळणारा शासन निर्णय प्रसिद्ध होताच त्याच दिवशी तुम्हाला थोडक्यात सारांश आणि PDF मिळेल.",
     trTitle: "कोणताही शासन निर्णय इंग्रजीत वाचा", trText: "बहुतेक शासन निर्णय फक्त मराठीत असतात. मूळ मांडणीसह, अधिकृत संज्ञा कायम ठेवून तो इंग्रजीत उघडा.", trBtn: "शासन निर्णयाचे भाषांतर",
     recent: "नुकतेच प्रसिद्ध", recentEmpty: "नवीन शासन निर्णय येथे दिसतील.", recentAll: "सर्व नवीन शासन निर्णय पाहा",
-    finalTitle: "तुमचा पहिला प्रश्न विचारा", finalText: "मोबाईल क्रमांकाने मोफत. तपासता येणारी उत्तरे, थेट दस्तऐवजांमधून.",
-    signIn: "साइन इन करून विचारा", getAlerts: "WhatsApp सूचना मिळवा",
+    finalTitle: "तुमचा पहिला प्रश्न विचारा", finalText: "तपासता येणारी उत्तरे, थेट दस्तऐवजांमधून.",
+    signIn: "साइन इन करून विचारा",
   },
 } as const;
 type Words = (typeof TEXT)[Lang];
@@ -253,12 +253,12 @@ function Who({ t, lang }: { t: Words; lang: Lang }) {
           const role = ROLE_BY_ID[w.role];
           return (
             <li key={w.role}>
-              <Link className="who-card" to={`/alerts?role=${w.role}`}>
+              <div className="who-card">
                 <span className="tile"><Icon name={w.icon} size={20} /></span>
                 <strong>{w[lang]}</strong>
                 {role && <span className="small">{lang === "mr" ? w.descMr : role.desc}</span>}
                 {role && <span className="tiny who-est">{t.perWeek(role.est)}</span>}
-              </Link>
+              </div>
             </li>
           );
         })}
@@ -311,7 +311,6 @@ function Features({ t, lang }: { t: Words; lang: Lang }) {
           <ArtWhatsApp />
           <h3>{t.alertsTitle}</h3>
           <p>{t.alertsText}</p>
-          <Link className="btn btn-primary" to="/alerts"><Icon name="bell" />{t.alertsBtn}</Link>
         </article>
         <article className="panel feature">
           <ArtTranslate />
@@ -350,7 +349,6 @@ function FinalCall({ t }: { t: Words }) {
       </div>
       <div className="row-wrap gap-8">
         <Link className="btn btn-lg btn-light" to="/sign-in?next=/"><Icon name="login" />{t.signIn}</Link>
-        <Link className="btn btn-lg btn-ghost-light" to="/alerts"><Icon name="bell" />{t.getAlerts}</Link>
       </div>
     </section>
   );

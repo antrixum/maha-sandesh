@@ -60,10 +60,7 @@ function Header() {
       </nav>
       <div className="header-end">
         {session ? <AccountMenu /> : (
-          <>
-            {pathname !== "/alerts" && <Link className="btn btn-primary header-cta" to="/alerts" aria-label="Get WhatsApp alerts"><Icon name="bell" /><span className="header-cta-text">Get WhatsApp alerts</span></Link>}
-            <Link className="btn" to={SIGN_IN_RETURN.test(pathname) ? `/sign-in?next=${encodeURIComponent(pathname)}` : "/sign-in"}><Icon name="login" />Sign in</Link>
-          </>
+          <Link className="btn" to={SIGN_IN_RETURN.test(pathname) ? `/sign-in?next=${encodeURIComponent(pathname)}` : "/sign-in"}><Icon name="login" />Sign in</Link>
         )}
       </div>
     </header>

@@ -8,6 +8,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { addProfile } from "./harness.mjs";
 
 const DB = process.env.TEST_DATABASE_URL;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +42,7 @@ before(async () => {
     env: {
       ...process.env, PORT: String(port), DATABASE_URL: DB, SERVE_FRONTENDS: "false",
       WORKER_URL: `http://127.0.0.1:${worker.address().port}`, WORKER_API_KEY: "test", USER_SESSION_SECRET: "test-secret",
+      ADMIN_USER: "admin", ADMIN_PASS: "admin-test-pass",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -67,49 +69,81 @@ async function call(method, url, { body, token, ip } = {}) {
   const res = await fetch(base + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
-const signup = (phone, password, ip) => call("POST", "/api/auth/signup-password", {
-  body: { phone, password, first_name: "Test", last_name: "User", messaging_consent: true }, ip,
-});
+// A profile with an unconfirmed number and a password, signed in.
+async function signup(phone, password) {
+  await addProfile(phone, password);
+  return login(phone, password);
+}
+let adminToken;
+async function admin(method, url, body) {
+  adminToken ??= (await call("POST", "/api/admin/login", { body: { username: "admin", password: "admin-test-pass" } })).data.token;
+  return call(method, url, { body, token: adminToken });
+}
+const OFFICIAL = { role_preset: "BUREAUCRACY_OFFICIALS", preferred_departments: [7, 5], preferred_intents: ["TRANSFER_AND_POSTING"],
+  preferred_audiences: ["BUREAUCRACY_OFFICIALS"], preferred_beneficiaries: ["GOVT_EMPLOYEES"], department_intents: {} };
+const VENDOR = { role_preset: "COMMERCIAL_VENDOR", preferred_departments: [18], preferred_intents: ["TENDER_AND_PROCUREMENT"],
+  preferred_audiences: ["COMMERCIAL_VENDOR"], preferred_beneficiaries: [], department_intents: {} };
 const login = (phone, password, ip) => call("POST", "/api/auth/login-password", { body: { phone, password }, ip });
 const me = (token) => call("GET", "/api/me", { token });
-async function codeFor(phone, purpose = "login", extra = {}) {
-  const r = await call("POST", "/api/auth/request-code", { body: { phone, purpose, ...extra } });
+async function codeFor(phone) {
+  const r = await call("POST", "/api/auth/request-code", { body: { phone } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   return codes.get(`91${phone}`);
 }
 
-test("sign up with a password, sign out, sign in with no code", { skip }, async () => {
-  const s = await signup("9000000001", "first pass 1");
-  assert.equal(s.status, 200, JSON.stringify(s.data));
-  assert.equal(s.data.user.has_password, true);
-  assert.equal(s.data.user.phone_verified, false, "not confirmed: no alerts yet");
-  assert.equal((await me(s.data.token)).status, 200);
-
-  const l = await login("9000000001", "first pass 1");
-  assert.equal(l.status, 200);
-  assert.equal((await me(l.data.token)).status, 200);
+test("nobody can sign up: only an admin adds people", { skip }, async () => {
+  const person = { phone: "9000000001", first_name: "Asha", last_name: "Patil" };
+  assert.equal((await call("POST", "/api/auth/signup-password", { body: { ...person, password: "first pass 1", messaging_consent: true } })).status, 404);
+  const code = await call("POST", "/api/auth/request-code", { body: { ...person, purpose: "signup", messaging_consent: true } });
+  assert.equal(code.status, 404);
+  assert.equal(code.data.code, "not_found");
   assert.equal(codes.has("919000000001"), false, "no code was sent");
+  assert.equal((await call("POST", "/api/admin/users", { body: { ...person, ...OFFICIAL } })).status, 401, "needs an admin");
+
+  assert.equal((await admin("POST", "/api/admin/users", { ...person, ...OFFICIAL, role_preset: "SUPERUSER" })).status, 400);
+  assert.equal((await admin("POST", "/api/admin/users", { ...person, ...OFFICIAL, phone: "12345" })).status, 400);
+  assert.equal((await admin("POST", "/api/admin/users", { ...person, ...OFFICIAL })).status, 201);
+  assert.equal((await admin("POST", "/api/admin/users", { ...person, ...OFFICIAL })).status, 409);
+  assert.equal(codes.has("919000000001"), false, "adding someone sends them nothing");
+
+  const v = await call("POST", "/api/auth/verify-code", { body: { phone: person.phone, code: await codeFor(person.phone) } });
+  assert.equal(v.status, 200, JSON.stringify(v.data));
+  assert.equal(v.data.user.role_preset, "BUREAUCRACY_OFFICIALS");
+  assert.equal(v.data.user.phone_verified, true);
+  assert.ok(v.data.user.messaging_consent_at, "consent is recorded at the first sign-in");
 });
 
-test("taking over a number that has a profile is refused", { skip }, async () => {
-  // A profile made by WhatsApp code, with no password.
-  const code = await codeFor("9000000002", "signup", { first_name: "Owner", messaging_consent: true });
-  const v = await call("POST", "/api/auth/verify-code", { body: { phone: "9000000002", code } });
-  assert.equal(v.status, 200);
-  assert.equal(v.data.user.phone_verified, true);
+test("a subscriber can change departments but not the persona; an admin can", { skip }, async () => {
+  const phone = "9000000002";
+  await admin("POST", "/api/admin/users", { phone, first_name: "Ravi", ...OFFICIAL });
+  const { data: { token } } = await call("POST", "/api/auth/verify-code", { body: { phone, code: await codeFor(phone) } });
+  const saved = await call("POST", "/api/preferences", { token, body: { ...VENDOR, pro_sub: 1, interests: { selected_presets: ["COMMERCIAL_VENDOR"], pro_sub: 1 } } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data.user.preferred_departments, [18]);
+  assert.equal(saved.data.user.role_preset, "BUREAUCRACY_OFFICIALS");
+  assert.deepEqual(saved.data.user.selected_presets, ["BUREAUCRACY_OFFICIALS"]);
+  assert.deepEqual(saved.data.user.preferred_audiences, ["BUREAUCRACY_OFFICIALS"]);
+  assert.deepEqual(saved.data.user.preferred_beneficiaries, ["GOVT_EMPLOYEES"]);
+  assert.equal(saved.data.user.pro_sub, null);
 
-  const s = await signup("9000000002", "attacker pass");
-  assert.equal(s.status, 409);
-  assert.equal(s.data.code, "exists");
-  const l = await login("9000000002", "attacker pass");
-  assert.equal(l.status, 401);
-  assert.equal(l.data.error, (await login("9000009999", "attacker pass")).data.error, "same answer as a number with no profile");
+  assert.equal((await call("PATCH", `/api/admin/users/${phone}/persona`, { token, body: VENDOR })).status, 403, "not with a subscriber's session");
+  assert.equal((await admin("PATCH", `/api/admin/users/${phone}/persona`, VENDOR)).status, 200);
+  const after = (await me(token)).data.user;
+  assert.equal(after.role_preset, "COMMERCIAL_VENDOR");
+  assert.deepEqual(after.selected_presets, ["COMMERCIAL_VENDOR"]);
+  assert.deepEqual(after.preferred_audiences, ["COMMERCIAL_VENDOR"]);
+  assert.equal(after.first_name, "Ravi");
+});
 
-  // The owner, signed in by code, can add a password.
-  const p = await call("POST", "/api/me/password", { token: v.data.token, body: { password: "owner pass 1" } });
-  assert.equal(p.status, 200);
-  assert.equal(p.data.user.has_password, true);
-  assert.equal((await login("9000000002", "owner pass 1")).status, 200);
+test("removing a subscriber ends their access, and their session can't bring them back", { skip }, async () => {
+  const phone = "9000000010";
+  await admin("POST", "/api/admin/users", { phone, first_name: "Meera", ...OFFICIAL });
+  const { data: { token } } = await call("POST", "/api/auth/verify-code", { body: { phone, code: await codeFor(phone) } });
+  assert.equal((await me(token)).status, 200);
+  assert.equal((await admin("DELETE", `/api/admin/users/${phone}`)).status, 200);
+  assert.equal((await me(token)).status, 401);
+  assert.equal((await call("POST", "/api/preferences", { token, body: { is_active: true } })).status, 401);
+  assert.equal((await call("POST", "/api/auth/request-code", { body: { phone } })).status, 404);
 });
 
 test("five wrong passwords lock the number, registered or not, and say nothing more", { skip }, async () => {
@@ -185,10 +219,4 @@ test("after taking a number back, the owner can add a password", { skip }, async
   const p = await call("POST", "/api/me/password", { token: v.data.token, body: { password: "owner 12345" } });
   assert.equal(p.status, 200, "confirmed now, so a first password is allowed");
   assert.equal((await me(s.data.token)).status, 401);
-});
-
-test("one address can make only 5 password profiles an hour", { skip }, async () => {
-  for (let i = 0; i < 5; i++) assert.equal((await signup(`90000001${i}0`, "bulk pass 1", "10.9.9.9")).status, 200);
-  const sixth = await signup("9000000160", "bulk pass 1", "10.9.9.9");
-  assert.equal(sixth.status, 429);
 });

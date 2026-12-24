@@ -1,6 +1,6 @@
 // Every portal page, signed out and signed in, in a real browser (Playwright's Chromium) against the
 // built app (web/dist) and a fake API. It checks what each kind of visitor is offered: a signed-in
-// person is never shown the sign-up form, a signed-out one is asked to sign in where needed, the
+// person is never asked to sign in, a signed-out one is where needed, nobody is offered a sign-up, the
 // nav works from every page, and no page throws. Run: npm run build && npm test
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -66,13 +66,13 @@ async function open(page, address) {
 }
 
 const PAGES = ["/", "/chat", "/alerts", "/latest", "/how", "/translate", "/sign-in", "/settings", "/my-alerts", "/choose"];
-const SIGN_UP = /Create your alert profile|Create a free profile|Sign in to ask/;
+const SIGN_UP = /Create (your|an) alert profile|Create a (free )?profile|Create one|Get free alerts|Get WhatsApp alerts/;
 
-test("signed out: asked to sign in or sign up, never shown someone's alerts", async () => {
+test("signed out: asked to sign in, never offered a sign-up, never shown someone's alerts", async () => {
   const { page, errors, close } = await visitor(false);
   const seen = {};
   for (const address of PAGES) seen[address] = await open(page, address);
-  assert.match(seen["/"].text, /Ask anything about Maharashtra government decisions[\s\S]*How an answer is made[\s\S]*Sign in to ask/);
+  assert.match(seen["/"].text, /Ask anything about Maharashtra government decisions[\s\S]*How an answer is made[\s\S]*Sign in to ask/i);
   // A question typed on the landing page goes to sign-in and waits there for the chat.
   await open(page, "/");
   await page.fill("#landing-q", "Which GRs this month sanction funds for school buildings?");
@@ -91,24 +91,21 @@ test("signed out: asked to sign in or sign up, never shown someone's alerts", as
   await open(page, "/");
   assert.match(await page.locator("main").first().innerText(), /काहीही विचारा/, "the language is remembered");
   await page.getByRole("button", { name: "English" }).click();
-  // "Who it's for" starts the sign-up with that role.
-  await page.locator('a[href="/alerts?role=STUDENTS_EDUCATION"]').click();
-  await page.waitForURL((u) => u.pathname === "/alerts");
-  assert.match(await page.locator("main").first().innerText(), /what matters to a student or teacher/);
-  assert.match(seen["/alerts"].text, /Create your alert profile/);
+  // There is no sign-up: admins add people.
+  assert.equal(await page.locator('a[href^="/alerts"]').count(), 0);
+  assert.equal(seen["/alerts"].path, "/sign-in");
+  assert.match(seen["/sign-in"].text, /Ask your administrator to add your number[\s\S]*By signing in you agree/);
   assert.equal(seen["/settings"].path, "/sign-in");
   assert.equal(seen["/my-alerts"].path, "/sign-in", "the old address still works");
-  assert.match(seen["/latest"].text, /Get free alerts/);
-  assert.doesNotMatch(seen["/latest"].text, /Create your alert profile/, "Latest GRs is the list, not the sign-up page");
-  assert.doesNotMatch(seen["/alerts"].text, /Show more GRs|Subject/, "WhatsApp alerts is the sign-up page, not the GR list");
   await open(page, "/latest");
   const header = await page.locator("header").innerText();
-  assert.match(header, /Get WhatsApp alerts/);
   assert.match(header, /Sign in/);
   assert.equal(await page.locator(".account-btn").count(), 0);
-  assert.equal(seen["/choose"].path, "/alerts");
-  assert.match(seen["/how"].text, /Create an alert profile/);
-  for (const [address, { text }] of Object.entries(seen)) assert.doesNotMatch(text, /Pause alerts|Delete my profile/, address);
+  assert.equal(seen["/choose"].path, "/sign-in");
+  for (const [address, { text }] of Object.entries(seen)) {
+    assert.doesNotMatch(text, /Pause alerts|Delete my profile/, address);
+    assert.doesNotMatch(text, SIGN_UP, address);
+  }
   assert.deepEqual(errors, []);
   await close();
 });
@@ -118,12 +115,14 @@ test("signed in: no page offers the sign-up form", async () => {
   for (const address of PAGES) {
     const { path: landed, text } = await open(page, address);
     assert.doesNotMatch(text, SIGN_UP, `${address} (landed on ${landed}) offers sign-up to a signed-in person`);
-    assert.equal(await page.locator("#su-phone").count(), 0, `${address} shows the sign-up form`);
     const header = await page.locator("header").innerText();
     assert.match(header, /Asha/, address);
     assert.doesNotMatch(header, /Get WhatsApp alerts|Sign in/, `${address}: the header offers sign-up or sign-in`);
   }
-  // WhatsApp alerts is sign-up only: a signed-in person goes to their Settings.
+  // The persona is shown but only admins change it.
+  assert.match((await open(page, "/choose")).text, /Your persona is Citizen or farmer/);
+  assert.doesNotMatch((await open(page, "/choose")).text, /What best describes you/);
+  assert.match((await open(page, "/settings")).text, /Citizen or farmer \(set by your administrator\)/);
   assert.equal((await open(page, "/alerts")).path, "/settings");
   assert.equal((await open(page, "/my-alerts")).path, "/settings");
   assert.match((await open(page, "/settings")).text, /Settings[\s\S]*Pause alerts[\s\S]*Your choices/);

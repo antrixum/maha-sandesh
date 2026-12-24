@@ -62,10 +62,20 @@ export function choicesFromUser(u: PortalUser): Choices {
   };
 }
 
-/** Choices to start editing from: a profile with no departments gets the default set. */
+/** Choices to start editing from: a profile with no departments gets its persona's. */
 export function editableChoices(u: PortalUser): Choices {
   const s = choicesFromUser(u);
-  return s.depts.length ? s : { ...freshChoices(), districts: s.districts, skip: s.skip };
+  return s.depts.length ? s : { ...freshChoices(s.roles[0]), roles: s.roles, districts: s.districts, skip: s.skip };
+}
+
+/** The choices with another persona (admins only): what the old one added goes, the person's own additions stay. */
+export function withPersona(s: Choices, id: string): Choices {
+  return { ...addRole(s.roles.reduce(removeRole, s), id), roles: [id] };
+}
+
+/** "Government official", or several for a profile from before admins set the persona. */
+export function personaText(s: Choices): string {
+  return s.roles.map((id) => ROLE_BY_ID[id]?.name).filter((n) => n !== undefined).join(", ") || "Custom selection";
 }
 
 /** The department's own list of action types, or null when it follows the topics. */
@@ -87,7 +97,7 @@ export function estimate(s: Choices): { lo: number; hi: number; band: 1 | 2 | 3 
   return { lo, hi, band: hi <= 8 ? 1 : hi <= 18 ? 2 : 3 };
 }
 
-/** Body of POST /api/preferences. */
+/** Body of POST /api/preferences, and of the admin calls that set a persona. The first ignores the persona. */
 export function toPreferences(s: Choices) {
   const roles = s.roles.map((id) => ROLE_BY_ID[id] ?? LEGACY_ROLES[id]).filter((r) => r !== undefined);
   const department_intents: Record<string, string[]> = {};
