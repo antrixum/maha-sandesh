@@ -65,6 +65,20 @@ Agreed 23 Dec 2026. The demo is Ask only, for Pune (PMC). Existing GRs stay, and
   Done when: right document in the top 5 for at least 27 of 30, every citation real, 10 of 10 refused.
 - [ ] **Gate M2**: you accept it for the demo.
 
+## WhatsApp alerts: personas and matching (paused 24 Dec 2026)
+
+Measured on the 580 real GRs of 7-20 Dec 2026, no district chosen, alerts a week: Citizen 2.5 before, 85 with AL.1 alone; Contractor 1.5 and 29.5; Banking 36.5 and 36.5; Official 10 and 12.5; Consultant 8 and 9.5; Student 0 and 9. The department list for five personas is live (`9757dd6`), but changes little until AL.1 is.
+
+- [ ] **AL.1 Matching fix**: one set of group names for the classifier and the personas, "not applicable" means everyone, and funding GRs reach whoever picked "Funds and budgets". *Built, matcher checks pass; on the local branch `alerts-matching-wip`, not pushed. Do not put it live before AL.2 and AL.3.*
+- [ ] **AL.2 Combine similar GRs** of one department on one day into one message. May need a new WhatsApp template, approved by WhatsApp. Estimate with AL.1: Citizen 51.5, Contractor 20, Banking 9 a week.
+- [ ] **AL.3 Citizen's starting departments**: take out Disability Welfare and Cultural Affairs (people can still add them). With AL.1 and AL.2: about 18.5 a week, 7 on the busiest day. *You: decide whether disability welfare gets its own persona.*
+- [ ] **AL.4 Correct the alerts-a-week figures** on the website (`est` in `web/src/data/reference.ts`, and `estimate()` in `choices.ts`), which are made up and mostly too low.
+  Done when: AL.1-AL.4 are measured again on recent GRs and you accept the numbers; then they go live together.
+- [ ] **AL.5 The existing subscriber** has a Citizen persona but no saved departments or topics, so gets every GR. Give them the persona's choices, once AL.1-AL.4 are live. Also decide whether an empty profile should mean "everything".
+- [ ] **AL.6 Save each new GR's labels** (topic, audience, groups), so volumes and missed alerts can be checked without paying to classify again.
+- [ ] **AL.7 PMC alerts, only when wanted**: PMC departments and the 15 stored subjects as a separate choice, not mixed into the 11 State topics. Today PMC documents send no alerts.
+- [ ] *You:* check the consent wording at sign-in, the Marathi on the landing page, and whether Twilio needs the new opt-in description; decide whether subscribers may keep changing departments and topics.
+
 ## Priority 2: National evidence
 - [ ] **M.12 Record the replies** to the M.00 letters; load only what is allowed.
 - [ ] **M.13 NITI division reports**: those relevant to city departments first, then monthly.
