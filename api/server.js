@@ -994,15 +994,17 @@ const TRANSLATOR_TIMEOUT_MS = Number(process.env.TRANSLATOR_TIMEOUT_MS) || 10 * 
 const SAMPLE_GR_CODE = "202608071854394103";
 const SAMPLE_TRANSLATED_PDF = "authentic_translated_gr.pdf";
 
-// Low-level request to the translator. Resolves with the raw IncomingMessage.
-function translatorRequest(method, pathname, payload) {
+// Low-level request to the translator (payload: an object sent as JSON, or a Buffer sent as it is).
+// Resolves with the raw IncomingMessage.
+function translatorRequest(method, pathname, payload, extraHeaders) {
   return new Promise((resolve, reject) => {
     const url = new URL(TRANSLATOR_URL + pathname);
     const client = url.protocol === "https:" ? https : http;
-    const body = payload === undefined ? null : Buffer.from(JSON.stringify(payload));
-    const headers = {};
+    const isFile = Buffer.isBuffer(payload);
+    const body = payload === undefined ? null : isFile ? payload : Buffer.from(JSON.stringify(payload));
+    const headers = { ...extraHeaders };
     if (body) {
-      headers["Content-Type"] = "application/json";
+      headers["Content-Type"] = isFile ? "application/octet-stream" : "application/json";
       headers["Content-Length"] = body.length;
     }
     if (TRANSLATOR_API_KEY) headers["X-Translator-Key"] = TRANSLATOR_API_KEY;
@@ -1015,8 +1017,8 @@ function translatorRequest(method, pathname, payload) {
   });
 }
 
-async function translatorJson(method, pathname, payload) {
-  const upstream = await translatorRequest(method, pathname, payload);
+async function translatorJson(method, pathname, payload, extraHeaders) {
+  const upstream = await translatorRequest(method, pathname, payload, extraHeaders);
   const chunks = [];
   for await (const chunk of upstream) chunks.push(chunk);
   const text = Buffer.concat(chunks).toString("utf8");
@@ -1026,9 +1028,13 @@ async function translatorJson(method, pathname, payload) {
 }
 
 // Stream a translator output file to the client.
-async function pipeTranslatorFile(name, res, contentDisposition) {
+function pipeTranslatorFile(name, res, contentDisposition) {
+  return pipeTranslator(`/files/${encodeURIComponent(name)}`, res, { contentDisposition });
+}
+
+async function pipeTranslator(pathname, res, { contentDisposition, headers } = {}) {
   try {
-    const upstream = await translatorRequest("GET", `/files/${encodeURIComponent(name)}`);
+    const upstream = await translatorRequest("GET", pathname, undefined, headers);
     res.status(upstream.statusCode || 502);
     for (const h of ["content-type", "content-length", "cache-control"]) {
       if (upstream.headers[h]) res.setHeader(h, upstream.headers[h]);
@@ -1364,6 +1370,62 @@ app.post("/api/translation/process", async (req, res) => {
     const reason = err.message || err.code || "unknown error";
     console.error("Translation processing error:", reason);
     res.status(502).json({ error: "Translator service unavailable: " + reason });
+  }
+});
+
+// 3b. Someone's own document (translator/documents.py): signed-in people only, and only the
+// person who uploaded it can see it. It is translated in the background; the page asks how far it is.
+const DOCUMENT_MAX_MB = 20;
+const readDocument = express.raw({ type: () => true, limit: `${DOCUMENT_MAX_MB}mb` });
+
+function documentBody(req, res, next) {
+  readDocument(req, res, (err) => {
+    if (!err) return next();
+    if (err.type === "entity.too.large") return res.status(413).json({ error: `The file is larger than ${DOCUMENT_MAX_MB} MB.` });
+    res.status(400).json({ error: "The upload was interrupted. Please try again." });
+  });
+}
+
+async function documentOwner(req) {
+  const user = await findUserByPhone(extractPhoneDigits(req.userPhone).slice(-10));
+  if (!user) throw new Error("no profile for this session");
+  return { "X-Owner": String(user.id) };
+}
+
+async function answerDocument(res, call) {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const { status, data } = await call();
+    // The translator's 401 is about our key, not about the person's session.
+    if (status === 401 || status >= 500) {
+      console.error("Document translation error:", status, data.error || "");
+      return res.status(502).json({ error: "The translator is not available right now. Please try again in a few minutes." });
+    }
+    res.status(status).json(data);
+  } catch (err) {
+    console.error("Document translation error:", err.message || err.code || err);
+    res.status(502).json({ error: "The translator is not available right now. Please try again in a few minutes." });
+  }
+}
+
+app.post("/api/translation/documents", requireUser, documentBody, (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "Choose a file to translate." });
+  return answerDocument(res, async () => translatorJson("POST", "/documents", req.body, {
+    ...await documentOwner(req),
+    // URI-encoded by the page; anything else is dropped, so it is always a valid header.
+    "X-File-Name": String(req.get("X-File-Name") || "").replace(/[^\w.~!*'()%-]/g, "").slice(0, 3000),
+  }));
+});
+
+app.get(/^\/api\/translation\/documents\/([0-9a-f-]{36})$/, requireUser, (req, res) =>
+  answerDocument(res, async () => translatorJson("GET", `/documents/${req.params[0]}`, undefined, await documentOwner(req))));
+
+app.get(/^\/api\/translation\/documents\/([0-9a-f-]{36})\/(translated\.pdf|translated\.png|original\.png)$/, requireUser, async (req, res) => {
+  try {
+    await pipeTranslator(`/documents/${req.params[0]}/${req.params[1]}`, res, { headers: await documentOwner(req) });
+  } catch (err) {
+    console.error("Document file error:", err.message || err);
+    if (!res.headersSent) res.status(502).json({ error: "The translator is not available right now." });
   }
 });
 

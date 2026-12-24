@@ -33,10 +33,35 @@ function api(req, res) {
   return json(404, { error: "Not found" });
 }
 
+// Translate, "Your document": one upload that is working on the first check and done on the next.
+const DOC = "55555555-5555-4555-8555-555555555555";
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+let uploaded = null, checks = 0;
+async function documentApi(req, res) {
+  if (req.headers.authorization !== `Bearer ${SESSION.token}`) { res.writeHead(401); return res.end("{}"); }
+  if (req.url.endsWith(".pdf") || req.url.endsWith(".png")) {
+    res.writeHead(200, { "Content-Type": req.url.endsWith(".pdf") ? "application/pdf" : "image/png" });
+    return res.end(req.url.endsWith(".pdf") ? "%PDF-1.4" : PIXEL);
+  }
+  if (req.method === "POST") {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    uploaded = { name: decodeURIComponent(req.headers["x-file-name"]), body: Buffer.concat(chunks).toString() };
+    checks = 0;
+  } else if (!req.url.endsWith(DOC)) {
+    res.writeHead(404, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ error: "This translation is no longer here." }));
+  } else checks++;
+  res.writeHead(200, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ id: DOC, name: "नोटीस.pdf", status: checks > 1 ? "done" : "working", unit: "page", pages: 3, pages_done: checks, failed_pages: [2],
+    error: null, seconds: 9, has_original_preview: true }));
+}
+
 let server, base, browser;
 before(async () => {
   await readFile(path.join(DIST, "index.html")).catch(() => { throw new Error("Build first: npm run build"); });
   server = http.createServer(async (req, res) => {
+    if (req.url.startsWith("/api/translation/documents")) return documentApi(req, res);
     if (req.url.startsWith("/api/")) return api(req, res);
     const file = path.join(DIST, decodeURIComponent(new URL(req.url, "http://x").pathname));
     const data = file.startsWith(DIST) && path.extname(file) ? await readFile(file).catch(() => null) : null;
@@ -152,12 +177,46 @@ test("signed in: no page offers the sign-up form", async () => {
   await close();
 });
 
+test("translate: a GR needs no sign-in, your own document does", async () => {
+  const out = await visitor(false);
+  await open(out.page, "/translate");
+  assert.equal(await out.page.locator("#tr-code").count(), 1);
+  await out.page.getByRole("button", { name: "Your document" }).click();
+  await out.page.locator("main").getByRole("link", { name: "Sign in" }).click();
+  await out.page.waitForURL((u) => u.pathname === "/sign-in" && u.searchParams.get("next") === "/translate?doc=new");
+  assert.deepEqual(out.errors, []);
+  await out.close();
+
+  const { page, errors, close } = await visitor(true);
+  assert.equal((await open(page, `/sign-in?next=${encodeURIComponent("/translate?doc=new")}`)).path, "/translate");
+  const input = page.locator('input[type="file"]');
+  await input.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  assert.match(await page.getByRole("alert").innerText(), /file type/);
+  await input.setInputFiles({ name: "नोटीस.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 mr") });
+  assert.equal(await page.getByRole("alert").count(), 0);
+  await page.getByRole("button", { name: "Translate", exact: true }).click();
+  await page.waitForURL((u) => u.searchParams.get("doc") === DOC);
+  assert.deepEqual(uploaded, { name: "नोटीस.pdf", body: "%PDF-1.4 mr" });
+  await page.getByText("1 of 3 pages done").waitFor();
+  await page.getByText("Page 2 of the original could not be translated").waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('.compare img[src^="blob:"]').length === 2);
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF" }).click()]);
+  assert.equal(saved.suggestedFilename(), "नोटीस_English.pdf");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+  await page.getByRole("button", { name: "Translate another document" }).click();
+  await input.waitFor({ state: "attached" });
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}.upload.png`, fullPage: true });
+  assert.match((await open(page, "/translate?doc=66666666-6666-4666-8666-666666666666")).text, /no longer here/);
+  assert.deepEqual(errors, []);
+  await close();
+});
+
 test("every nav link works from every page, in both states", async () => {
   for (const signedIn of [false, true]) {
     const { page, errors, close } = await visitor(signedIn);
     await open(page, "/");
     const links = await page.locator("header nav a").evaluateAll((as) => as.map((a) => [a.textContent.trim(), a.getAttribute("href")]));
-    assert.deepEqual(links.map(([name]) => name), ["Ask", "Latest GRs", "Translate a GR"], "the nav has its links");
+    assert.deepEqual(links.map(([name]) => name), ["Ask", "Latest GRs", "Translate"], "the nav has its links");
     assert.equal(await page.locator("footer a", { hasText: "How matching works" }).getAttribute("href"), "/how");
     for (const from of PAGES) {
       for (const [name, href] of links) {

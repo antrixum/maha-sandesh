@@ -30,6 +30,7 @@ dist-ssr
 scratch/
 __pycache__/
 *.pyc
+translator/translations/documents/
 translated_*.pdf
 translated_*.json
 translated_*.png

@@ -16,7 +16,7 @@ type Mode = "code" | "password" | "reset";
 const NOT_REGISTERED = "Not registered yet? Ask your administrator to add your number.";
 
 /** Pages that sign-in may return to. */
-export const SIGN_IN_RETURN = /^\/(chat(\/[0-9a-f-]{36})?|latest|translate|how|settings)?$/;
+export const SIGN_IN_RETURN = /^\/(chat(\/[0-9a-f-]{36})?|latest|translate(\?doc=(new|[0-9a-f-]{36}))?|how|settings)?$/;
 
 export function SignIn() {
   useTitle("Sign in · MahaSandesh");

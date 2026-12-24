@@ -20,6 +20,8 @@ Built from [implementation-plan.md](implementation-plan.md); the section numbers
 
 - [x] ~~Portal redesign: home, sign-up choices, sign-in, my alerts, translate, how matching works, phone layout~~ (`f82f33f`)
 - [x] ~~Terms, Privacy and SMS consent pages restyled~~ (`f82f33f`)
+- [~] **Translate: a GR, or your own document** (PDF, Word, JPG, PNG to English; signed in, private, deleted after 24 hours). Built 24 Dec 2026.
+  Done when: a real Marathi PDF, a Word file and a phone photo come back correctly on the v2 site.
 - [x] ~~Sign-in by WhatsApp code; birth-year and password login removed~~ (`f82f33f`; from Phase 5)
 - [x] ~~Public list of latest GRs, `GET /api/grs`~~ (`f82f33f`; search and more filters are 1.17)
 - [x] ~~Admin redesign: Subscribers, subscriber detail, GRs, System health, sender-down banner, "Check for new GRs now"~~ (`10810d9`)

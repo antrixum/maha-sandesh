@@ -56,7 +56,7 @@ function Header() {
         {/* Active on / and on a conversation's /chat/<id> */}
         <Link className={`nav-link${asking ? " active" : ""}`} to="/" aria-current={asking ? "page" : undefined}><Icon name="msg" size={18} />Ask</Link>
         <NavLink className="nav-link" to="/latest"><Icon name="list" size={18} />Latest GRs</NavLink>
-        <NavLink className="nav-link" to="/translate"><Icon name="translate" size={18} />Translate a GR</NavLink>
+        <NavLink className="nav-link" to="/translate"><Icon name="translate" size={18} />Translate</NavLink>
       </nav>
       <div className="header-end">
         {session ? <AccountMenu /> : (

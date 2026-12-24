@@ -6,11 +6,15 @@ Endpoints:
   POST /translate              {"gr_code": "...", "user_id": "..."} -> download + translate a GR
   POST /translate-sample       re-run translation of the bundled sample GR
   GET  /files/<name>           serve a generated/sample file from OUTPUT_DIR
+  POST /documents              body = a PDF, .docx, JPG or PNG; starts translating it (documents.py)
+  GET  /documents/<id>         how far it is
+  GET  /documents/<id>/<file>  translated.pdf, translated.png or original.png
+       /documents needs X-Owner (whose document it is; set by the API from the session) and X-File-Name (URI-encoded)
 
 Env:
   PORT                 listen port (default 8001)
   OUTPUT_DIR           where PDFs/PNGs are written and served from (default ./translations)
-  TRANSLATOR_API_KEY   if set, POST endpoints require header X-Translator-Key with this value
+  TRANSLATOR_API_KEY   if set, POST endpoints and /documents require header X-Translator-Key with this value
 """
 
 import json
@@ -21,11 +25,13 @@ import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import gr_translator  # noqa: E402  (loads .env, self-installs deps)
+import documents  # noqa: E402
 
 PORT = int(os.getenv("PORT", "8001"))
 OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", str(HERE / "translations"))).resolve()
@@ -85,6 +91,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"status": "ok", "service": "gr-translator"})
         if path.startswith("/files/"):
             return self._serve_file(path[len("/files/"):])
+        if path.startswith("/documents/"):
+            return self._document(path[len("/documents/"):])
         return self._json(404, {"error": "Not found"})
 
     def do_POST(self):
@@ -95,6 +103,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._translate()
         if path == "/translate-sample":
             return self._translate_sample()
+        if path == "/documents":
+            return self._new_document()
         return self._json(404, {"error": "Not found"})
 
     def _translate(self):
@@ -127,6 +137,37 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"error": f"Translation execution failed: {e}"})
         return self._json(200, {"success": True, "result": result})
 
+    def _new_document(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > documents.MAX_BYTES:
+                raise documents.DocumentError("The file is too large.", 413)
+            data = self.rfile.read(length)
+            return self._json(202, documents.create(self.headers.get("X-Owner", ""), unquote(self.headers.get("X-File-Name", "")), data))
+        except documents.DocumentError as e:
+            return self._json(e.status, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            print(f"[documents] upload failed: {type(e).__name__}", file=sys.stderr, flush=True)
+            return self._json(500, {"error": "The document could not be saved."})
+
+    def _document(self, rest: str):
+        if not self._authorized():
+            return self._json(401, {"error": "Invalid translator API key."})
+        doc_id, _, name = rest.partition("/")
+        owner = self.headers.get("X-Owner", "")
+        try:
+            if not name:
+                return self._json(200, documents.view(doc_id, owner))
+            data = documents.file_path(doc_id, owner, name).read_bytes()
+        except documents.DocumentError as e:
+            return self._json(e.status, {"error": str(e)})
+        self.send_response(200)
+        self.send_header("Content-Type", documents.FILES[name])
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _serve_file(self, name: str):
         if not FILE_NAME_RE.match(name):
             return self._json(400, {"error": "Invalid file name."})
@@ -147,6 +188,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    documents.start()
     httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"[gr-translator] listening on 0.0.0.0:{PORT}, output dir {OUTPUT_DIR}", flush=True)
     httpd.serve_forever()

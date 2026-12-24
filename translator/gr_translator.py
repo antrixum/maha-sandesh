@@ -19,6 +19,7 @@ import re
 import math
 import urllib.request
 import ssl
+import threading
 from pathlib import Path
 from typing import Dict, Any, Optional, List
 
@@ -107,6 +108,9 @@ except ImportError:
     pass
 
 GR_TRANSLATION_LOG_WEBHOOK = os.getenv("GR_TRANSLATION_LOG_WEBHOOK", "").strip()
+
+# PyMuPDF is not thread-safe: everything that uses it, here and in documents.py, holds this.
+PYMUPDF_LOCK = threading.RLock()
 
 # =========================================================================
 # OFFICIAL MAHARASHTRA GOVERNMENT ADMINISTRATIVE GLOSSARY
@@ -499,21 +503,22 @@ class GRTranslator:
         # Try PyMuPDF first
         if HAS_PYMUPDF:
             try:
-                doc = pymupdf.open(pdf_path)
-                page_count = len(doc)
-                for i, page in enumerate(doc):
-                    t = page.get_text()
-                    total_text += f"\n=== PAGE {i+1} ===\n" + t
+                with PYMUPDF_LOCK:
+                    doc = pymupdf.open(pdf_path)
+                    page_count = len(doc)
+                    for i, page in enumerate(doc):
+                        t = page.get_text()
+                        total_text += f"\n=== PAGE {i+1} ===\n" + t
 
-                # Check extractability
-                clean_chars = len(re.sub(r"\s+", "", total_text))
-                is_digitally_extractable = clean_chars >= 80 and any('\u0900' <= ch <= '\u097F' for ch in total_text)
+                    # Check extractability
+                    clean_chars = len(re.sub(r"\s+", "", total_text))
+                    is_digitally_extractable = clean_chars >= 80 and any('\u0900' <= ch <= '\u097F' for ch in total_text)
 
-                if not is_digitally_extractable:
-                    # Render images for Gemini OCR
-                    for i in range(min(page_count, 4)):
-                        pix = doc[i].get_pixmap(dpi=150)
-                        page_images.append(pix.tobytes("jpeg"))
+                    if not is_digitally_extractable:
+                        # Render images for Gemini OCR
+                        for i in range(min(page_count, 4)):
+                            pix = doc[i].get_pixmap(dpi=150)
+                            page_images.append(pix.tobytes("jpeg"))
             except Exception as e:
                 print(f"[GRTranslator] PyMuPDF extraction notice: {e}", file=sys.stderr)
 
@@ -1120,12 +1125,13 @@ def _render_first_page_preview(pdf_path: str, png_path: str):
     """
     if HAS_PYMUPDF:
         try:
-            doc = pymupdf.open(pdf_path)
-            if len(doc) > 0:
-                pix = doc[0].get_pixmap(dpi=150)
-                pix.save(png_path)
-                print(f"[GRTranslator] Rendered preview: {Path(png_path).name}")
-                return
+            with PYMUPDF_LOCK:
+                doc = pymupdf.open(pdf_path)
+                if len(doc) > 0:
+                    pix = doc[0].get_pixmap(dpi=150)
+                    pix.save(png_path)
+                    print(f"[GRTranslator] Rendered preview: {Path(png_path).name}")
+                    return
         except Exception as e:
             print(f"[GRTranslator] PyMuPDF preview render notice: {e}", file=sys.stderr)
 

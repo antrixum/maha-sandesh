@@ -4,6 +4,7 @@ import { Icon } from "../components/Icon";
 import { ApiError, apiUrl, errorText, request } from "../lib/api";
 import { onlyDigits } from "../lib/format";
 import { useTitle } from "../lib/useTitle";
+import { DocumentTranslate } from "./DocumentTranslate";
 
 interface Translation {
   gr_code: string;
@@ -15,10 +16,30 @@ interface Translation {
 }
 interface Result { data: Translation; at: number; seconds: number }
 
+/** Translate a GR by its number (/translate?code=…), or your own document (/translate?doc=new, then ?doc=<id>). */
 export function Translate() {
-  useTitle("Read a GR in English · MahaSandesh");
-  const [params] = useSearchParams();
-  const linked = onlyDigits(params.get("code"));
+  useTitle("Translate · MahaSandesh");
+  const [params, setParams] = useSearchParams();
+  const doc = params.get("doc");
+  return (
+    <div className="container tight narrow" style={{ maxWidth: 1080 }}>
+      <div className="card-head" style={{ alignItems: "flex-start" }}>
+        <span className="tile tile-lg"><Icon name="translate" size={22} /></span>
+        <div>
+          <h1 className="page-title">Translate</h1>
+          <p className="page-lead">Read a GR or your own document in English. The original stays the valid text.</p>
+        </div>
+      </div>
+      <div className="seg translate-what" role="group" aria-label="What to translate">
+        <button type="button" aria-pressed={doc === null} onClick={() => { if (doc !== null) setParams({}); }}>A GR</button>
+        <button type="button" aria-pressed={doc !== null} onClick={() => { if (doc === null) setParams({ doc: "new" }); }}>Your document</button>
+      </div>
+      {doc === null ? <GrTranslate linked={onlyDigits(params.get("code"))} /> : <DocumentTranslate id={doc === "new" ? null : doc} onOpen={(id) => setParams({ doc: id ?? "new" })} />}
+    </div>
+  );
+}
+
+function GrTranslate({ linked }: { linked: string }) {
   const [text, setText] = useState(linked);
   const [working, setWorking] = useState<{ code: string; started: number } | null>(null);
   const [error, setError] = useState("");
@@ -68,26 +89,19 @@ export function Translate() {
   }, [result]);
 
   return (
-    <div className="container tight narrow" style={{ maxWidth: 1080 }}>
-      <div className="card-head" style={{ alignItems: "flex-start" }}>
-        <span className="tile tile-lg"><Icon name="translate" size={22} /></span>
-        <div>
-          <h1 className="page-title">Read a GR in English</h1>
-          <p className="page-lead">Paste the 18-digit GR number from gr.maharashtra.gov.in. We translate the Marathi PDF and keep tables and layout. The Marathi original stays the legal text.</p>
-        </div>
-      </div>
+    <>
       <form className="panel translate-form" noValidate onSubmit={(e) => { e.preventDefault(); void translate(text); }}>
         <div className="field">
           <label htmlFor="tr-code">GR number</label>
           <input ref={input} id="tr-code" className="input num" type="text" inputMode="numeric" placeholder="For example 202612071153183116" aria-describedby="tr-hint" aria-invalid={invalid || undefined} value={text} onChange={(e) => setText(e.target.value)} />
         </div>
         <button className="btn btn-primary btn-lg" type="submit" disabled={!!working} aria-busy={!!working}><Icon name="translate" size={18} />Translate</button>
-        <span id="tr-hint" className="small muted" style={{ flexBasis: "100%" }}>Most GRs take 10 to 40 seconds. Long GRs with many tables can take up to 3 minutes.</span>
+        <span id="tr-hint" className="small muted" style={{ flexBasis: "100%" }}>Paste the 18-digit number from gr.maharashtra.gov.in. Most GRs take 10 to 40 seconds. Long GRs with many tables can take up to 3 minutes.</span>
       </form>
       {working && <Working key={working.started} {...working} />}
       {error && <div className="notice notice-bad" role="alert"><Icon name="alert" /><span>{error}</span></div>}
       {result && <ResultPanel result={result} ref={resultBox} />}
-    </div>
+    </>
   );
 }
 

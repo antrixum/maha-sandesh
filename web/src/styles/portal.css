@@ -262,6 +262,13 @@
   /* ---------- Translate ---------- */
   .translate-form { padding: 20px; display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
   .translate-form .field { flex: 1 1 280px; }
+  .translate-what { width: 100%; max-width: 360px; }
+  .drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 20px; border: 1.5px dashed var(--field); border-radius: 6px; text-align: center; cursor: pointer; }
+  .drop:hover, .drop.over { border-color: var(--navy); background: var(--navy-tint); }
+  .drop:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .drop-name { font-weight: 600; overflow-wrap: anywhere; }
+  .progress .part { animation: none; transition: width 0.4s; }
   .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 20px; }
   .compare figure { margin: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
   .compare figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--head-row); font-weight: 600; flex-wrap: wrap; }

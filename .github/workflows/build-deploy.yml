@@ -162,6 +162,12 @@ jobs:
       - name: Translator compile check
         run: python -m py_compile translator/*.py
 
+      - name: Translator tests (uploaded documents)
+        working-directory: translator
+        run: |
+          pip install -q -r requirements.txt
+          python -m unittest discover tests
+
       - name: Gemini client copies are identical
         run: |
           cmp translator/genai_client.py worker/python_service/genai_client.py
