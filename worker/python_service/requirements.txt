@@ -1,11 +1,6 @@
 playwright
-requests
 python-dotenv
-schedule
 psycopg[binary]>=3.2,<4
-fastapi
-uvicorn
 google-genai
 pydantic
-pymupdf
-pillow
+

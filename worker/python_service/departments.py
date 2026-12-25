@@ -317,6 +317,9 @@ def get_department_code_from_name(name: str) -> int | None:
     if cleaned in DEPARTMENT_ALIASES:
         return DEPARTMENT_ALIASES[cleaned]
 
+    if not cleaned:  # nothing but punctuation; "" is part of every name below
+        return None
+
     # 2. Exact match with canonical list
     for dept in DEPARTMENTS_BY_CLEANED_NAME:
         if dept["cleaned_name"] == cleaned:

@@ -1,22 +1,22 @@
-from playwright.sync_api import sync_playwright
-import time
+import argparse
+import json
 import re
-import datetime
-from database import save_resolutions
+import time
+
+from playwright.sync_api import sync_playwright
+
+from database import get_existing_reference_ids, save_labels, save_resolutions, unlabelled
 from list_rules import FixedPages, TodayPages, split_for_alerts, today_ist
 
 GOVERNMENT_RESOLUTIONS_LIST_URL = "https://gr.maharashtra.gov.in/1145/Government-Resolutions"
 DOCUMENTS_TABLE_SELECTOR = "#SitePH_dgvDocuments"
 PAUSE_SECONDS = 2.0  # between list pages, to go easy on the GR site
 SWEEP_PAGES = 15
+LABEL_LIMIT = 60  # GRs labelled in one run; the rest wait for the next
 
-def get_canonical_reference_id(reference_number: str):
-    """
-    Extracts the 18-digit reference ID from the raw string.
-    """
-    if not reference_number:
-        return None
-    match = re.search(r'\b(\d{18})\b', reference_number)
+def get_canonical_reference_id(reference_number: str, pdf_link: str = ""):
+    """The GR's 18-digit number, from its own column or else from the PDF's file name."""
+    match = re.search(r'\b(\d{18})\b', reference_number or "") or re.search(r'/(\d{18})\.+pdf', pdf_link or "", re.IGNORECASE)
     return match.group(1) if match else None
 
 def extract_resolutions_from_grid(page):
@@ -81,12 +81,12 @@ def switch_to_english_if_needed(page):
     language_button = page.locator("#HeaderMain1_SetCulture1_btn_Language").or_(
         page.locator('input[type="submit"][name*="btn_Language"][name*="SetCulture"]')
     )
-    language_button.wait_for(state="attached", timeout=0)
+    language_button.wait_for(state="attached", timeout=60000)
     
     val = language_button.get_attribute("value")
     if val and val.strip() == "English":
         print("Switching page language to English")
-        language_button.click(force=True, timeout=0)
+        language_button.click(force=True, timeout=60000)
         try:
             page.wait_for_load_state("domcontentloaded")
             time.sleep(3)
@@ -129,8 +129,10 @@ def read_list(page, reader) -> tuple[list[dict], int]:
         pages += 1
         rows = []
         for row in extract_resolutions_from_grid(page):
-            ref_id = get_canonical_reference_id(row["referenceNumber"])
-            if ref_id:
+            ref_id = get_canonical_reference_id(row["referenceNumber"], row["pdfLink"])
+            if not ref_id:
+                print(f"Skipped a row without a GR number: {row['referenceNumber']!r} {row['pdfLink']}")
+            else:
                 rows.append({"reference_id": ref_id, "title": row["title"], "department": row["departmentName"],
                              "date": row["grDate"], "url": row["pdfLink"]})
                 found.setdefault(ref_id, rows[-1])
@@ -153,69 +155,56 @@ def read_list(page, reader) -> tuple[list[dict], int]:
     return list(found.values()), pages
 
 
-def run_scraper(mode: str = "today", pages: int = SWEEP_PAGES, return_stats: bool = False):
+def run_scraper(mode: str = "today", pages: int = SWEEP_PAGES, alerts: bool = True) -> dict:
     """mode "today": the regular scrape (until past today's GRs, plus a page); "sweep": `pages` pages.
-    Returns the new GRs to alert, classified; older new GRs are saved here without an alert."""
-    from classifier import ClassificationTelemetry
-    from database import get_existing_reference_ids, is_database_configured
+
+    New GRs are saved at once. The recent ones are then labelled with Gemini, together with any
+    whose labelling failed before, and (unless alerts are off) wait in pending_alerts for the Node
+    side to send; older ones are saved without an alert. Returns the figures for the health page."""
+    from classifier import ClassificationTelemetry, label
 
     today = today_ist()
     reader = TodayPages(today) if mode == "today" else FixedPages(pages)
-    print(f"=== {mode}: reading the GR list (today is {today:%d-%m-%Y} IST) ===")
+    print(f"=== {mode}: reading the GR list (today is {today:%d-%m-%Y} IST) ===", flush=True)
     with sync_playwright() as p:
         browser, page = open_list(p)
         try:
             scraped, pages_visited = read_list(page, reader)
         finally:
             browser.close()
-            print("Browser closed.")
+    if not scraped:
+        raise RuntimeError("The GR list page showed no GRs")
+
+    existing = get_existing_reference_ids([r["reference_id"] for r in scraped])
+    new_rows = [r for r in scraped if r["reference_id"] not in existing]
+    recent, older = split_for_alerts(new_rows, today)
+    quiet = save_resolutions(older)
+    new_ids = save_resolutions(recent, alert=alerts)
+    print(f"Saved {len(new_ids)} recent and {len(quiet)} older new GR(s) of {len(scraped)} read", flush=True)
 
     telemetry = ClassificationTelemetry()
-    saved_quietly = 0
-    if not is_database_configured():
-        print("[Classifier] DATABASE_URL NOT configured — skipping classification to prevent redundant token consumption.")
-        to_alert = scraped
-    else:
-        try:
-            existing = get_existing_reference_ids([r["reference_id"] for r in scraped])
-            new_rows = [r for r in scraped if r["reference_id"] not in existing]
-        except Exception as e:  # noqa: BLE001 - try again next time rather than alert twice
-            print(f"[Classifier] Database check error ({e}) — skipping this run.")
-            new_rows = []
-        to_alert, quiet = split_for_alerts(new_rows, today)
-        print(f"Found {len(new_rows)} new GR(s) among {len(scraped)}: {len(to_alert)} recent enough to alert, {len(quiet)} older.")
-        if quiet:
-            saved_quietly = save_resolutions(quiet)
-            print(f"Saved {saved_quietly} older GR(s) without alerts: {', '.join(r['reference_id'] for r in quiet[:20])}")
-        if to_alert:
-            try:
-                from classifier import process_resolution_batch
-                to_alert = process_resolution_batch(to_alert, telemetry=telemetry)
-            except Exception as e:  # noqa: BLE001 - alert unclassified rather than not at all
-                print(f"Classifier/Discord broadcast error: {e}", flush=True)
-        else:
-            print("[Classifier] 0 new rows to classify — zero LLM tokens used.")
-
-    print(f"Scrape complete: {len(to_alert)} new row(s) to alert, {saved_quietly} saved quietly, {pages_visited} page(s)")
-    stats = {
-        "mode": mode,
-        "total_scraped": len(scraped),
-        "new_count": len(to_alert),
-        "saved_quietly": saved_quietly,
-        "already_known_count": len(scraped) - len(to_alert) - saved_quietly,
-        "pages_visited": pages_visited,
-        "llm_calls_count": telemetry.llm_calls_count,
-        "regex_bypass_count": telemetry.regex_bypass_count,
-        "failed_calls_count": telemetry.failed_calls_count,
-        "models_used": telemetry.models_used,
-        "audience_counts": telemetry.audience_counts,
+    unlabelled_left = label(unlabelled(new_ids, LABEL_LIMIT), telemetry, save_labels)
+    return {
+        "newCount": len(new_ids),
+        "savedQuietly": len(quiet),
+        "totalScraped": len(scraped),
+        "pagesVisited": pages_visited,
+        "unlabelled": unlabelled_left,
+        "llmCallsCount": telemetry.llm_calls_count,
+        "failedCallsCount": telemetry.failed_calls_count,
+        "regexBypassCount": telemetry.regex_bypass_count,
+        "modelsUsed": telemetry.models_used,
+        "audienceCounts": telemetry.audience_counts,
     }
-    return {"resolutions": to_alert, "stats": stats} if return_stats else to_alert
 
 
 if __name__ == "__main__":
-    from database import init_db
-    init_db()
-    res = run_scraper("today", return_stats=True)
-    from classifier import send_discord_heartbeat
-    send_discord_heartbeat(res["stats"])
+    # Started by the Node side for each scrape (src/services/scraper.ts), which reads the last line
+    # and stops this process when it takes too long.
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", choices=["today", "sweep"])
+    parser.add_argument("--pages", type=int, default=SWEEP_PAGES)
+    parser.add_argument("--no-alerts", action="store_true", help="save the new GRs without queueing alerts")
+    args = parser.parse_args()
+    result = run_scraper(args.mode, max(1, min(args.pages, 200)), alerts=not args.no_alerts)
+    print("RESULT " + json.dumps(result), flush=True)

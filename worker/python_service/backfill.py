@@ -24,7 +24,7 @@ def backfill(pages: int) -> dict:
             found, visited = read_list(page, FixedPages(pages))
         finally:
             browser.close()
-    saved = save_resolutions(found)
+    saved = len(save_resolutions(found))
     result = {"pages": visited, "found": len(found), "saved": saved}
     print(f"Done: {result['found']} GRs on {visited} page(s), {saved} new in the database", flush=True)
     return result

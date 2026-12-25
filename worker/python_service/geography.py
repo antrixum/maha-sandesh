@@ -81,7 +81,7 @@ REGIONS: Dict[str, Dict[str, any]] = {
     },
     "WESTERN_MAHARASHTRA": {
         "marathi": "पश्चिम महाराष्ट्र",
-        "aliases": ["पश्चिम महाराष्ट्र", "पश्चिम महाराष्ट्रातील", "Western Maharashtra", "देश"],
+        "aliases": ["पश्चिम महाराष्ट्र", "पश्चिम महाराष्ट्रातील", "Western Maharashtra"],
         "divisions": ["Pune"],
         "districts": ["Pune", "Satara", "Sangli", "Solapur", "Kolhapur"]
     },
@@ -114,7 +114,7 @@ DISTRICTS: Dict[str, Dict[str, any]] = {
             "Mumbai City", "Mumbai", "Bombay", "बॉम्बे",
             "बृहन्मुंबई", "MCGM", "BMC"
         ],
-        "stem_pattern": r"(?:मुंबई\s*शहर|मुंबई(?:तील|त|मध्ये)?|bृहन्मुंबई|mumbai(?:\s*city)?|bombay)"
+        "stem_pattern": r"(?:मुंबई\s*शहर|मुंबई(?:तील|त|मध्ये)?|बृहन्मुंबई|mumbai(?:\s*city)?|bombay)"
     },
     "Mumbai Suburban": {
         "marathi": "मुंबई उपनगर",
@@ -140,8 +140,8 @@ DISTRICTS: Dict[str, Dict[str, any]] = {
     "Raigad": {
         "marathi": "रायगड",
         "division": "Konkan",
-        "aliases": ["रायगड", "रायगडमधील", "रायगडच्या", "Raigad", "Raigarh", "कुलाबा", "Colaba"],
-        "stem_pattern": r"(?:रायगड(?:मधील|च्या|स)?|raigad|raigarh|कुलाबा|colaba)"
+        "aliases": ["रायगड", "रायगडमधील", "रायगडच्या", "Raigad", "Raigarh"],
+        "stem_pattern": r"(?:रायगड(?:मधील|च्या|स)?|raigad|raigarh)"
     },
     "Ratnagiri": {
         "marathi": "रत्नागिरी",
@@ -405,44 +405,77 @@ def normalize_region(name: str) -> Optional[str]:
     return _REGION_ALIAS_MAP.get(cleaned)
 
 
-def detect_geography_from_text(text: str) -> Dict[str, any]:
-    """
-    Deterministically extracts districts, divisions, and regions from Marathi/English text.
-    Uses regex pattern boundaries to avoid false positives.
-    """
+# Places in a title that say nothing about where the GR applies: the seat of a state office
+# ("कृषी आयुक्त, पुणे"; a police or municipal commissioner is local), a High Court and its
+# benches, and old Acts named after Mumbai.
+_NOT_WHERE_IT_APPLIES = [
+    r"(?<!पोलीस )(?<!महानगरपालिका )(?<!मनपा )(?<!विभागीय )"
+    r"(?:आयुक्त|आयुक्तालय|संचालक|महासंचालक|संचालनालय|महासंचालनालय|महामंडळ),\s*"
+    r"(?:(?:महाराष्ट्र\s*राज्य|म\.?\s*रा\.?),?\s*)?(?:पुणे|मुंबई|नागपूर|नाशिक|ठाणे|छत्रपती\s*संभाजीनगर|औरंगाबाद)(?=$|[\s,.\-)/])",
+    r"\S+\s+उच्च\s*न्यायालय\S*(?:,?\s*(?:मुंबई|नागपूर|छत्रपती\s*संभाजीनगर|संभाजीनगर|औरंगाबाद))?(?:\s*खंडपीठ\S*)?",
+    r"उच्च\s*न्यायालय,?\s*(?:मुंबई|नागपूर|छत्रपती\s*संभाजीनगर|संभाजीनगर|औरंगाबाद)",
+    r"(?:मुंबई|नागपूर|छत्रपती\s*संभाजीनगर|संभाजीनगर|औरंगाबाद)\s*खंडपीठ\S*",
+    r"मुंबई\s+(?!महानगरपालिका)(?:[^\s,]+\s+){0,3}(?:अधिनियम|नियम|कायद)\S*",
+]
+
+_PLACE_ENDINGS = r"(?:मधील|मध्ये|येथील|येथे|साठी|करिता|च्या|चे|चा|ची|तील|त|स)?"
+_CERTAIN_ENDINGS = r"(?:मधील|मध्ये|येथील|येथे|ातील|ात|तील|त)"
+_DISTRICT_WORD = r"(?:जिल्ह\S*|जि\.)"
+
+
+def _place_pattern(meta: Dict[str, any]) -> str:
+    name = meta["marathi"].split(" (")[0]
+    forms = [meta["stem_pattern"] + _PLACE_ENDINGS]
+    if name.endswith("पूर"):  # नागपूर -> नागपुरात, नागपुरातील, नागपुराच्या
+        forms.append(name[:-3] + r"पुरा(?:तील|त|च्या|स|साठी)")
+    return "(?:" + "|".join(forms) + ")"
+
+
+def detect_geography_from_text(text: str, certain_only: bool = False) -> Dict[str, any]:
+    """Districts, divisions and regions named in a Marathi or English title as the place it is for.
+
+    certain_only: a district counts only with a district word beside it ("पुणे जिल्हा", "जि. पुणे")
+    or in the locative ("नागपुरातील", "in Nagpur"), not as a bare name."""
     if not text:
         return {"regions": [], "divisions": [], "districts": []}
+    for pattern in _NOT_WHERE_IT_APPLIES:
+        text = re.sub(pattern, " ", text)
 
     found_districts: Set[str] = set()
     found_divisions: Set[str] = set()
     found_regions: Set[str] = set()
+    before, after = r"(?:^|[\s,.\-(/])", r"(?=$|[\s,.\-)/])"
 
-    # 1. Detect districts via regex stems
     for canonical, meta in DISTRICTS.items():
-        pattern = rf"(?i)(?:^|[\s,.\-(/])({meta['stem_pattern']})(?:$|[\s,.\-)/])"
-        if re.search(pattern, text):
+        place = _place_pattern(meta)
+        for match in re.finditer(rf"(?i){before}({place}){after}", text):
+            if canonical == "Mumbai City" and re.match(r"\s*उपनगर", text[match.end():]):
+                continue  # Mumbai Suburban
+            if certain_only:
+                near = text[max(0, match.start() - 12):match.start() + 1], text[match.end():match.end() + 12]
+                district_word = re.search(rf"{_DISTRICT_WORD}\s*$", near[0]) or re.match(rf"\s*{_DISTRICT_WORD}", near[1])
+                if not (district_word or re.search(rf"{_CERTAIN_ENDINGS}$", match.group(1)) or re.search(r"\bin\s*$", near[0], re.I)):
+                    continue
             found_districts.add(canonical)
+            break
 
-    # 2. Detect macro-regions (with optional Marathi inflection suffixes)
+    # Macro-regions, with the usual Marathi endings
     marathi_suffixes = r"(?:ातील|ात|ाच्या|ामध्ये|ासाठी|निहाय|तील|च्या|मध्ये)?"
     for canonical, meta in REGIONS.items():
         for alias in meta["aliases"]:
-            pattern = rf"(?i)(?:^|[\s,.\-(/]){re.escape(alias)}{marathi_suffixes}(?:$|[\s,.\-)/])"
-            if re.search(pattern, text):
+            if re.search(rf"(?i){before}{re.escape(alias)}{marathi_suffixes}{after}", text):
                 found_regions.add(canonical)
                 break
 
-    # 3. Detect divisions (only if explicit 'विभाग' or 'Division' attached, with inflection)
+    # Divisions, only with विभाग or Division in the name
     for canonical, meta in DIVISIONS.items():
         for alias in meta["aliases"]:
-            if "विभाग" in alias or "Division" in alias:
-                pattern = rf"(?i)(?:^|[\s,.\-(/]){re.escape(alias)}{marathi_suffixes}(?:$|[\s,.\-)/])"
-                if re.search(pattern, text):
-                    found_divisions.add(canonical)
-                    break
+            if ("विभाग" in alias or "Division" in alias) and re.search(rf"(?i){before}{re.escape(alias)}{marathi_suffixes}{after}", text):
+                found_divisions.add(canonical)
+                break
 
     return {
-        "regions": sorted(list(found_regions)),
-        "divisions": sorted(list(found_divisions)),
-        "districts": sorted(list(found_districts))
+        "regions": sorted(found_regions),
+        "divisions": sorted(found_divisions),
+        "districts": sorted(found_districts),
     }
