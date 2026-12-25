@@ -21,6 +21,7 @@ MIN_CHARS = 200  # a shorter last passage joins the one before it
 
 DIGITS = "०१२३४५६७८९"
 _NUM = rf"[0-9{DIGITS}]"
+_ASCII_DIGITS = str.maketrans(DIGITS, "0123456789")
 
 # Section headings, as printed. The label kept is the first name of each group.
 SECTIONS = [
@@ -37,14 +38,21 @@ SECTIONS = [
 _HEADING = [(label, re.compile(rf"^\s*(?P<name>{pattern})(?![\u0900-\u0963\u0966-\u097f])\s*(?P<sep>:-|:|-|–|—|\.)?\s*(?P<rest>.*)$", re.I))
             for label, pattern in SECTIONS]
 
-_FOOTER = re.compile(rf"^\s*(?:(?:पृष्ठ|पान|page)\s*(?:क्र\.?\s*)?{_NUM}+\s*(?:पैकी|of|/)\s*{_NUM}+|[-–]?\s*{_NUM}{{1,3}}\s*[-–]?|{_NUM}+\s*/\s*{_NUM}+)\s*$", re.I)
+# "पृष्ठ ३ पैकी १", "Page 2 of 7": a footer wherever OCR put it. "2/7" only at a page's edge.
+_FOOTER = re.compile(rf"^\s*(?:पृष्ठ|पान|page)\s*(?:क्र\.?\s*)?{_NUM}+\s*(?:पैकी|of|/)\s*{_NUM}+\s*$", re.I)
+_EDGE_FOOTER = re.compile(rf"^\s*{_NUM}+\s*/\s*{_NUM}+\s*$")
+_LONE_NUMBER = re.compile(rf"^\s*[-–]?\s*({_NUM}{{1,4}})\s*[-–]?\s*$")
 # A digital signature's stamp in the text layer: "Digitally signed by", "DN: c=IN, o=...",
 # "ou=...", "2.5.4.20=<hex>", hex lines, ", cn=...", "Date: 2026.12.17 10:48:26 +05'30'".
 _SIGNATURE = re.compile(
-    r"digitally signed by|^\s*(?:date|dn|reason|location)\s*:|^\s*signature not verified"
-    r"|^\s*,?\s*(?:c|o|ou|cn|st|l|postalcode|serialnumber|pseudonym|title|2\.5\.4\.\d+)\s*=|^\s*[0-9a-f]{16,},?\s*$"
-    r"|^\s*(?:\d{4}\.\d\d\.\d\d\s*)?\d\d:\d\d:\d\d\s*[+-]\d\d'\d\d'\s*$",
-    re.I)
+    r"digitally signed by|^\s*dn\s*:\s*\w+\s*=|^\s*signature not verified|^\s*,?\s*2\.5\.4\.\d+\s*="
+    r"|\d\d:\d\d:\d\d\s*[+-]\d\d'\d\d'\s*$", re.I)
+# Lines that belong to a stamp only when they stand right beside one: a GR has its own
+# "Date: 12/05/2026 is the last day to apply".
+_BESIDE_SIGNATURE = re.compile(
+    r"^\s*(?:date|reason|location)\s*:"
+    r"|^\s*,?\s*(?:c|o|ou|cn|st|l|postalcode|serialnumber|pseudonym|title)\s*=|^\s*[0-9a-f]{16,},?\s*$", re.I)
+SIGNATURE_REACH = 3  # lines
 _CLAUSE = re.compile(rf"^\s*(?P<label>{_NUM}{{1,3}}(?:\.{_NUM}{{1,2}})*)\s*[.)]\s*\S|^\s*\((?P<label2>{_NUM}{{1,3}})\)\s*\S")
 _SUBITEM = re.compile(rf"^\s*(?:\((?:[अ-ह]|[a-z]|[ivx]{{1,4}}|एक|दोन|तीन|चार|पाच|सहा|सात|आठ|नऊ|दहा)\)|(?:[अ-ह]|[a-z])\)|[•·▪●◦\-–]\s)", re.I)
 _LETTER = re.compile(r"^\s*\(?(?P<letter>[अ-ह]|[a-hj-uw-z])\)\s*\S", re.I)  # "अ) ...", "(ब) ...", "c) ..." (not i, v, x)
@@ -85,28 +93,66 @@ class _Section:
     blocks: list[Block] = field(default_factory=list)
 
 
-def _key(text: str) -> str:
-    """A line as a running header: digits and spaces do not matter."""
-    return re.sub(rf"\s+|{_NUM}", "", text).casefold()
+def _number(text: str) -> int:
+    return int(text.translate(_ASCII_DIGITS))
+
+
+def _keys(text: str, page: int) -> set[str]:
+    """The line as a running header: as printed, and once for each number in it with that
+    number counted from the page's own, so "... Page 2" and "... Page 3" are the same line but
+    "Total 5000" and "Total 7000" are not."""
+    flat = re.sub(r"\s+", "", text).casefold()
+    if len(re.sub(_NUM, "", flat)) < 6:
+        return set()
+    return {flat} | {f"{flat[:m.start()]}<{_number(m[0]) - page}>{flat[m.end():]}" for m in re.finditer(rf"{_NUM}{{1,4}}", flat)}
+
+
+def _stamped(texts: list[str]) -> set[int]:
+    """The lines (indexes) that are a digital signature's stamp."""
+    stamp = {i for i, text in enumerate(texts) if _SIGNATURE.search(text)}
+    grew = bool(stamp)
+    while grew:
+        near = {i for i, text in enumerate(texts) if i not in stamp and _BESIDE_SIGNATURE.match(text)
+                and any(abs(i - s) <= SIGNATURE_REACH for s in stamp)}
+        stamp |= near
+        grew = bool(near)
+    return stamp
 
 
 def _lines(pages: list[tuple[int, str]]) -> list[Line | None]:
     """All lines in order, without running headers, page footers and signature stamps.
-    None stands for a blank line (a paragraph break)."""
+    None stands for a blank line (a paragraph break).
+
+    Only the first and last two lines of a page can be a running header or a page number, and
+    a table row never is: a total or a column heading repeated on two pages is content."""
     split = [(no, [line.rstrip() for line in text.split("\n")]) for no, text in pages]
-    edges: Counter[str] = Counter()
-    for _, lines in split:
-        filled = [line for line in lines if line.strip()]
-        edges.update({_key(line) for line in filled[:2] + filled[-2:] if len(_key(line)) >= 6})
-    repeated = {key for key, n in edges.items() if n >= 2 and n >= len(pages) // 2}
-    out: list[Line | None] = []
-    for no, lines in split:
+    repeats: Counter[str] = Counter()
+    offsets: Counter[int] = Counter()  # a lone number at an edge, counted from the page's own
+    edges: dict[int, set[int]] = {}
+    for at, (no, lines) in enumerate(split):
         filled = [i for i, line in enumerate(lines) if line.strip()]
-        edge_rows = set(filled[:2] + filled[-2:])
+        edges[at] = set(filled[:2] + filled[-2:])
+        repeats.update({key for i in edges[at] if not _TABLE_ROW.search(lines[i]) for key in _keys(lines[i], no)})
+        offsets.update({_number(m[1]) - no for i in edges[at] if (m := _LONE_NUMBER.match(lines[i]))})
+    # In a document of one or two pages nothing can be told from a repeat.
+    needed = max(2, len(pages) // 2) if len(pages) > 2 else None
+
+    def is_edge_matter(text: str, page: int) -> bool:
+        if _TABLE_ROW.search(text):
+            return False
+        if lone := _LONE_NUMBER.match(text):
+            offset = _number(lone[1]) - page
+            return offset == 0 or bool(needed and offsets[offset] >= needed)
+        return bool(_EDGE_FOOTER.match(text)) or bool(needed and any(repeats[key] >= needed for key in _keys(text, page)))
+
+    out: list[Line | None] = []
+    for at, (no, lines) in enumerate(split):
+        filled = [i for i, line in enumerate(lines) if line.strip()]
+        stamped = {filled[n] for n in _stamped([lines[i] for i in filled])}
         for i, line in enumerate(lines):
             if not line.strip():
                 out.append(None)
-            elif _FOOTER.match(line) or _SIGNATURE.search(line) or (i in edge_rows and _key(line) in repeated):
+            elif i in stamped or _FOOTER.match(line) or (i in edges[at] and is_edge_matter(line, no)):
                 continue
             else:
                 out.append(Line(no, line.strip()))
@@ -152,7 +198,7 @@ class _Clauses:
     def name(self, label: str) -> str:
         if "." in label:
             return label  # already "२.१"
-        n = int(label.translate(str.maketrans(DIGITS, "0123456789")))
+        n = _number(label)
         if self.top is not None and (n == 1 and self.top >= 1 or self.sub is not None and n == self.sub + 1):
             self.sub = n  # a list inside the current clause, or the next item of one
             return f"{self.top_label}{self.letter}.{label}"
@@ -211,13 +257,26 @@ def _sections(lines: list[Line | None]) -> list[_Section]:
     return [s for s in sections if s.blocks]
 
 
+def _short_lines(line: Line) -> list[Line]:
+    """A line longer than MAX_CHARS (OCR can give a whole paragraph as one), cut where a
+    sentence ends, else at a space."""
+    out, text = [], line.text
+    while len(text) > MAX_CHARS:
+        reach = text[:MAX_CHARS]
+        ends = [m.end() for m in re.finditer(r"[।.;:]\s", reach)]
+        cut = ends[-1] if ends and ends[-1] > MAX_CHARS // 3 else reach.rfind(" ") + 1 or MAX_CHARS
+        out.append(Line(line.page, text[:cut].rstrip()))
+        text = text[cut:].lstrip()
+    return out + [Line(line.page, text)] if text else out
+
+
 def _split_big(block: Block) -> list[Block]:
     """A block longer than MAX_CHARS: tables by rows (repeating the header row), text at
     the last line in reach that ends a sentence."""
     if block.size <= MAX_CHARS:
         return [block]
-    lines = block.lines
-    header = lines[:1] if block.table else []
+    lines = [part for line in block.lines for part in _short_lines(line)]
+    header = lines[:1] if block.table and len(lines[0].text) <= MAX_CHARS // 2 else []
     parts, current = [], list(header)
     for i, line in enumerate(lines[len(header):], start=len(header)):
         if current and sum(len(x.text) + 1 for x in current) + len(line.text) > MAX_CHARS:

@@ -45,7 +45,7 @@ class Answers(unittest.TestCase):
             return NS(text=json.dumps([{"claim": i, "supported": self.support.get(c, True), "why": "checked"}
                                        for i, c in enumerate(claims, start=1)])), None
 
-        for target, value in (("ai.generate", generate), ("search.search", lambda q, limit: self.searched.append(q) or self.found)):
+        for target, value in (("ai.generate", generate), ("search.search", lambda q, limit, scope=None, profile=None: self.searched.append(q) or self.found)):
             patcher = patch(target, value)
             patcher.start()
             self.addCleanup(patcher.stop)

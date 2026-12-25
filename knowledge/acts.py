@@ -28,7 +28,8 @@ def _joined(lines: list[Line | None]) -> list[Line | None]:
     out: list[Line | None] = []
     for line in lines:
         previous = next((x for x in reversed(out[-2:]) if x), None)
-        if line and previous and _LONE_NUMBER.match(previous.text) and previous.page == line.page:
+        # A bare number is a table's cell or a contents page number, never a section's ("63.", "6.2.1").
+        if line and previous and _LONE_NUMBER.match(previous.text) and not previous.text.isdigit() and previous.page == line.page:
             while out[-1] is not previous:
                 out.pop()
             out[-1] = Line(line.page, f"{previous.text} {line.text}")

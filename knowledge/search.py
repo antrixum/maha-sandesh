@@ -95,6 +95,8 @@ class Asker:
 def asker(profile: dict | None) -> Asker | None:
     """From what the API sends: {"unit", "districts"}. Unknown departments count as not given."""
     unit = str((profile or {}).get("unit") or "")
+    if not unit:
+        return None
     org, _, name = unit.partition("/")
     districts = [str(d)[:40] for d in (profile or {}).get("districts") or []][:10]
     if unit == "public/citizen":

@@ -111,7 +111,55 @@ class Clauses(unittest.TestCase):
         self.assertEqual(decision[0].para, "१")
 
 
+class Content(unittest.TestCase):
+    """What looks like a header, a page number or a stamp but is part of the document (KNO-06)."""
+
+    def text(self, *pages):
+        return "\n".join(p.text for p in split(*pages))
+
+    def test_totals_and_column_headings_on_every_page_are_kept(self):
+        page = "जिल्हा | रक्कम\nपुणे | {a}\nनाशिक | {b}\nएकूण | {t}"
+        text = self.text(*(page.format(a=n, b=n + 1, t=n * 1000) for n in (5, 7, 9)))
+        for total in ("एकूण | 5000", "एकूण | 7000", "एकूण | 9000"):
+            self.assertIn(total, text)
+        self.assertEqual(text.count("जिल्हा | रक्कम"), 3)
+
+    def test_a_total_that_is_not_in_a_table_is_kept(self):
+        text = self.text(*(f"{LONG}\nएकूण मंजूर रक्कम रुपये {n}" for n in (5000, 7000, 9000)))
+        for n in (5000, 7000, 9000):
+            self.assertIn(f"रुपये {n}", text)
+
+    def test_numbers_on_their_own_line_are_kept_and_page_numbers_are_not(self):
+        cells = "Width of road\n25\nFee per metre\n500\nDeposit per metre of the road that is dug\n{n}"
+        text = self.text(*(cells.format(n=n) for n in (11, 12, 13)))
+        self.assertEqual((text.count("25"), text.count("500")), (3, 3))
+        self.assertNotRegex(text, r"(?m)^1[123]$")  # pages 11 to 13 of a longer book
+
+    def test_a_running_header_with_the_page_number_is_dropped(self):
+        text = self.text(*(f"Development Control Regulations {n}\n{LONG} {n}" for n in (1, 2, 3)))
+        self.assertNotIn("Development Control", text)
+
+    def test_two_pages_that_start_alike_keep_their_text(self):
+        self.assertEqual(self.text("Fees for a new licence\nRs 100.", "Fees for a new licence\nRs 200.").count("Fees for a new licence"), 2)
+
+    def test_dates_reasons_and_numbers_away_from_a_signature_are_kept(self):
+        lines = ["Date: 12/05/2026 is the last day to apply.", "Reason: the fund has lapsed.", "Location: Pune", "202612161845497922"]
+        text = self.text("\n".join(lines))
+        for line in lines:
+            self.assertIn(line, text)
+        far = "\n".join([lines[0], *["The officer shall act on it."] * 6, "Digitally signed by A B", "Reason: approved"])
+        self.assertIn(lines[0], self.text(far))
+        self.assertNotIn("Reason: approved", self.text(far))
+
+
 class Sizes(unittest.TestCase):
+    def test_a_paragraph_given_as_one_long_line_is_cut_at_sentence_ends(self):
+        result = split("शासन निर्णय:\n" + LONG * 100)
+        self.assertGreater(len(result), 5)
+        self.assertTrue(all(len(p.text) <= passages.MAX_CHARS for p in result))
+        self.assertTrue(all(p.text.endswith(".") for p in result))
+        self.assertEqual(" ".join(" ".join(p.text.split()) for p in result), " ".join((LONG * 100).split()))
+
     def test_no_passage_is_too_long_and_short_ones_join_their_neighbour(self):
         result = split(PAGE_1, PAGE_2, PAGE_3)
         self.assertTrue(all(len(p.text) <= passages.MAX_CHARS + passages.MIN_CHARS for p in result))

@@ -37,7 +37,7 @@ class Reindex(unittest.TestCase):
             ("reindex.chunk_rows", lambda ids: [row(uuid.UUID(i).int) for i in ids]),
             ("reindex.mark_embedded", self.mark),
             ("embedding.passages", self.embed),
-            ("db.index_lock", contextlib.nullcontext),
+            ("db.index_lock", contextlib.nullcontext), ("graph.nodes_of", lambda doc_id: []),
         ):
             patcher = patch(target, value)
             patcher.start()

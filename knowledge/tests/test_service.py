@@ -194,7 +194,7 @@ class Chat(unittest.TestCase):
     def test_streams_the_steps_then_the_answer_with_its_cost(self):
         seen = {}
 
-        def fake(question, history, progress):
+        def fake(question, history, progress, **_kw):
             seen.update(question=question, history=history)
             progress("search")
             progress("write")
@@ -216,7 +216,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(events[2]["answer"]["usage"]["calls"], 1)
 
     def test_a_failure_is_an_error_line(self):
-        def fake(question, history, progress):
+        def fake(question, history, progress, **_kw):
             raise RuntimeError("Qdrant down")
         with patch("answer.answer", fake), self.assertLogs("knowledge", "ERROR"):
             events = self.lines({"question": "Pension?"})
