@@ -502,6 +502,13 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     try {
       if (failure || !result) {
         console.error("chat answer failed:", failure);
+        // Without its own report (a timeout, a crash), what the answer had cost so far is in ai_usage.
+        if (!usage) {
+          const [spent] = await query(
+            `SELECT sum(cost_usd)::float AS cost_usd, sum(input_tokens)::int AS input_tokens, sum(output_tokens)::int AS output_tokens
+             FROM ai_usage WHERE ref = $1`, [`chat:${asked.id}`]);
+          usage = spent;
+        }
         await query(
           `UPDATE chat_audit SET error = $2, models = $3, prompts = $4, input_tokens = $5, output_tokens = $6, cost_usd = $7, latency_ms = $8 WHERE id = $1`,
           [audit.id, String(failure).slice(0, 500), usage?.models || {}, usage?.prompts || [],

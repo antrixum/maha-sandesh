@@ -111,7 +111,9 @@ class Download(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(extract, "STORAGE_DIR", folder):
             path, checksum = extract.keep_original(b"%PDF-1", "maharashtra-gr", "2026/12 1")
             again = extract.keep_original(b"%PDF-1", "maharashtra-gr", "2026/12 1")
-            self.assertEqual(path, "maharashtra-gr/2026_12_1.pdf")
+            self.assertRegex(path, r"^maharashtra-gr/2026_12_1-[0-9a-f]{8}\.pdf$")
+            self.assertNotEqual(path, extract.keep_original(b"%PDF-1", "maharashtra-gr", "2026_12/1")[0], "another number, another file")
+            self.assertEqual(extract.keep_original(b"%PDF-1", "maharashtra-gr", "202612161845497922")[0], "maharashtra-gr/202612161845497922.pdf")
             self.assertEqual(checksum, hashlib.sha256(b"%PDF-1").hexdigest())
             self.assertEqual(again, (path, checksum))
             self.assertEqual(Path(folder, path).read_bytes(), b"%PDF-1")

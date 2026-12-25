@@ -58,6 +58,12 @@ def strip(pages: list) -> tuple[list, int]:
     return out, removed
 
 
+def looks_like_one(text: str) -> bool:
+    """A page of a PDF's own text that names employees and their pay. strip() needs the table's rows,
+    which that text does not keep (one cell to a line), so such a page is read from its image."""
+    return bool(_PERSON.search(text) and _PAY.search(text)) and len(re.findall(r"(?m)^\s*\d{4,7}(?:\.\d\d)?\s*$", text.translate(_DIGITS))) >= 5
+
+
 def applies_to(doc: dict) -> bool:
     return doc["source_id"].startswith("pmc-")
 

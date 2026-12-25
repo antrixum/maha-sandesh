@@ -18,6 +18,13 @@ between stages, and the document goes back in the queue. On start, a run that a 
 short is marked canceled. Only one worker runs at a time (a Postgres lock); it works on
 INDEX_PARALLEL documents at once (config.py, default 3).
 
+A run cut short by a deploy does not count as an attempt. A document that was being worked on when
+the service crashed goes to the end of the queue, and is given up after MAX_CRASHES crashes: it may
+be what crashes it. New work also stops for the day once budget.py's daily limit is spent.
+
+  python pipeline.py resplit [--dry-run]    splits every indexed document again from its stored
+                                            text, after a change to the splitter (no OCR; pays only
+                                            for embedding the documents whose passages change)
   python pipeline.py queue <GR number>...   queue GRs from v2's grs table
   python pipeline.py queue --latest 20      queue the newest 20 GRs
   python pipeline.py run                    work through the queue, then stop
@@ -36,6 +43,7 @@ from urllib.parse import urlparse
 from psycopg.types.json import Jsonb
 
 import acts
+import budget
 import charters
 import config
 import db
@@ -52,8 +60,10 @@ GR_SOURCE = "maharashtra-gr"
 UPLOAD_SOURCE = "admin-upload"  # documents uploaded on the admin Knowledge page (documents.py)
 STAGES = ("download", "read", "split", "embed", "index")
 MAX_ATTEMPTS = 3
+MAX_CRASHES = 3
 RETRY_MINUTES = 10  # times the attempts made so far
 IDLE_SECONDS = 30
+CANCELED_SECONDS = 5  # after a canceled run, so that pausing can never become a tight loop
 ERROR_SECONDS = 60  # a worker thread's pause after an unexpected error
 AUTO_QUEUE_SECONDS = 60  # how often new GRs in grs are looked for
 AUTO_QUEUE = "knowledge.auto_queue"
@@ -148,7 +158,7 @@ def claim() -> dict | None:
             FROM (SELECT k.id, k.index_status AS was FROM kb_documents k JOIN kb_sources s ON s.id = k.source_id
                   WHERE s.enabled AND k.removed_at IS NULL AND (k.index_status = 'waiting' OR (k.index_status = 'failed' AND k.index_attempts < %(max)s
                         AND k.updated_at < now() - make_interval(mins => %(mins)s * k.index_attempts)))
-                  ORDER BY k.index_status = 'failed', k.published_at DESC NULLS LAST, k.created_at
+                  ORDER BY coalesce((k.processing_meta->>'crashes')::int, 0), k.index_status = 'failed', k.published_at DESC NULLS LAST, k.created_at
                   LIMIT 1 FOR UPDATE OF k SKIP LOCKED) pick
             WHERE d.id = pick.id
             RETURNING {fields}, pick.was""",
@@ -156,15 +166,23 @@ def claim() -> dict | None:
 
 
 def _set_document(doc_id: str, status: str, error: str | None = None, undo_attempt: bool = False) -> None:
+    """`force` (index it although the file has not changed) stays until the document is indexed."""
     with db.connection() as conn:
         conn.execute(
-            "UPDATE kb_documents SET index_status = %s, index_error = %s, processing_meta = processing_meta - 'trigger' - 'force', "
+            "UPDATE kb_documents SET index_status = %s, index_error = %s, "
+            "processing_meta = CASE WHEN %s = 'indexed' THEN processing_meta - 'trigger' - 'force' - 'crashes' ELSE processing_meta END, "
             "index_attempts = CASE WHEN %s THEN greatest(index_attempts - 1, 0) ELSE index_attempts END WHERE id = %s",
-            (status, error, undo_attempt, doc_id))
+            (status, error, status, undo_attempt, doc_id))
 
 
-def recover() -> int:
-    """After a stop: runs still marked running are canceled, their documents queued again."""
+CRASHED = ("The knowledge service crashed {n} times while it was working on this document, so it was given up. "
+           "Other documents may have caused it: run it again to see.")
+
+
+def recover(crashed: bool = True) -> int:
+    """After a stop: runs still marked running are canceled, their documents queued again. `crashed`:
+    this process has only just started, so what was being worked on was cut short by the last one's
+    end: a crash, unless shut_down() marked the document."""
     with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
         runs = cur.execute("SELECT id, stages FROM kb_runs WHERE status = 'running'").fetchall()
         for run in runs:
@@ -174,8 +192,18 @@ def recover() -> int:
             cur.execute("UPDATE kb_runs SET status = 'canceled', stages = %s, finished_at = now(), "
                         "error = 'The knowledge service stopped during this run; the document was queued again.' WHERE id = %s",
                         (Jsonb(run["stages"]), run["id"]))
-        cur.execute("UPDATE kb_documents SET index_status = 'waiting', index_attempts = greatest(index_attempts - 1, 0) "
-                    "WHERE index_status = 'processing'")
+        cur.execute("""
+            WITH cut AS (SELECT id, coalesce((processing_meta->>'crashes')::int, 0)
+                                + CASE WHEN %(crashed)s AND NOT processing_meta ? 'stopped' THEN 1 ELSE 0 END AS crashes
+                         FROM kb_documents WHERE index_status = 'processing' FOR UPDATE)
+            UPDATE kb_documents d SET
+                index_status = CASE WHEN cut.crashes >= %(max)s THEN 'failed' ELSE 'waiting' END,
+                index_attempts = CASE WHEN cut.crashes >= %(max)s THEN %(gave_up)s ELSE greatest(d.index_attempts - 1, 0) END,
+                index_error = CASE WHEN cut.crashes >= %(max)s THEN %(message)s ELSE NULL END,
+                processing_meta = (d.processing_meta - 'stopped' - 'crashes')
+                    || CASE WHEN cut.crashes BETWEEN 1 AND %(max)s - 1 THEN jsonb_build_object('crashes', cut.crashes) ELSE '{}' END
+            FROM cut WHERE d.id = cut.id""",
+            {"crashed": crashed, "max": MAX_CRASHES, "gave_up": MAX_ATTEMPTS, "message": CRASHED.format(n=MAX_CRASHES)})
     return len(runs)
 
 
@@ -241,7 +269,7 @@ def run_again(doc_id: str) -> bool:
     with db.connection() as conn:
         return conn.execute(
             "UPDATE kb_documents SET index_status = 'waiting', index_attempts = 0, removed_at = NULL, "
-            "processing_meta = processing_meta || '{\"trigger\": \"manual\", \"force\": true}' "
+            "processing_meta = (processing_meta - 'crashes') || '{\"trigger\": \"manual\", \"force\": true}' "
             "WHERE id = %s AND index_status <> 'processing'", (doc_id,)).rowcount == 1
 
 
@@ -254,7 +282,7 @@ def _size(n: int) -> str:
 def process(doc: dict, halt=lambda: False) -> str:
     """Runs the stages for a claimed document. Returns the run's status."""
     meta = doc.get("processing_meta") or {}
-    trigger = "manual" if meta.get("trigger") == "manual" else "retry" if doc.get("was") == "failed" else "new"
+    trigger = "retry" if doc.get("was") == "failed" else "manual" if meta.get("trigger") == "manual" else "new"
     ref = doc["external_id"]
     run = Run(doc["id"], trigger)
     log.info("Run %s: %s (%s)", run.id, ref, trigger)
@@ -290,7 +318,15 @@ def process(doc: dict, halt=lambda: False) -> str:
             def progress(done: int, total: int) -> None:
                 s["summary"] = f"Reading page {done} of {total} with OCR"
                 run.save_soon()
-            pages, why = ([extract.Page(1, extract.clean(text), "text")], "web page") if web_page else extract.extract(data, ref=ref, progress=progress)
+                if halt():  # what has been read is kept
+                    raise Canceled()
+            if web_page:
+                pages, why = [extract.Page(1, extract.clean(text), "text")], "web page"
+            elif paylists.applies_to(doc):  # may name employees with their pay: only kept once those rows are out
+                pages, why = extract.extract(data, ref=ref, progress=progress, needs_ocr=paylists.looks_like_one)
+            else:
+                pages, why = extract.extract(data, ref=ref, progress=progress, known=read_before(checksum),
+                                             keep=lambda no, page: keep_read(checksum, no, page))
             ocr = sum(p.method == "ocr" for p in pages)
             blank = sum(not p.text.strip() for p in pages)
             if blank == len(pages):
@@ -335,6 +371,25 @@ def process(doc: dict, halt=lambda: False) -> str:
         return "failed"
 
 
+def _reader() -> str:
+    return f"{config.OCR_MODEL}/{extract.OCR_PROMPT_VERSION}"
+
+
+def read_before(checksum: str) -> dict[int, str]:
+    """Pages of this file that an unfinished run has already paid to read."""
+    with db.connection() as conn:
+        return dict(conn.execute("SELECT page_no, text FROM kb_page_reads WHERE checksum = %s AND reader = %s", (checksum, _reader())).fetchall())
+
+
+def keep_read(checksum: str, page_no: int, text: str) -> None:
+    try:
+        with db.connection() as conn:
+            conn.execute("INSERT INTO kb_page_reads (checksum, reader, page_no, text) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                         (checksum, _reader(), page_no, text))
+    except Exception as err:  # noqa: BLE001 - only a saving is lost
+        log.warning("A page that was read could not be kept: %s", describe(err))
+
+
 def split(doc: dict, pages: list) -> list:
     """The document's passages. An Act or a set of regulations is cited by section, a charter by
     service; other documents by heading and clause."""
@@ -346,12 +401,46 @@ def split(doc: dict, pages: list) -> list:
     return parts
 
 
-def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url: str, path: str, checksum: str) -> int:
-    """Replaces the document's pages and passages, in Postgres and the index together. Returns how many passages it replaced."""
+class Changed(Exception):
+    """The document was indexed again or removed meanwhile."""
+
+
+def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url: str, path: str, checksum: str,
+          same_text: bool = False) -> int:
+    """Replaces the document's pages and passages, in Postgres and the index together. Returns how many
+    passages it replaced. same_text (resplit): the text is what is stored already, so the links found in
+    it stay, and the document must still be as it was read (doc["indexed_at"])."""
     ids = [str(uuid.uuid4()) for _ in parts]  # new ids, so a re-index (reindex.py) sees the change
     payload = index.payload({**doc, "doc_id": doc["id"], "nodes": graph.nodes_of(doc["id"])})
-    with db.index_lock(), db.connection() as conn, conn.transaction():
-        replaced = conn.execute("DELETE FROM kb_chunks WHERE doc_id = %s", (doc["id"],)).rowcount
+    with db.index_lock():
+        try:
+            old = _store(doc, pages, parts, vectors, ids, payload, title, url, path, checksum, same_text)
+        except BaseException:
+            _forget(ids)  # Postgres is as it was, and the old passages are still in the index
+            raise
+        _forget(old)
+    return len(old)
+
+
+def _forget(ids: list[str]) -> None:
+    """Takes passages out of the index. If that fails they stay there unseen: search reads every
+    passage it finds from Postgres, where they are gone."""
+    try:
+        if ids and index.live_collection():
+            index.remove(ids)
+    except Exception as err:  # noqa: BLE001
+        log.warning("%d old passages stay in the search index: %s", len(ids), describe(err))
+
+
+def _store(doc, pages, parts, vectors, ids, payload, title, url, path, checksum, same_text) -> list[str]:
+    """Returns the ids of the passages it replaced, which are still in the index."""
+    with db.connection() as conn, conn.transaction():
+        if same_text:
+            now = conn.execute("SELECT index_status, indexed_at, removed_at FROM kb_documents WHERE id = %s FOR UPDATE", (doc["id"],)).fetchone()
+            if not now or now[0] != "indexed" or now[1] != doc["indexed_at"] or now[2]:
+                raise Changed(doc["external_id"])
+        old = [row[0] for row in conn.execute("DELETE FROM kb_chunks WHERE doc_id = %s RETURNING id::text", (doc["id"],)).fetchall()]
+        conn.execute("DELETE FROM kb_page_reads WHERE checksum = %s OR created_at < now() - interval '30 days'", (checksum,))
         conn.execute("DELETE FROM kb_pages WHERE doc_id = %s", (doc["id"],))
         with conn.cursor() as cur:
             cur.executemany("INSERT INTO kb_pages (doc_id, page_no, text, method) VALUES (%s, %s, %s, %s)",
@@ -364,13 +453,48 @@ def store(doc: dict, pages: list, parts: list, vectors: list, *, title: str, url
         conn.execute(
             "UPDATE kb_documents SET title = %s, url = %s, storage_path = %s, checksum = %s, page_count = %s, "
             "index_status = 'indexed', index_error = NULL, indexed_at = now(), retrieved_at = now(), "
-            "processing_meta = processing_meta - 'trigger' - 'force' - 'links' WHERE id = %s",
-            (title, url, path, checksum, len(pages), doc["id"]))
-        # Qdrant last: if it fails, the transaction is rolled back and the old passages stay.
+            "processing_meta = CASE WHEN %s THEN processing_meta ELSE processing_meta - 'trigger' - 'force' - 'links' - 'link_tries' - 'crashes' END "
+            "WHERE id = %s",
+            (title, url, path, checksum, len(pages), same_text, doc["id"]))
+        # The index last, and the old passages leave it only once this is saved: if anything fails,
+        # the document stays searchable as it was.
         index.ensure_collection()
-        index.remove_document(doc["id"])
         index.put([index.Passage(i, p.text, v, payload) for i, p, v in zip(ids, parts, vectors)])
-    return replaced
+    return old
+
+
+def resplit(dry_run: bool = False, say=print) -> int:
+    """Splits every indexed document again from its stored pages, and embeds the ones whose passages
+    change. Search keeps working meanwhile. Returns how many changed."""
+    with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
+        docs = cur.execute(f"SELECT {DOC_FIELDS} FROM kb_documents WHERE index_status = 'indexed' AND removed_at IS NULL "
+                           "ORDER BY published_at DESC NULLS LAST").fetchall()
+    changed = characters = failed = 0
+    for n, doc in enumerate(docs, start=1):
+        try:
+            with db.connection() as conn:
+                pages = [extract.Page(*row) for row in conn.execute(
+                    "SELECT page_no, text, method FROM kb_pages WHERE doc_id = %s ORDER BY page_no", (doc["id"],)).fetchall()]
+                have = [tuple(row) for row in conn.execute(
+                    "SELECT section, para, text, page_from, page_to FROM kb_chunks WHERE doc_id = %s ORDER BY chunk_no", (doc["id"],)).fetchall()]
+            parts = split(doc, pages)
+            if have == [(p.section, p.para, p.text, p.page_from, p.page_to) for p in parts]:
+                continue
+            title = (doc["source_id"] == GR_SOURCE and passages.title_of(parts)) or doc["title"]
+            texts = [embedding.passage_text(title, p.section, p.text) for p in parts]
+            if not dry_run:
+                store(doc, pages, parts, embedding.passages(texts, ref=doc["external_id"]), title=title, url=doc["url"],
+                      path=doc["storage_path"], checksum=doc["checksum"], same_text=True)
+            changed += 1
+            characters += sum(map(len, texts))
+            say(f"{n}/{len(docs)} {doc['external_id']}: {len(have)} passages, now {len(parts)}")
+        except Changed:
+            say(f"{n}/{len(docs)} {doc['external_id']}: indexed again meanwhile, left alone")
+        except Exception as err:  # noqa: BLE001 - the others go on
+            failed += 1
+            say(f"{n}/{len(docs)} {doc['external_id']}: failed, left as it was: {describe(err)}")
+    say(f"{changed} of {len(docs)} documents {'would change' if dry_run else 'changed'} ({characters:,} characters to embed); {failed} failed")
+    return changed
 
 
 # ---- the worker ------------------------------------------------------------------
@@ -423,6 +547,9 @@ def auto_queue(force: bool = False) -> int | None:
         return None
 
 
+_recovered = [False]  # this process has gone through recover() once
+
+
 def work(stop: threading.Event, wake: threading.Event | None = None, until_empty: bool = False,
          parallel: int | None = None) -> None:
     """Works through the queue until `stop` (or, with until_empty, until nothing is due), on
@@ -431,14 +558,15 @@ def work(stop: threading.Event, wake: threading.Event | None = None, until_empty
     with db.connection() as lock:
         if not lock.execute("SELECT pg_try_advisory_lock(%s)", (WORKER_LOCK,)).fetchone()[0]:
             raise AlreadyRunning("Another process is working through the queue.")
-        if canceled := recover():
+        canceled = recover(crashed=not _recovered[0])
+        _recovered[0] = True
+        if canceled:
             log.info("Canceled %s run(s) that a stop cut short", canceled)
         with _state_lock:
             _working.clear()
             _errors.clear()
             state.update(worker="idle", run=None, error=None)
-        halt = lambda: stop.is_set() or paused()  # noqa: E731
-        threads = [threading.Thread(target=_work_thread, args=(stop, wake, until_empty, halt), name=f"pipeline-{n + 1}", daemon=True)
+        threads = [threading.Thread(target=_work_thread, args=(stop, wake, until_empty), name=f"pipeline-{n + 1}", daemon=True)
                    for n in range(max(1, parallel or config.INDEX_PARALLEL))]
         for thread in threads:
             thread.start()
@@ -451,7 +579,22 @@ def work(stop: threading.Event, wake: threading.Event | None = None, until_empty
         state.update(worker="off", run=None)
 
 
-def _work_thread(stop: threading.Event, wake: threading.Event, until_empty: bool, halt) -> None:
+def _put_back(doc: dict, message: str, stop: threading.Event) -> None:
+    """Marks a document failed after an unexpected error, however long Postgres is away: left as
+    "processing" it could not be run again or removed until the service restarts."""
+    while True:
+        try:
+            return _set_document(doc["id"], "failed", message)
+        except Exception as err:  # noqa: BLE001
+            log.warning("Could not mark %s as failed: %s", doc["external_id"], describe(err))
+            if stop.wait(ERROR_SECONDS):
+                return  # recover() queues it again at the next start
+
+
+BUDGET_SPENT = "Today's indexing budget is spent. Indexing goes on tomorrow, or when the limit is raised."
+
+
+def _work_thread(stop: threading.Event, wake: threading.Event, until_empty: bool) -> None:
     """One of work()'s threads: takes the next document, works on it, and goes round again.
     An unexpected error (e.g. Postgres restarting) fails that document and pauses this thread
     for a minute; the other threads go on."""
@@ -461,6 +604,14 @@ def _work_thread(stop: threading.Event, wake: threading.Event, until_empty: bool
             doc = None
             try:
                 auto_queue()
+                if budget.used_up():
+                    if until_empty:
+                        log.warning(BUDGET_SPENT)
+                        return
+                    _show(name, error=BUDGET_SPENT)
+                    wake.wait(IDLE_SECONDS)
+                    wake.clear()
+                    continue
                 doc = claim()
                 if doc is None:
                     if until_empty:
@@ -471,18 +622,17 @@ def _work_thread(stop: threading.Event, wake: threading.Event, until_empty: bool
                     continue
                 wake.set()  # there may be more: the threads waiting for work look too
                 _show(name, doc["external_id"])
-                process(doc, halt)
+                source = doc["source_id"]  # each source is paused by itself
+                if process(doc, lambda: stop.is_set() or paused(source)) == "canceled":
+                    stop.wait(CANCELED_SECONDS)
                 extract.release_memory()
                 _show(name)
             except Exception as err:  # noqa: BLE001 - shown on the admin page; the other threads go on
                 message = describe(err)
                 log.exception("Indexing thread %s stopped by an error; going on in a minute", name)
-                if doc:
-                    try:
-                        _set_document(doc["id"], "failed", message)
-                    except Exception:  # noqa: BLE001 - recover() queues it again at the next start
-                        pass
                 _show(name, error=message)
+                if doc:
+                    _put_back(doc, message, stop)
                 stop.wait(ERROR_SECONDS)
     finally:
         _show(name)
@@ -496,6 +646,19 @@ class Worker:
 
     def start(self) -> None:
         threading.Thread(target=self._loop, name="pipeline", daemon=True).start()
+
+    def shut_down(self) -> None:
+        """The service is stopping (a deploy): what is being worked on is marked, so that the next
+        start does not take it for a crash."""
+        self.stop.set()
+        self.wake.set()
+        if state["worker"] in ("off", "waiting"):  # another process has the queue
+            return
+        try:
+            with db.connection() as conn:
+                conn.execute("UPDATE kb_documents SET processing_meta = processing_meta || '{\"stopped\": true}' WHERE index_status = 'processing'")
+        except Exception as err:  # noqa: BLE001 - it counts as a crash then
+            log.warning("Could not mark the documents being worked on: %s", describe(err))
 
     def _loop(self) -> None:
         while not self.stop.is_set():
@@ -542,7 +705,7 @@ def overview(status: str | None = None, before: int | None = None, limit: int = 
     return {
         "paused": paused(), "worker": {k: v for k, v in state.items() if k != "auto_queue"},
         "auto_queue": {"enabled": auto_queue_on(), "every_seconds": AUTO_QUEUE_SECONDS, **state["auto_queue"]},
-        "documents": db.document_counts(), "gave_up": gave_up,
+        "documents": db.document_counts(), "gave_up": gave_up, "budget": budget.today(),
         "runs": runs, "run_counts": {s: run_counts.get(s, 0) for s in RUN_STATUSES}, "queue": queue,
         "max_attempts": MAX_ATTEMPTS, "stages": list(STAGES),
     }
@@ -561,6 +724,8 @@ def main(args: list[str]) -> int:
         except AlreadyRunning:
             print("The knowledge service's worker is running: it works through the queue by itself.")
             return 1
+    elif args[:1] == ["resplit"] and args[1:] in ([], ["--dry-run"]):
+        resplit(dry_run=bool(args[1:]))
     elif args == ["status"]:
         print(db.document_counts(), "paused" if paused() else "")
     else:

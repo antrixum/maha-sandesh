@@ -6,6 +6,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 import setup_env  # noqa: F401
+import ai  # noqa: E402
 import index  # noqa: E402
 import search  # noqa: E402
 
@@ -64,6 +65,30 @@ class Search(unittest.TestCase):
             patcher = patch(target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def test_the_cost_of_every_part_is_counted(self):
+        self.understood["parts"] = [{"question": "Incinerators?", "marathi": "इन्सिनरेटर"}, {"question": "Sewerage?", "marathi": "मलनि:स्सारण"}]
+        seen = []
+        real = search.rerank
+        with patch("search.rerank", lambda *a, **kw: seen.append(ai._tally.get()) or real(*a, **kw)), ai.track("chat:x") as tally:
+            search.search("Incinerators and sewerage?")
+        self.assertEqual(seen, [tally, tally])
+
+    def test_without_embeddings_it_searches_by_keywords(self):
+        with patch("embedding.question", side_effect=RuntimeError("quota")):
+            out = search.search("Incinerators?")
+        self.assertIsNone(self.searched["vector"])
+        self.assertTrue(out["results"])
+
+    def test_two_named_grs_both_have_passages(self):
+        many = [{**ROWS[0], "id": f"a{n}", "chunk_no": n} for n in range(30)] + [ROWS[1], ROWS[4]]
+        with patch("search._rows", lambda where, params: [r for r in many if r["external_id"] in params[0]] if "external_id" in where else []):
+            rows = search.candidates("Compare them", search.Understood(lang="en", gr_numbers=[GR_A, GR_B]))
+        self.assertEqual([sum(r["external_id"] == gr for r in rows) for gr in (GR_A, GR_B)], [6, 2])
+
+    def test_an_unreadable_department_does_not_stop_the_search(self):
+        with patch("graph.department_node", side_effect=RuntimeError("Postgres is away")):
+            self.assertIsNone(search.asker({"unit": "pmc/water"}))
 
     def grs(self, out):
         return [r["gr_number"] for r in out["results"]]

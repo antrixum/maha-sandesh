@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import ai
+import budget
 import db
 import graph
 import index
@@ -37,6 +38,7 @@ SETTING = "knowledge.auto_link"
 SURE = 0.7  # an AI link at least this confident, with its quote found, is used at once
 TEXT_CHARS = 3500  # of the document the AI reads
 MAX_SECTIONS = 25  # of Acts, for one document
+MAX_TRIES = 3  # then a document is left without links until it is indexed again
 BATCH, PARALLEL = 20, 2  # gentle: the chat uses the same Gemini quota
 IDLE_SECONDS, ERROR_SECONDS = 60, 300
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -291,8 +293,12 @@ def progress() -> dict:
     """For the admin page: documents still to link, and what went wrong last."""
     with db.connection() as conn:
         left = conn.execute("""SELECT count(*) FROM kb_documents WHERE index_status = 'indexed' AND removed_at IS NULL
-                               AND processing_meta->>'links' IS DISTINCT FROM %s""", (VERSION,)).fetchone()[0]
-    return {"enabled": _enabled(), "to_link": left, "error": state["error"]}
+                               AND processing_meta->>'links' IS DISTINCT FROM %s AND coalesce((processing_meta->>'link_tries')::int, 0) < %s""",
+                            (VERSION, MAX_TRIES)).fetchone()[0]
+        gave_up = conn.execute("""SELECT count(*) FROM kb_documents WHERE index_status = 'indexed' AND removed_at IS NULL
+                               AND processing_meta->>'links' IS DISTINCT FROM %s AND coalesce((processing_meta->>'link_tries')::int, 0) >= %s""",
+                               (VERSION, MAX_TRIES)).fetchone()[0]
+    return {"enabled": _enabled(), "to_link": left, "gave_up": gave_up, "error": state["error"]}
 
 
 def _due(limit: int) -> list[dict]:
@@ -300,7 +306,14 @@ def _due(limit: int) -> list[dict]:
         return cur.execute("""
             SELECT id::text AS id, external_id, doc_type, title, title_en FROM kb_documents
             WHERE index_status = 'indexed' AND removed_at IS NULL AND processing_meta->>'links' IS DISTINCT FROM %s
-            ORDER BY indexed_at DESC NULLS LAST LIMIT %s""", (VERSION, limit)).fetchall()
+              AND coalesce((processing_meta->>'link_tries')::int, 0) < %s
+            ORDER BY indexed_at DESC NULLS LAST LIMIT %s""", (VERSION, MAX_TRIES, limit)).fetchall()
+
+
+def _count_try(doc_id: str) -> None:
+    with db.connection() as conn:
+        conn.execute("UPDATE kb_documents SET processing_meta = processing_meta || jsonb_build_object('link_tries', "
+                     "coalesce((processing_meta->>'link_tries')::int, 0) + 1) WHERE id = %s", (doc_id,))
 
 
 def _enabled() -> bool:
@@ -314,7 +327,7 @@ def run(stop: threading.Event) -> None:
     while not stop.is_set():
         wait = IDLE_SECONDS
         try:
-            due = _due(BATCH) if _enabled() else []
+            due = _due(BATCH) if _enabled() and not budget.used_up() else []
             if due:
                 graph.ensure_loaded()
                 with ThreadPoolExecutor(PARALLEL, thread_name_prefix="links") as pool:
@@ -336,6 +349,11 @@ def _try(doc: dict, limited: threading.Event) -> int | str:
         log.warning("Linking %s failed: %s", doc["external_id"], err)
         if getattr(err, "code", None) == 429:
             limited.set()
+        else:
+            try:
+                _count_try(doc["id"])
+            except Exception:  # noqa: BLE001 - Postgres is away: it does not count
+                pass
         return f"{doc['external_id']}: {type(err).__name__}: {err}"[:300]
 
 

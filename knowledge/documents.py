@@ -114,16 +114,18 @@ def upload(data: bytes, *, title: str, doc_type: str, licence: str, lang: str = 
 
 def remove(doc_id: str) -> dict:
     """Takes a document out of the chat: its passages leave the index and the database."""
-    with db.connection() as conn:
-        row = conn.execute("SELECT index_status, removed_at, external_id FROM kb_documents WHERE id = %s", (doc_id,)).fetchone()
-    if not row:
-        raise LookupError(doc_id)
-    if row[0] == "processing":
-        raise Conflict("It is being indexed right now. Try again when that run ends.")
     with db.index_lock(), db.connection() as conn, conn.transaction():
+        # Looked at under the row's lock, so the pipeline cannot take it in between.
+        row = conn.execute("SELECT index_status, removed_at, external_id FROM kb_documents WHERE id = %s FOR UPDATE", (doc_id,)).fetchone()
+        if not row:
+            raise LookupError(doc_id)
+        if row[0] == "processing":
+            raise Conflict("It is being indexed right now. Try again when that run ends.")
         passages = conn.execute("DELETE FROM kb_chunks WHERE doc_id = %s", (doc_id,)).rowcount
         conn.execute("DELETE FROM kb_pages WHERE doc_id = %s", (doc_id,))
-        conn.execute("UPDATE kb_documents SET removed_at = coalesce(removed_at, now()), index_error = NULL WHERE id = %s", (doc_id,))
+        conn.execute("UPDATE kb_documents SET removed_at = coalesce(removed_at, now()), index_error = NULL, "
+                     # so that indexing it again does all the work, although the file has not changed
+                     "checksum = NULL, indexed_at = NULL WHERE id = %s", (doc_id,))
         # The index last: if it fails, the transaction is rolled back and nothing changes.
         if index.live_collection():
             index.remove_document(doc_id)

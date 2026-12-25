@@ -348,7 +348,8 @@ def answer(question: str, history: list[dict] | None = None, progress=lambda ste
     result["departments"] = _departments(result["sources"])
     result["text"] = render(result)
     result["seconds"] = round(time.monotonic() - started, 2)
-    log.info("Answer (%s, %s claims, %.1f s): %s", result["status"], len(result["claims"]), result["seconds"], question[:80])
+    # Never the question: the person can delete it from the chat, but not from a log.
+    log.info("Answer (%s, %s claims, %.1f s)", result["status"], len(result["claims"]), result["seconds"])
     return result
 
 

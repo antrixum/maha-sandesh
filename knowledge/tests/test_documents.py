@@ -1,5 +1,6 @@
 """Uploads and removal on the admin Knowledge page (C.17), with the database and index stubbed.
 The end-to-end check (upload, index, find, remove) is in the C.17 notes in docs/tasks.md."""
+import contextlib
 import unittest
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
@@ -114,7 +115,8 @@ class Remove(unittest.TestCase):
         self.assertTrue(any("removed_at = coalesce(removed_at, now())" in s for s in statements))
 
     def test_not_while_it_is_being_indexed(self):
-        with patch("db.connection", FakeDb([("processing", None, "U-1")]).connection), self.assertRaises(documents.Conflict):
+        with patch("db.connection", FakeDb([("processing", None, "U-1")]).connection), patch("db.index_lock", contextlib.nullcontext), \
+                self.assertRaises(documents.Conflict):
             documents.remove("doc-1")
 
     def test_route(self):

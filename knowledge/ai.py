@@ -143,10 +143,41 @@ class Usage:
         })
 
 
+# Seconds one call may take before it fails; without a limit a stalled call holds its thread for good.
+TIMEOUTS = {"ocr": 120, "understand": 15, "followup": 15, "rerank": 25, "check-citations": 40, "embed": 60, "embed-question": 15}
+TIMEOUT_SECONDS = 60
+RETRY_AFTER_SECONDS = 2.0
+_BUSY = (429, 503)
+
+
+def _timeout_ms(purpose: str) -> int:
+    return TIMEOUTS.get(purpose, TIMEOUT_SECONDS) * 1000
+
+
+def _once_more_if_busy(call):
+    """Makes the call; if Gemini says it is over its quota or overloaded, once more after a moment."""
+    try:
+        return call()
+    except Exception as err:  # noqa: BLE001
+        if getattr(err, "code", None) not in _BUSY:
+            raise
+        time.sleep(RETRY_AFTER_SECONDS)
+        return call()
+
+
+def _with_timeout(config, purpose: str):
+    from google.genai import types
+    config = config or types.GenerateContentConfig()
+    if config.http_options:  # the caller set its own
+        return config
+    return config.model_copy(update={"http_options": types.HttpOptions(timeout=_timeout_ms(purpose))})
+
+
 def generate(contents, *, purpose: str, model: str, config=None, prompt_version: str | None = None, ref: str | None = None):
     """One Gemini text call. Returns (response, usage). `ref` says what it was for (never a phone number)."""
     with Usage(purpose, model, vertex_location(), prompt_version, ref) as usage:
-        response = _client(False).models.generate_content(model=model, contents=contents, config=config)
+        config = _with_timeout(config, purpose)
+        response = _once_more_if_busy(lambda: _client(False).models.generate_content(model=model, contents=contents, config=config))
         meta = response.usage_metadata
         if meta:
             usage.count(
@@ -162,12 +193,12 @@ EMBED_PARALLEL = 4  # requests at once; gemini-embedding-001 on Vertex takes one
 
 def embed(texts: list[str], *, purpose: str, task_type: str, dims: int | None = None, ref: str | None = None) -> tuple[list[list[float]], Usage]:
     """Vectors for the texts, in order, logged as one row. task_type: RETRIEVAL_DOCUMENT or RETRIEVAL_QUERY."""
-    config: dict = {"task_type": task_type}
+    config: dict = {"task_type": task_type, "http_options": {"timeout": _timeout_ms(purpose)}}
     if dims:
         config["output_dimensionality"] = dims
 
     def one(text: str):
-        return _client(True).models.embed_content(model=EMBED_MODEL, contents=text, config=config).embeddings[0]
+        return _once_more_if_busy(lambda: _client(True).models.embed_content(model=EMBED_MODEL, contents=text, config=config)).embeddings[0]
 
     with Usage(purpose, EMBED_MODEL, embedding_location(), None, ref) as usage:
         if len(texts) > 1:

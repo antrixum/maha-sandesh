@@ -44,10 +44,11 @@ class Pipeline(unittest.TestCase):
             ("pipeline.paused", lambda: False),
             ("extract.download", lambda urls: (b"%PDF-1.7 test", urls[0])),
             ("extract.keep_original", lambda data, source, ref: (f"{source}/{ref}.pdf", "a" * 64)),
-            ("extract.extract", lambda data, ref=None, progress=None: (PAGES, "broken font")),
+            ("extract.extract", lambda data, ref=None, progress=None, **_: (PAGES, "broken font")),
             ("embedding.passages", lambda texts, ref=None: [[0.1, 0.2] for _ in texts]),
             ("pipeline.store", lambda doc, pages, parts, vectors, **kw: self.stored.append((parts, kw)) or 0),
             ("index.live_collection", lambda alias="kb_chunks": "kb_chunks_v1"),
+            ("pipeline.read_before", lambda checksum: {}), ("pipeline.keep_read", lambda *a: None),
         ):
             patcher = patch(target, value)
             patcher.start()
@@ -58,7 +59,7 @@ class Pipeline(unittest.TestCase):
 
     def test_an_act_keeps_its_given_title_and_is_split_by_section(self):
         text = "It is hereby enacted as follows:\n" + "\n".join(f"{n}. Topic {n}.— The rule for topic {n}." for n in range(1, 9))
-        with patch("extract.extract", lambda data, ref=None, progress=None: ([extract.Page(1, text, "text")], "English")):
+        with patch("extract.extract", lambda data, ref=None, progress=None, **_: ([extract.Page(1, text, "text")], "English")):
             self.assertEqual(pipeline.process(doc(source_id="pmc-law", external_id="mmc-1949", doc_type="act", title="MMC Act", url="https://x/a.pdf")), "passed")
         parts, stored = self.stored[0]
         self.assertEqual(stored["title"], "MMC Act")
@@ -95,7 +96,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.stored[0][1]["title"], "Circular on hostel incinerators")
 
     def test_a_broken_pdf_fails_at_its_stage_and_the_rest_are_skipped(self):
-        def broken(data, ref=None, progress=None):
+        def broken(data, ref=None, progress=None, **_):
             raise extract.ExtractError("The file is not a PDF.")
         with patch("extract.extract", broken):
             self.assertEqual(pipeline.process(doc(was="failed")), "failed")
@@ -204,7 +205,8 @@ class Parallel(unittest.TestCase):
             return result
 
         for target, value in (
-            ("db.connection", FakeConnection), ("pipeline.recover", lambda: 0), ("pipeline.paused", lambda: False),
+            ("db.connection", FakeConnection), ("pipeline.recover", lambda crashed=True: 0), ("pipeline.paused", lambda source=None: False),
+            ("budget.used_up", lambda: False), ("pipeline.CANCELED_SECONDS", 0.01),
             ("pipeline.auto_queue", lambda force=False: None), ("pipeline.claim", claim), ("pipeline.process", process),
             ("pipeline._set_document", lambda doc_id, status, error=None, undo_attempt=False: self.documents.append((doc_id, status, error))),
             ("pipeline.ERROR_SECONDS", 0.01),

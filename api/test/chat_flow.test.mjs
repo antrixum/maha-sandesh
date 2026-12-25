@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { addProfile, caller, freshSchema, skip, sql, startApi } from "./harness.mjs";
 
 let api;
+let spendOnCrash = false;
 const asked = []; // bodies the stub knowledge service received
 const call = caller(() => api.base);
 
@@ -43,6 +44,7 @@ const knowledge = http.createServer((req, res) => {
     if (req.method === "GET") { res.statusCode = 404; return res.end("{}"); }
     const data = JSON.parse(body || "{}");
     asked.push(data);
+    if (spendOnCrash) await sql("INSERT INTO ai_usage (service, purpose, model, cost_usd, ref) VALUES ('knowledge', 'answer', 'm', 0.02, $1)", [data.ref]);
     if (data.question.includes("crash")) { res.statusCode = 500; return res.end("{}"); }
     if (data.question.includes("slow")) await new Promise((r) => setTimeout(r, 400));
     res.setHeader("Content-Type", "application/x-ndjson");
@@ -383,6 +385,15 @@ test("a Wrong answer appears in admin with its question and sources, and can be 
   assert.equal((await sql("SELECT reviewed_at FROM chat_feedback WHERE message_id = $1", [answerId]))[0].reviewed_at, null);
   await call("POST", `/api/chat/messages/${answerId}/feedback`, { token: a.token, body: { rating: null } });
   assert.equal((await sql("SELECT count(*)::int AS n FROM chat_feedback WHERE message_id = $1", [answerId]))[0].n, 0);
+});
+
+test("an answer that ends without its cost is charged what ai_usage says", { skip }, async () => {
+  const { phone, token } = await newUser();
+  spendOnCrash = true;
+  await call("POST", "/api/chat/ask", { token, body: { question: "this will crash" } });
+  spendOnCrash = false;
+  const [row] = await sql("SELECT cost_usd::float AS cost FROM chat_audit WHERE phone = $1", [`91${phone}`]);
+  assert.equal(row.cost, 0.02);
 });
 
 test("a burst of questions is answered once", { skip }, async () => {

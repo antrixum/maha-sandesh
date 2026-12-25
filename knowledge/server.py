@@ -27,9 +27,9 @@ Internal only: the API calls it, nginx never does.
                          usage = the AI calls it made, with their cost; all are logged with `ref`
 """
 import hmac
+import asyncio
 import json
 import logging
-import queue
 import threading
 import time
 import uuid
@@ -42,6 +42,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 
 import ai
+import budget
 import config
 import db
 import documents
@@ -85,7 +86,7 @@ async def lifespan(_app: FastAPI):
         threading.Thread(target=_start_sources, name="connectors", daemon=True).start()
         threading.Thread(target=links.run, args=(worker.stop,), name="links", daemon=True).start()
     yield
-    worker.stop.set()  # a run in progress is canceled at its next stage
+    await run_in_threadpool(worker.shut_down)  # runs in progress are queued again at the next start
 
 
 app = FastAPI(title="MahaSandesh knowledge", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -169,8 +170,14 @@ async def pipeline_queue(latest: int | None = Body(None, embed=True), ref_ids: l
 
 
 @app.post("/pipeline/settings", dependencies=[Depends(require_key)])
-async def pipeline_settings(auto_queue: bool = Body(..., embed=True)) -> dict:
-    """Turns auto-queue on or off. On: new GRs are queued at once, then every minute."""
+async def pipeline_settings(auto_queue: bool | None = Body(None, embed=True), daily_usd: float | None = Body(None, embed=True, ge=0, le=1000)) -> dict:
+    """Turns auto-queue on or off (on: new GRs are queued at once, then every minute), or sets what
+    indexing may cost per day."""
+    if daily_usd is not None:
+        await run_in_threadpool(budget.set_limit, daily_usd)
+        worker.wake.set()
+    if auto_queue is None:
+        return {"daily_usd": daily_usd}
     await run_in_threadpool(pipeline.set_setting, pipeline.AUTO_QUEUE, auto_queue)
     added = await run_in_threadpool(pipeline.auto_queue, True) if auto_queue else None
     worker.wake.set()
@@ -343,34 +350,54 @@ def _turns(history) -> list[dict]:
     return turns[-answer.HISTORY_TURNS:]
 
 
+ANSWERS_AT_ONCE = 8  # each makes up to three Gemini calls at a time
+ANSWER_QUEUE_SECONDS = 45  # how long a question waits for its turn
+_answers = threading.BoundedSemaphore(ANSWERS_AT_ONCE)
+
+
 @app.post("/chat", dependencies=[Depends(require_key)])
 async def chat_route(question: str = Body(..., embed=True, min_length=2, max_length=1000),
                      history: list = Body([], embed=True), scope: str | None = Body(None, embed=True, max_length=80),
                      profile: dict | None = Body(None, embed=True), ref: str | None = Body(None, embed=True, max_length=100)):
-    events: queue.Queue = queue.Queue()
+    # Filled from the answer's own thread. Waiting on it holds no thread, so many open chats cannot
+    # keep the service from answering /health or anything else.
+    events: asyncio.Queue = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+
+    def put(event: dict | None) -> None:
+        try:
+            loop.call_soon_threadsafe(events.put_nowait, event)
+        except RuntimeError:  # the service is stopping
+            pass
+
     turns = _turns(history)
     if scope and not await run_in_threadpool(graph.is_scope, scope):
         raise HTTPException(400, "no such organisation or department")
 
     def run() -> None:
         tally = ai.Tally(ref)
+        if not _answers.acquire(timeout=ANSWER_QUEUE_SECONDS):
+            put({"type": "error", "error": "Too many questions at once", "usage": usage_of(tally)})
+            put(None)
+            return
         try:
             with ai.track(ref) as tally:
-                out = answer.answer(question.strip(), turns, progress=lambda step: events.put({"type": "step", "step": step}),
+                out = answer.answer(question.strip(), turns, progress=lambda step: put({"type": "step", "step": step}),
                                     scope=scope, profile=profile)
             out["usage"] = usage_of(tally)
-            events.put({"type": "answer", "answer": out})
+            put({"type": "answer", "answer": out})
         except Exception as err:  # noqa: BLE001 - the API records it and tells the person
             log.exception("Chat answer failed: %s", err)
-            events.put({"type": "error", "error": f"{type(err).__name__}: {err}"[:300], "usage": usage_of(tally)})
+            put({"type": "error", "error": f"{type(err).__name__}: {err}"[:300], "usage": usage_of(tally)})
         finally:
-            events.put(None)
+            _answers.release()
+            put(None)
 
     # Its own thread, so the answer is finished and returned even if the caller goes away.
     threading.Thread(target=run, name="chat", daemon=True).start()
 
     async def lines():
-        while (item := await run_in_threadpool(events.get)) is not None:
+        while (item := await events.get()) is not None:
             yield json.dumps(item, ensure_ascii=False, default=str) + "\n"
 
     return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})

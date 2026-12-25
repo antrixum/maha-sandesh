@@ -42,5 +42,12 @@ class Strip(unittest.TestCase):
         self.assertFalse(paylists.applies_to({"source_id": "maharashtra-gr"}))
 
 
+class OwnText(unittest.TestCase):
+    def test_a_pay_page_in_the_pdfs_own_text_is_read_from_its_image(self):
+        cells = "अ.क्र.\nकर्मचाऱ्याचे नाव\nवेतन\n" + "\n".join(f"{n}\nनाव {n}\n{45000 + n}.00" for n in range(1, 8))
+        self.assertTrue(paylists.looks_like_one(cells))
+        self.assertFalse(paylists.looks_like_one("कर्मचाऱ्याचे नाव व वेतन याबाबतची माहिती कार्यालयात उपलब्ध आहे."))
+
+
 if __name__ == "__main__":
     unittest.main()

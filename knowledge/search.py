@@ -24,6 +24,7 @@ If a Gemini step fails, search still answers, ranked by the merged search alone.
 
   python search.py "question"      prints the top GRs and their passages
 """
+import contextvars
 import json
 import logging
 import re
@@ -31,7 +32,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import ai
 import db
@@ -42,6 +43,7 @@ from config import FAST_MODEL
 from departments import DEPARTMENTS
 
 log = logging.getLogger("knowledge.search")
+IST = timezone(timedelta(hours=5, minutes=30))
 
 CANDIDATES = 40  # passages the reranker reads for each part of the question
 RERANK_CHARS = 700  # of each passage
@@ -51,6 +53,7 @@ PER_PART = 3  # documents returned for each part, at least
 KINDS = {  # kinds of source, and how many of the candidates are kept for the best of each
     "law": (("act", "rule"), 6), "gr": (("gr",), 8), "city": (("circular", "disclosure", "charter", "decision", "project"), 8),
     "report": (("report",), 5)}
+NAMED = 12  # passages of the GRs the question names, between them
 DATED = 8  # and for the best issued between dates the question mentions
 # Between passages that answer equally well: the law, then GRs, then what a city issued, then reports
 AUTHORITY = {"act": 0, "rule": 0, "gr": 1, "report": 3}
@@ -103,7 +106,12 @@ def asker(profile: dict | None) -> Asker | None:
         return Asker(unit, districts=districts)
     if org == "state" and name.isdigit() and int(name) in DEPARTMENTS:
         return Asker(unit, DEPARTMENTS[int(name)], None, [int(name)], [], districts)
-    if found := graph.department_node(unit):
+    try:
+        found = graph.department_node(unit)
+    except Exception as err:  # noqa: BLE001 - only the order of equal matches depends on it
+        log.warning("The asker's department could not be read: %s", err)
+        return None
+    if found:
         return Asker(unit, found["name"], found["name_mr"], list(found["state_depts"] or []), [unit], districts)
     return None
 
@@ -189,7 +197,7 @@ def understand(question: str, today: date | None = None) -> Understood:
         )
         city = _city_departments()
         prompt = UNDERSTAND_PROMPT.format(city_departments="\n".join(f"{i}: {n}" for i, n in city.items()) or "(none)",
-                                          today=(today or date.today()).isoformat(), question=question.strip()[:1000],
+                                          today=(today or datetime.now(IST).date()).isoformat(), question=question.strip()[:1000],
                                           max_parts=MAX_PARTS, departments="\n".join(f"{c}: {n}" for c, n in DEPARTMENTS.items()))
         response, _ = ai.generate(prompt, purpose="understand", model=FAST_MODEL, config=config, prompt_version=UNDERSTAND_VERSION)
         data = json.loads(response.text or "{}")
@@ -235,14 +243,18 @@ FROM kb_chunks c JOIN kb_documents d ON d.id = c.doc_id"""
 
 def _rows(where: str, params) -> list[dict]:
     with db.connection() as conn, conn.cursor(row_factory=db.dict_row) as cur:
-        return cur.execute(f"{ROWS} WHERE {where}", params).fetchall()
+        return cur.execute(f"{ROWS} WHERE d.removed_at IS NULL AND {where}", params).fetchall()
 
 
 def candidates(question: str, found: Understood, marathi: str | None = None, scope: str | None = None,
                me: Asker | None = None) -> list[dict]:
     """Passages to rerank, in merged search order; a named GR's first passages come first."""
     words = " ".join(filter(None, [question, marathi or found.marathi]))
-    vector = embedding.question(question)
+    try:
+        vector = embedding.question(question)
+    except Exception as err:  # noqa: BLE001 - keywords alone still find most documents
+        log.warning("The question was not embedded; searching by keywords only: %s", err)
+        vector = None
 
     def best(limit: int, **filters) -> list[str]:
         if scope:  # laws bind the whole organisation, so a department's scope keeps its organisation's
@@ -268,9 +280,11 @@ def candidates(question: str, found: Understood, marathi: str | None = None, sco
     if FOLLOW_LINKS and ranked:
         ranked += _linked(ranked, scope)
     if found.gr_numbers:
-        named = _rows("d.external_id = ANY(%s) ORDER BY d.external_id, c.chunk_no", (found.gr_numbers,))
-        seen = {r["id"] for r in named[:12]}
-        ranked = named[:12] + [r for r in ranked if r["id"] not in seen]
+        rows_of = _rows("d.external_id = ANY(%s) ORDER BY d.external_id, c.chunk_no", (found.gr_numbers,))
+        each = max(3, NAMED // len(found.gr_numbers))  # shared out, so that a long GR leaves room for the others
+        named = [r for number in found.gr_numbers for r in [x for x in rows_of if x["external_id"] == number][:each]]
+        seen = {r["id"] for r in named}
+        ranked = named + [r for r in ranked if r["id"] not in seen]
     return ranked
 
 
@@ -424,7 +438,9 @@ def search(question: str, limit: int = 5, today: date | None = None, scope: str 
     limit = max(limit, PER_PART * len(found.parts))
     asked = [(p["question"], p["marathi"]) for p in found.parts] or [(question, None)]
     with ThreadPoolExecutor(len(asked)) as pool:
-        lists = list(pool.map(lambda part: _ranked(part[0], found, part[1], scope, me), asked))
+        # Each in a copy of this thread's context: without it ai.track() misses the calls made there.
+        lists = [job.result() for job in [pool.submit(contextvars.copy_context().run, _ranked, text, found, marathi, scope, me)
+                                          for text, marathi in asked]]
     reranked = all(ok for _, ok in lists)
     ordered = _take_turns([ranked for ranked, _ in lists]) if len(lists) > 1 else lists[0][0]
     ordered = _keep_mine(ordered, limit)

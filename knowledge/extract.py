@@ -107,6 +107,8 @@ def keep_original(data: bytes, source_id: str, external_id: str) -> tuple[str, s
     """Saves our copy under STORAGE_DIR: (path relative to it, sha256)."""
     checksum = hashlib.sha256(data).hexdigest()
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", external_id)
+    if safe != external_id:  # "PMC/12" and "PMC_12" are two documents
+        safe += f"-{hashlib.sha256(external_id.encode()).hexdigest()[:8]}"
     relative = f"{source_id}/{safe}.pdf"
     path = Path(STORAGE_DIR) / relative
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -142,7 +144,11 @@ def _letters(text: str) -> int:
 
 
 def text_layer(pdf: fitz.Document) -> list[str]:
-    return [unicodedata.normalize("NFC", page.get_text()) for page in pdf]
+    texts = []
+    for i in range(pdf.page_count):
+        with PYMUPDF_LOCK:  # page by page, so a long document does not hold the others up
+            texts.append(pdf[i].get_text())
+    return [unicodedata.normalize("NFC", text) for text in texts]
 
 
 def judge_text_layer(pages: list[str]) -> tuple[bool, str]:
@@ -168,12 +174,14 @@ def judge_text_layer(pages: list[str]) -> tuple[bool, str]:
 
 # ---- OCR ----------------------------------------------------------------------
 
-_drawing = threading.Lock()  # PyMuPDF is not thread-safe
+# PyMuPDF is not thread-safe, and several documents are read at once: every use of it holds this
+# lock, and nothing else does (never a Gemini call).
+PYMUPDF_LOCK = threading.RLock()
 
 
 def page_image(pdf: fitz.Document, index: int, dpi: int = OCR_DPI) -> bytes:
     """The page as a grey PNG, or a JPEG if the PNG is too big to send."""
-    with _drawing:
+    with PYMUPDF_LOCK:
         page = pdf[index]
         zoom = min(dpi / 72, MAX_SIDE_PX / max(page.rect.width, page.rect.height, 1))
         drawn = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csGRAY, alpha=False)
@@ -257,7 +265,8 @@ def clean(text: str) -> str:
 def release_memory() -> None:
     """Gives freed memory back to the system: after a long scanned document the service otherwise
     keeps hundreds of MB, and the next one can push it past its container's limit."""
-    fitz.TOOLS.store_shrink(100)
+    with PYMUPDF_LOCK:
+        fitz.TOOLS.store_shrink(100)
     try:
         ctypes.CDLL("libc.so.6").malloc_trim(0)
     except (OSError, AttributeError):  # not Linux with glibc
@@ -265,28 +274,49 @@ def release_memory() -> None:
 
 
 def open_pdf(data: bytes) -> fitz.Document:
-    try:
-        pdf = fitz.open(stream=data, filetype="pdf")
-    except Exception as err:  # noqa: BLE001 (PyMuPDF raises several types)
-        raise ExtractError(f"not a readable PDF: {err}") from err
-    if pdf.needs_pass:
-        raise ExtractError("the PDF is password protected")
-    if pdf.page_count == 0:
-        raise ExtractError("the PDF has no pages")
-    return pdf
+    with PYMUPDF_LOCK:
+        try:
+            pdf = fitz.open(stream=data, filetype="pdf")
+        except Exception as err:  # noqa: BLE001 (PyMuPDF raises several types)
+            raise ExtractError(f"not a readable PDF: {err}") from err
+        if pdf.needs_pass:
+            raise ExtractError("the PDF is password protected")
+        if pdf.page_count == 0:
+            raise ExtractError("the PDF has no pages")
+        return pdf
 
 
-def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, progress=None) -> tuple[list[Page], str]:
+def _drawn(pdf: fitz.Document, i: int) -> bool:
+    with PYMUPDF_LOCK:
+        return bool(pdf[i].get_images() or pdf[i].get_drawings())
+
+
+def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, progress=None, known: dict[int, str] | None = None,
+            keep=lambda no, text: None, needs_ocr=lambda text: False) -> tuple[list[Page], str]:
     """Every page's text: (pages, why that method). `ref` is logged with each OCR call;
-    progress(done, total) is called as OCR'd pages come back."""
+    progress(done, total) is called as OCR'd pages come back, and may raise to stop. `known`: pages
+    already read by OCR (page number -> text), not read again; keep(page number, text) is called with
+    each one as it is read. needs_ocr(text): read this page from its image although its text is usable."""
+    known = known or {}
     pdf = open_pdf(data)
+    try:
+        return _extract(pdf, ref, force_ocr, progress, known, keep, needs_ocr)
+    finally:
+        with PYMUPDF_LOCK:
+            pdf.close()
+
+
+def _extract(pdf, ref, force_ocr, progress, known, keep, needs_ocr) -> tuple[list[Page], str]:
     layer = text_layer(pdf)
     usable, why = (False, "OCR forced") if force_ocr else judge_text_layer(layer)
     if usable:
         # Scanned pages bound into a document with its own text (the State's letters at the end of the UDCPR)
-        wanted = [_letters(layer[i]) < SCANNED_PAGE_LETTERS and bool(pdf[i].get_images()) for i in range(pdf.page_count)]
+        def scanned(i: int) -> bool:
+            with PYMUPDF_LOCK:
+                return _letters(layer[i]) < SCANNED_PAGE_LETTERS and bool(pdf[i].get_images())
+        wanted = [scanned(i) or needs_ocr(layer[i]) for i in range(len(layer))]
     else:
-        wanted = [bool(layer[i].strip() or pdf[i].get_images() or pdf[i].get_drawings()) for i in range(pdf.page_count)]
+        wanted = [bool(layer[i].strip()) or _drawn(pdf, i) for i in range(len(layer))]
     refused: list[int] = []
     total, done, lock = sum(wanted), [0], threading.Lock()
 
@@ -296,7 +326,11 @@ def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, pro
         if not wanted[i]:
             return clean(layer[i]) if usable else ""
         try:
-            text = ocr_page(page_image(pdf, i), ref=ref)
+            if i + 1 in known:
+                text = known[i + 1]
+            else:
+                text = ocr_page(page_image(pdf, i), ref=ref)
+                keep(i + 1, text)
         except PageRefused:  # one page must not cost the document its other pages
             if total < 5:
                 raise
@@ -309,7 +343,7 @@ def extract(data: bytes, *, ref: str | None = None, force_ocr: bool = False, pro
         return text
 
     with ThreadPoolExecutor(max_workers=OCR_PARALLEL, thread_name_prefix="ocr") as pool:
-        texts = list(pool.map(read, range(pdf.page_count)))
+        texts = list(pool.map(read, range(len(layer))))
     if len(refused) > total * MAX_REFUSED:
         raise ExtractError(f"OCR was refused for {len(refused)} of {total} pages")
     if refused:

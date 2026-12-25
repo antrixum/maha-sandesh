@@ -180,11 +180,16 @@ class Passage:
     payload: dict  # the FILTERS fields; published_at as YYYY-MM-DD
 
 
+PUT_BATCH = 200  # Qdrant takes at most 32 MB in one request
+
+
 def put(passages: list[Passage], collection: str = COLLECTION) -> None:
     """Adds the passages, replacing any with the same id."""
-    client().upsert(collection, wait=True, points=[
-        q.PointStruct(id=p.id, payload=p.payload, vector={MEANING: p.vector, WORDS: passage_words(p.text)}) for p in passages
-    ])
+    for start in range(0, len(passages), PUT_BATCH):
+        client().upsert(collection, wait=True, points=[
+            q.PointStruct(id=p.id, payload=p.payload, vector={MEANING: p.vector, WORDS: passage_words(p.text)})
+            for p in passages[start:start + PUT_BATCH]
+        ])
 
 
 def set_nodes(doc_id: str, nodes: list[str], collection: str = COLLECTION) -> None:
