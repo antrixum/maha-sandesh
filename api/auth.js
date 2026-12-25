@@ -65,19 +65,23 @@ export class AttemptLimiter {
   lockedUntil(key) {
     const until = this.locks.get(key) || 0;
     if (until && until <= this.now()) {
-      this.locks.delete(key);
+      this.succeed(key);
       return 0;
     }
     return until;
   }
 
-  /** Records a failure; returns the locked-until time if this one locks the key, else 0. */
+  /**
+   * Records a failure; returns the locked-until time if this one locks the key, else 0.
+   * Call it before a check that takes time, and refund() or succeed() if the check passes:
+   * counting afterwards lets a burst of parallel guesses all through.
+   */
   fail(key) {
     const t = this.now();
     const recent = (this.failures.get(key) || []).filter((x) => t - x < this.windowMs);
     recent.push(t);
     if (recent.length >= this.max) {
-      this.failures.delete(key);
+      this.failures.set(key, recent); // kept, so refund() can take one back
       const until = t + this.lockMs;
       this.locks.set(key, until);
       return until;
@@ -93,8 +97,18 @@ export class AttemptLimiter {
     return this.max - (this.failures.get(key) || []).filter((x) => t - x < this.windowMs).length;
   }
 
+  /** Forgets this key's failures, and its lock. */
   succeed(key) {
     this.failures.delete(key);
+    this.locks.delete(key);
+  }
+
+  /** Takes back one counted attempt (it turned out right), and the lock it may have caused. */
+  refund(key) {
+    const recent = this.failures.get(key) || [];
+    recent.pop();
+    if (!recent.length) this.failures.delete(key);
+    if (recent.length < this.max) this.locks.delete(key);
   }
 
   prune() {

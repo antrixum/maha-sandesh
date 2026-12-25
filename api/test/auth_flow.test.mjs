@@ -2,27 +2,18 @@
 // throwaway Postgres (this test DROPS its public schema), with a stub worker that
 // catches the WhatsApp codes. Skipped without TEST_DATABASE_URL.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import http from "node:http";
-import path from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
-import pg from "pg";
-import { addProfile } from "./harness.mjs";
-
-const DB = process.env.TEST_DATABASE_URL;
-const here = path.dirname(fileURLToPath(import.meta.url));
-const skip = DB ? false : "set TEST_DATABASE_URL to a throwaway Postgres to run";
+import { addProfile, freshSchema, skip, sql, startApi } from "./harness.mjs";
 
 let api, worker, base;
 const codes = new Map(); // phone -> last code sent
+let sent = 0; // WhatsApp messages the worker was asked for
+let workerDelay = 0; // ms the worker takes to send
 
 before(async () => {
-  if (!DB) return;
-  const client = new pg.Client({ connectionString: DB });
-  await client.connect();
-  await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
-  await client.end();
+  if (skip) return;
+  await freshSchema();
 
   worker = http.createServer((req, res) => {
     let body = "";
@@ -30,35 +21,22 @@ before(async () => {
     req.on("end", () => {
       const { phone, code } = JSON.parse(body || "{}");
       codes.set(phone, code);
+      sent += 1;
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ sent: true }));
+      setTimeout(() => res.end(JSON.stringify({ sent: true })), workerDelay);
     });
   });
   await new Promise((r) => worker.listen(0, "127.0.0.1", r));
 
-  const port = 30000 + Math.floor(Math.random() * 20000);
-  base = `http://127.0.0.1:${port}`;
-  api = spawn(process.execPath, [path.join(here, "..", "server.js")], {
-    env: {
-      ...process.env, PORT: String(port), DATABASE_URL: DB, SERVE_FRONTENDS: "false",
-      WORKER_URL: `http://127.0.0.1:${worker.address().port}`, WORKER_API_KEY: "test", USER_SESSION_SECRET: "test-secret",
-      ADMIN_USER: "admin", ADMIN_PASS: "admin-test-pass",
-    },
-    stdio: ["ignore", "pipe", "pipe"],
+  api = await startApi({
+    WORKER_URL: `http://127.0.0.1:${worker.address().port}`, WORKER_API_KEY: "test",
+    ADMIN_USER: "admin", ADMIN_PASS: "admin-test-pass",
   });
-  let log = "";
-  api.stderr.on("data", (d) => (log += d));
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`API did not start:\n${log}`)), 30000);
-    api.stdout.on("data", (d) => {
-      if (String(d).includes("Running on")) { clearTimeout(timer); resolve(); }
-    });
-    api.on("exit", (c) => reject(new Error(`API exited ${c}:\n${log}`)));
-  });
+  base = api.base;
 });
 
 after(() => {
-  api?.kill();
+  api?.stop();
   worker?.close();
 });
 
@@ -219,4 +197,105 @@ test("after taking a number back, the owner can add a password", { skip }, async
   const p = await call("POST", "/api/me/password", { token: v.data.token, body: { password: "owner 12345" } });
   assert.equal(p.status, 200, "confirmed now, so a first password is allowed");
   assert.equal((await me(s.data.token)).status, 401);
+});
+
+test("a burst of code requests sends one message", { skip }, async () => {
+  const phone = "9000000020";
+  await addProfile(phone, "some pass 1");
+  const before = sent;
+  workerDelay = 300; // the others arrive while the first is being sent
+  const all = await Promise.all(Array.from({ length: 20 }, () => call("POST", "/api/auth/request-code", { body: { phone } })));
+  workerDelay = 0;
+  assert.equal(sent - before, 1);
+  assert.equal(all.filter((r) => r.status === 200).length, 1);
+  assert.equal(all.filter((r) => r.data.code === "too_soon").length, 19);
+  const v = await call("POST", "/api/auth/verify-code", { body: { phone, code: codes.get(`91${phone}`) } });
+  assert.equal(v.status, 200, "and the code works");
+});
+
+test("one address can't ask for codes without end", { skip }, async () => {
+  const ip = "10.9.0.1";
+  for (let i = 0; i < 30; i++) {
+    const r = await call("POST", "/api/auth/request-code", { ip, body: { phone: `80000000${String(i).padStart(2, "0")}` } });
+    assert.equal(r.status, 404);
+  }
+  const r = await call("POST", "/api/auth/request-code", { ip, body: { phone: "8000000099" } });
+  assert.equal(r.status, 429);
+  assert.equal((await call("POST", "/api/auth/request-code", { body: { phone: "8000000099" } })).status, 404, "others are not affected");
+});
+
+test("a burst of password guesses checks no more than five", { skip }, async () => {
+  const phone = "9000000021";
+  await signup(phone, "right pass 1");
+  const guesses = await Promise.all(Array.from({ length: 30 }, (_, i) => login(phone, i === 29 ? "right pass 1" : `guess ${i} x`)));
+  assert.equal(guesses.filter((r) => r.status === 200).length, 0, "the right one came after the lock");
+  assert.equal(guesses.filter((r) => r.status === 401).length, 4);
+  assert.equal(guesses.filter((r) => r.status === 429).length, 26);
+});
+
+test("the right password on the last try still signs in, and many can share an address", { skip }, async () => {
+  const phone = "9000000022";
+  await signup(phone, "right pass 1");
+  for (let i = 0; i < 4; i++) assert.equal((await login(phone, "wrong one")).status, 401);
+  assert.equal((await login(phone, "right pass 1")).status, 200);
+  for (let i = 0; i < 32; i++) assert.equal((await login(phone, "right pass 1", "10.9.0.2")).status, 200, `sign-in ${i + 1}`);
+});
+
+test("ten wrong admin passwords lock the address, not the admin", { skip }, async () => {
+  const attempt = (password, ip) => call("POST", "/api/admin/login", { ip, body: { username: "admin", password } });
+  const burst = await Promise.all(Array.from({ length: 25 }, (_, i) => attempt(`guess ${i}`, "10.9.0.3")));
+  assert.equal(burst.filter((r) => r.status === 401).length, 10);
+  assert.equal(burst.filter((r) => r.status === 429).length, 15);
+  assert.equal((await attempt("admin-test-pass", "10.9.0.3")).status, 429);
+  assert.equal((await attempt("admin-test-pass", "10.9.0.4")).status, 200, "from another address");
+});
+
+test("guesses from many addresses slow admin sign-in down, and never lock it", { skip }, async () => {
+  const attempt = (password, ip) => call("POST", "/api/admin/login", { ip, body: { username: "admin", password } });
+  await Promise.all(Array.from({ length: 60 }, (_, i) => attempt("guess", `10.8.0.${i}`)));
+  const start = Date.now();
+  assert.equal((await attempt("admin-test-pass", "10.8.1.1")).status, 200);
+  assert.ok(Date.now() - start >= 1900, "it waited");
+});
+
+test("the admin console never receives a password hash, and hears when a number is unknown", { skip }, async () => {
+  const phone = "9000000023";
+  await signup(phone, "some pass 1");
+  for (const [url, body] of [["status", { is_active: false }], ["pro", { pro_sub: 1 }]]) {
+    const r = await admin("PATCH", `/api/admin/users/${phone}/${url}`, body);
+    assert.equal(r.status, 200);
+    assert.doesNotMatch(JSON.stringify(r.data), /scrypt|password|sessions/);
+    assert.equal((await admin("PATCH", `/api/admin/users/9111111111/${url}`, body)).status, 404);
+  }
+  assert.doesNotMatch(JSON.stringify((await admin("GET", "/api/admin/users")).data), /scrypt/);
+  assert.equal((await admin("DELETE", "/api/admin/users/9111111111")).status, 404);
+});
+
+test("a number that is removed and added again does not bring old sessions back", { skip }, async () => {
+  const phone = "9000000024";
+  await admin("POST", "/api/admin/users", { phone, first_name: "Old", ...OFFICIAL });
+  const { data: { token } } = await call("POST", "/api/auth/verify-code", { body: { phone, code: await codeFor(phone) } });
+  assert.equal((await admin("DELETE", `/api/admin/users/${phone}`)).status, 200);
+  assert.equal((await admin("POST", "/api/admin/users", { phone, first_name: "New", ...OFFICIAL })).status, 201);
+  assert.equal((await me(token)).status, 401);
+});
+
+test("deleting a profile clears the person's questions and keeps the spend", { skip }, async () => {
+  for (const [phone, remove] of [
+    ["9000000025", (token) => call("DELETE", "/api/profile", { token })],
+    ["9000000026", () => admin("DELETE", "/api/admin/users/9000000026")],
+  ]) {
+    const { data: { token } } = await signup(phone, "some pass 1");
+    const [{ id }] = await sql(`INSERT INTO chat_audit (phone, status, asked, searched, cost_usd)
+      VALUES ($1, 'answered', 'My suspension?', '{"lang":"en"}', 0.01) RETURNING id`, [`91${phone}`]);
+    assert.equal((await remove(token)).status, 200);
+    const [row] = await sql("SELECT phone, asked, searched, cost_usd::float AS cost FROM chat_audit WHERE id = $1", [id]);
+    assert.deepEqual(row, { phone: null, asked: null, searched: null, cost: 0.01 });
+  }
+});
+
+test("the health check asks the database", { skip }, async () => {
+  const r = await call("GET", "/api/health");
+  assert.equal(r.status, 200);
+  assert.equal(r.data.databaseConnected, true);
 });

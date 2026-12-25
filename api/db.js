@@ -23,6 +23,23 @@ export async function query(text, params) {
   return rows;
 }
 
+/** Runs `work(query)` in one transaction: all of it is saved, or none of it. */
+export async function transaction(work) {
+  if (!pool) throw new Error("DATABASE_URL is not set.");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await work(async (text, params) => (await client.query(text, params)).rows);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // Applies each db/migrations/NNN_name.sql once, in name order, each in its own
 // transaction. An advisory lock keeps two starting containers from racing.
 export async function migrate(dir) {

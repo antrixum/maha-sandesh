@@ -384,3 +384,35 @@ test("a Wrong answer appears in admin with its question and sources, and can be 
   await call("POST", `/api/chat/messages/${answerId}/feedback`, { token: a.token, body: { rating: null } });
   assert.equal((await sql("SELECT count(*)::int AS n FROM chat_feedback WHERE message_id = $1", [answerId]))[0].n, 0);
 });
+
+test("a burst of questions is answered once", { skip }, async () => {
+  const { phone, token } = await newUser();
+  const all = await Promise.all(Array.from({ length: 8 }, () => call("POST", "/api/chat/ask", { token, body: { question: "slow burst?" } })));
+  assert.equal(all.filter((r) => r.status === 200).length, 1);
+  assert.equal(all.filter((r) => r.data?.code === "busy").length, 7);
+  assert.equal((await sql("SELECT 1 FROM chat_audit WHERE phone = $1", [`91${phone}`])).length, 1);
+});
+
+test("deleting the conversation while its answer is written still counts the answer, without the words", { skip }, async () => {
+  const { phone, token } = await newUser();
+  const asking = call("POST", "/api/chat/ask", { token, body: { question: "slow private question?" } });
+  let row;
+  for (let i = 0; i < 50 && !row; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+    [row] = await sql("SELECT id FROM chat_conversations WHERE phone = $1", [`91${phone}`]);
+  }
+  assert.equal((await call("DELETE", `/api/chat/conversations/${row.id}`, { token })).status, 200);
+  const r = await asking;
+  assert.equal(r.events.at(-1).code, "deleted");
+  const [audit] = await sql("SELECT status, asked, searched, answer_id, cost_usd::float AS cost FROM chat_audit WHERE phone = $1", [`91${phone}`]);
+  assert.deepEqual(audit, { status: "answered", asked: null, searched: null, answer_id: null, cost: 0.0123 });
+  assert.equal((await call("GET", "/api/chat/status", { token })).data.used, 1, "it counts toward the daily limit");
+});
+
+test("after a refused question the next one is not called busy", { skip }, async () => {
+  const { token } = await newUser();
+  await sql("UPDATE app_settings SET value = 'false' WHERE key = 'chat.enabled'");
+  assert.equal((await call("POST", "/api/chat/ask", { token, body: { question: "Pension?" } })).status, 503);
+  await sql("UPDATE app_settings SET value = 'true' WHERE key = 'chat.enabled'");
+  assert.equal((await call("POST", "/api/chat/ask", { token, body: { question: "Pension?" } })).events.at(-1).type, "answer");
+});

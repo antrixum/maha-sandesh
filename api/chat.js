@@ -397,19 +397,21 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     if (scope !== null && (typeof scope !== "string" || !SCOPE.test(scope))) return res.status(400).json({ error: "Choose where to search again.", code: "scope" });
     const phone = req.userPhone;
     if (busy.has(phone)) return res.status(409).json({ error: "Your last question is still being answered. Please wait for it.", code: "busy" });
+    busy.add(phone); // before the first await, or parallel questions all pass the check above
     let allowed;
     try {
       allowed = await access(phone);
     } catch (err) {
+      busy.delete(phone);
       console.error("chat access error:", err);
       return res.status(500).json({ error: "The chat could not be checked. Please try again." });
     }
     if (!allowed.ok) {
+      busy.delete(phone);
       return res.status(allowed.code === "chat_off" ? 503 : 429).json({
         error: allowed.error, code: allowed.code, used: allowed.used, limit: allowed.limit, left: allowed.left, resets_at: allowed.resets_at,
       });
     }
-    busy.add(phone);
     try {
       await answerQuestion(req, res, phone, question, allowed, scope);
     } finally {
@@ -422,6 +424,7 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     let history = [];
     let created = false;
     let asked;
+    let audit;
     let profile = null;
     try {
       if (req.body?.everyone !== true) { // "Search all departments": this once, as anyone
@@ -448,9 +451,15 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
         [conversation.id, question]);
       await query("UPDATE chat_conversations SET updated_at = now(), scope = $2 WHERE id = $1", [conversation.id, scope]);
       conversation.scope = scope;
+      // Written before any money is spent and filled in afterwards, so nothing that happens
+      // meanwhile (the conversation deleted, a restart) leaves an answer uncounted.
+      [audit] = await query(
+        `INSERT INTO chat_audit (phone, conversation_id, question_id, status, error) VALUES ($1, $2, $3, 'error', 'not finished') RETURNING id`,
+        [phone, conversation.id, asked.id]);
     } catch (err) {
       console.error("chat ask error:", err);
       if (created && conversation) await query("DELETE FROM chat_conversations WHERE id = $1", [conversation.id]).catch(() => {});
+      else if (asked) await query("DELETE FROM chat_messages WHERE id = $1", [asked.id]).catch(() => {});
       return res.status(500).json({ error: "Your question could not be saved. Please try again." });
     }
 
@@ -493,33 +502,42 @@ export function registerChat(app, { query, requireUser, verifyAdminSession, know
     try {
       if (failure || !result) {
         console.error("chat answer failed:", failure);
+        await query(
+          `UPDATE chat_audit SET error = $2, models = $3, prompts = $4, input_tokens = $5, output_tokens = $6, cost_usd = $7, latency_ms = $8 WHERE id = $1`,
+          [audit.id, String(failure).slice(0, 500), usage?.models || {}, usage?.prompts || [],
+            usage?.input_tokens ?? null, usage?.output_tokens ?? null, usage?.cost_usd ?? null, Date.now() - started]);
         // The question goes too, so the conversation shows no question without an answer.
         await query("DELETE FROM chat_messages WHERE id = $1", [asked.id]);
         if (created) await query("DELETE FROM chat_conversations WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE conversation_id = $1)", [conversation.id]);
-        await query(
-          `INSERT INTO chat_audit (phone, conversation_id, status, error, models, prompts, input_tokens, output_tokens, cost_usd, latency_ms)
-           VALUES ($1, $2, 'error', $3, $4, $5, $6, $7, $8, $9)`,
-          [phone, created ? null : conversation.id, String(failure).slice(0, 500), usage?.models || {}, usage?.prompts || [],
-            usage?.input_tokens ?? null, usage?.output_tokens ?? null, usage?.cost_usd ?? null, Date.now() - started]);
         send({ type: "error", error: FAILED, code: "failed", conversation_deleted: created });
         return res.end();
       }
       usage = result.usage || {};
       const answer = storedAnswer(result);
-      const [reply] = await query(
-        "INSERT INTO chat_messages (conversation_id, role, text, answer) VALUES ($1, 'assistant', $2, $3) RETURNING id, role, text, answer, created_at",
-        [conversation.id, String(result.text || ""), answer]);
-      await query("UPDATE chat_conversations SET updated_at = now() WHERE id = $1", [conversation.id]);
+      // Counted first. The person's words are kept only while the conversation is there.
       await query(
-        `INSERT INTO chat_audit (phone, conversation_id, question_id, answer_id, status, asked, searched, found_grs, passage_ids,
-                                 cited_grs, rewritten, dropped, models, prompts, input_tokens, output_tokens, cost_usd, latency_ms)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid[], $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
-        [phone, conversation.id, asked.id, reply.id, result.status, result.asked || question,
+        `UPDATE chat_audit SET status = $2, error = NULL,
+                asked = CASE WHEN conversation_id IS NULL THEN NULL ELSE $3 END,
+                searched = CASE WHEN conversation_id IS NULL THEN NULL ELSE $4::jsonb END,
+                found_grs = $5, passage_ids = $6::uuid[], cited_grs = $7, rewritten = $8, dropped = $9, models = $10, prompts = $11,
+                input_tokens = $12, output_tokens = $13, cost_usd = $14, latency_ms = $15
+         WHERE id = $1`,
+        [audit.id, result.status, result.asked || question,
           result.searched ? { ...result.searched, scope: result.scope || null, personal: result.personal?.unit || null } : null,
           result.found_grs || [], answer.sources.map((s) => s.passage_id).filter((id) => UUID.test(String(id))),
           [...new Set(answer.sources.map((s) => s.gr_number))], Boolean(result.rewritten), (result.dropped || []).length,
           usage.models || {}, usage.prompts || [], usage.input_tokens ?? null, usage.output_tokens ?? null,
           usage.cost_usd ?? null, Date.now() - started]);
+      const [reply] = await query( // no row if the conversation was deleted while the answer was written
+        `INSERT INTO chat_messages (conversation_id, role, text, answer)
+         SELECT id, 'assistant', $2, $3 FROM chat_conversations WHERE id = $1 RETURNING id, role, text, answer, created_at`,
+        [conversation.id, String(result.text || ""), answer]);
+      if (!reply) {
+        send({ type: "error", error: "This conversation was deleted.", code: "deleted", conversation_deleted: true });
+        return res.end();
+      }
+      await query("UPDATE chat_audit SET answer_id = $2 WHERE id = $1", [audit.id, reply.id]);
+      await query("UPDATE chat_conversations SET updated_at = now() WHERE id = $1", [conversation.id]);
       send({ type: "answer", message: toMessage(reply) });
     } catch (err) {
       console.error("chat save error:", err);

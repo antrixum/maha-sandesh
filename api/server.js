@@ -17,7 +17,7 @@ dotenv.config({ path: path.join(__dirname, ".env") });
 dotenv.config({ path: path.join(__dirname, "..", ".env") });
 
 // After dotenv: db.js reads DATABASE_URL when it is first imported.
-const { dbReady, migrate, query } = await import("./db.js");
+const { dbReady, migrate, query, transaction } = await import("./db.js");
 import { AttemptLimiter, hashPassword, passwordProblem, verifyPassword } from "./auth.js";
 import { registerChat } from "./chat.js";
 
@@ -39,7 +39,8 @@ app.use((req, res, next) => {
   next();
 });
 
-// Health check for Render / uptime monitoring
+// Is the process up? Docker's own check: it leaves the database out, because restarting
+// the API does not mend Postgres. /api/health is the one that checks the database.
 app.get("/health", (req, res) => {
   res.status(200).json({
     status: "ok",
@@ -92,21 +93,18 @@ async function upsertUserRecord(payload) {
 // API Endpoints
 // -----------------------------------------------------------------------------
 
-// Health check
-app.get("/health", (req, res) => {
-  res.json({
-    status: "ok",
+// For monitors and the deploy check: 503 unless the database answers within 2 seconds.
+app.get("/api/health", async (req, res) => {
+  let timer;
+  const connected = dbReady && await Promise.race([
+    query("SELECT 1").then(() => true, () => false),
+    new Promise((r) => { timer = setTimeout(r, 2000, false); }),
+  ]);
+  clearTimeout(timer);
+  res.status(connected ? 200 : 503).json({
+    status: connected ? "ok" : "error",
     service: "gr-portal-web-service",
-    databaseConnected: dbReady,
-    timestamp: new Date().toISOString(),
-  });
-});
-
-app.get("/api/health", (req, res) => {
-  res.json({
-    status: "ok",
-    service: "gr-portal-web-service",
-    databaseConnected: dbReady,
+    databaseConnected: connected,
     timestamp: new Date().toISOString(),
   });
 });
@@ -199,6 +197,17 @@ async function restartSessions(phone) {
   return issueUserToken(phone, now);
 }
 
+// Deletes a profile, for the person or an admin. Conversations and feedback go with the row;
+// the chat's audit rows stay for limits and spend, without the person's words. Returns
+// whether there was one.
+async function deleteUser(last10) {
+  const phones = getPhoneVariants(last10);
+  return transaction(async (run) => {
+    await run("UPDATE chat_audit SET asked = NULL, searched = NULL WHERE phone = ANY($1)", [phones]);
+    return (await run("DELETE FROM users WHERE phone = ANY($1) RETURNING phone", [phones])).length > 0;
+  });
+}
+
 function maskPhone(phone10) {
   return `${phone10.slice(0, 2)}XXX XX${phone10.slice(-3)}`;
 }
@@ -274,6 +283,9 @@ function lockedUntil(phone) {
   return until;
 }
 
+// Code requests per address: 30 an hour, across numbers (an office can share one address).
+const CODE_REQUESTS_BY_IP = new AttemptLimiter({ max: 30, windowMs: 60 * 60 * 1000, lockMs: 60 * 60 * 1000 });
+
 // Ask for a sign-in code. There is no sign-up: admins add people (POST /api/admin/users).
 app.post("/api/auth/request-code", async (req, res) => {
   try {
@@ -293,6 +305,11 @@ app.post("/api/auth/request-code", async (req, res) => {
       return res.status(503).json({ error: "The database is not connected. Please try again later." });
     }
 
+    if (CODE_REQUESTS_BY_IP.lockedUntil(req.ip)) {
+      return res.status(429).json({ error: "Too many codes were asked for from this connection. Try again in an hour.", code: "too_many" });
+    }
+    CODE_REQUESTS_BY_IP.fail(req.ip);
+
     if (!(await findUserByPhone(last10))) {
       return res.status(404).json({ error: "This number is not registered. Ask your administrator to add it.", code: "not_found" });
     }
@@ -309,6 +326,14 @@ app.post("/api/auth/request-code", async (req, res) => {
     }
 
     const code = String(randomBytes(4).readUInt32BE(0) % 1000000).padStart(6, "0");
+    // Recorded before sending, which can take 45 seconds: requests meanwhile must see it, or
+    // each sends another message. It stays if sending fails, because the message may still arrive.
+    PENDING_CODES.set(standardPhone, {
+      hash: hashCode(standardPhone, code),
+      expiresAt: now + CODE_TTL_MS,
+      tries: 0,
+      sentAt: [...recent, now],
+    });
     const sent = await sendCodeViaWorker(standardPhone, code);
     if (!sent.ok) {
       console.error(`Sign-in code not sent (${sent.reason})`);
@@ -317,13 +342,6 @@ app.post("/api/auth/request-code", async (req, res) => {
         code: "sender_down",
       });
     }
-
-    PENDING_CODES.set(standardPhone, {
-      hash: hashCode(standardPhone, code),
-      expiresAt: now + CODE_TTL_MS,
-      tries: 0,
-      sentAt: [...recent, now],
-    });
 
     res.json({ success: true, sent_to: `+91 ${maskPhone(last10)}`, resend_in: CODE_RESEND_MS / 1000, expires_in: CODE_TTL_MS / 1000 });
   } catch (err) {
@@ -439,13 +457,24 @@ app.post("/api/auth/login-password", async (req, res) => {
     if (until) return lockedAnswer(res, until);
     if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
 
-    const user = await findUserByPhone(last10);
-    if (!(await verifyPassword(password.slice(0, 1024), user?.password_hash))) {
-      const lock = PASSWORD_TRIES.fail(standardPhone) || PASSWORD_TRIES_BY_IP.fail(req.ip);
+    // Counted before the slow check, both ways, and taken back if the password is right.
+    const locks = [PASSWORD_TRIES.fail(standardPhone), PASSWORD_TRIES_BY_IP.fail(req.ip)];
+    let user, right;
+    try {
+      user = await findUserByPhone(last10);
+      right = await verifyPassword(password.slice(0, 1024), user?.password_hash);
+    } catch (err) { // our failure, not a wrong password
+      PASSWORD_TRIES.refund(standardPhone);
+      PASSWORD_TRIES_BY_IP.refund(req.ip);
+      throw err;
+    }
+    if (!right) {
+      const lock = Math.max(...locks);
       if (lock) return lockedAnswer(res, lock);
       return res.status(401).json({ error: "The number or password is wrong.", code: "wrong_password" });
     }
     PASSWORD_TRIES.succeed(standardPhone);
+    PASSWORD_TRIES_BY_IP.refund(req.ip);
     res.json({ success: true, token: issueUserToken(user.phone), user: toPublicUser(user) });
   } catch (err) {
     console.error("login-password error:", err);
@@ -466,8 +495,8 @@ app.post("/api/me/password", requireUser, async (req, res) => {
     if (user.password_hash) {
       const until = PASSWORD_TRIES.lockedUntil(user.phone);
       if (until) return lockedAnswer(res, until);
+      const lock = PASSWORD_TRIES.fail(user.phone); // cleared below if it is right
       if (!(await verifyPassword(String(current_password || "").slice(0, 1024), user.password_hash))) {
-        const lock = PASSWORD_TRIES.fail(user.phone);
         if (lock) return lockedAnswer(res, lock);
         // 400, not 401: the session is fine, and the portal signs people out on a 401.
         return res.status(400).json({ error: "Your current password is wrong.", code: "wrong_password" });
@@ -647,7 +676,7 @@ app.delete("/api/profile", requireUser, async (req, res) => {
     }
 
     if (!dbReady) return res.status(503).json({ error: "The database is not connected. Please try again later." });
-    await query("DELETE FROM users WHERE phone = ANY($1)", [getPhoneVariants(last10)]);
+    await deleteUser(last10);
 
     res.json({ success: true, message: "Profile deleted successfully." });
   } catch (err) {
@@ -700,11 +729,22 @@ function verifyAdminSession(req, res, next) {
   next();
 }
 
+// Wrong admin passwords: 10 from one address lock that address for 15 minutes. Across all
+// addresses nothing locks, or anyone could keep the admins out: from 50 wrong ones in 15
+// minutes every answer waits 2 seconds, and the log says so.
+const ADMIN_TRIES_BY_IP = new AttemptLimiter({ max: 10, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 });
+const ADMIN_TRIES_ALL = new AttemptLimiter({ max: 50, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 });
+
 // Admin Login
-app.post("/api/admin/login", (req, res) => {
+app.post("/api/admin/login", async (req, res) => {
   try {
     if (!ADMIN_LOGIN_ENABLED) {
       return res.status(503).json({ error: "Admin login is not configured on this server." });
+    }
+
+    const until = ADMIN_TRIES_BY_IP.lockedUntil(req.ip);
+    if (until) {
+      return res.status(429).json({ error: "Too many wrong attempts. Try again in 15 minutes.", code: "locked", locked_until: new Date(until).toISOString() });
     }
 
     const { username, password } = req.body || {};
@@ -714,10 +754,17 @@ app.post("/api/admin/login", (req, res) => {
     const isValidUser = safeEqual(inputUser, ADMIN_USER.toLowerCase());
     const isValidPass = safeEqual(inputPass, ADMIN_PASS);
 
-    if (!isValidUser || !isValidPass) {
+    const ok = isValidUser && isValidPass;
+    if (!ok) { // counted before the wait below, so parallel guesses can't slip past
+      if (ADMIN_TRIES_BY_IP.fail(req.ip)) console.warn(`Admin login: too many wrong attempts, ${req.ip} is locked out for 15 minutes.`);
+      if (ADMIN_TRIES_ALL.fail("all")) console.warn("Admin login: 50 or more wrong attempts in 15 minutes, from all addresses together.");
+    }
+    if (ADMIN_TRIES_ALL.lockedUntil("all")) await new Promise((r) => setTimeout(r, 2000));
+    if (!ok) {
       return res.status(401).json({ error: "Invalid administrator credentials." });
     }
 
+    ADMIN_TRIES_BY_IP.succeed(req.ip);
     const token = generateAdminToken();
     const adminProfile = {
       username: ADMIN_USER,
@@ -882,6 +929,7 @@ app.post("/api/admin/users", verifyAdminSession, async (req, res) => {
     const last10 = digits.slice(-10);
     if (await findUserByPhone(last10)) return res.status(409).json({ error: "This number is already a subscriber.", code: "exists" });
     await upsertUserRecord({ phone: `91${last10}`, first_name: fn, last_name: ln, full_name: `${fn} ${ln}`.trim(), ...persona });
+    await restartSessions(`91${last10}`); // tokens from an earlier, deleted profile of this number stay ended
     res.status(201).json({ success: true });
   } catch (err) {
     console.error("Admin add subscriber error:", err);
@@ -921,10 +969,11 @@ app.patch("/api/admin/users/:phone/status", verifyAdminSession, async (req, res)
 
     if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
     const updated = await query(
-      "UPDATE users SET is_active = $1 WHERE phone = ANY($2) RETURNING *",
+      "UPDATE users SET is_active = $1 WHERE phone = ANY($2) RETURNING phone",
       [is_active, getPhoneVariants(last10)],
     );
-    res.json({ success: true, updated });
+    if (!updated.length) return res.status(404).json({ error: "Nobody has this number." });
+    res.json({ success: true });
   } catch (err) {
     console.error("Admin toggle status error:", err);
     res.status(500).json({ error: err.message || "Could not update subscriber status." });
@@ -942,7 +991,7 @@ app.delete("/api/admin/users/:phone", verifyAdminSession, async (req, res) => {
     }
 
     if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
-    await query("DELETE FROM users WHERE phone = ANY($1)", [getPhoneVariants(last10)]);
+    if (!(await deleteUser(last10))) return res.status(404).json({ error: "Nobody has this number." });
 
     res.json({ success: true, message: "Subscriber removed successfully." });
   } catch (err) {
@@ -966,10 +1015,11 @@ app.patch("/api/admin/users/:phone/pro", verifyAdminSession, async (req, res) =>
 
     if (!dbReady) return res.status(503).json({ error: "Database service not connected." });
     const updated = await query(
-      "UPDATE users SET pro_sub = $1 WHERE phone = ANY($2) RETURNING *",
+      "UPDATE users SET pro_sub = $1 WHERE phone = ANY($2) RETURNING phone",
       [newProVal, getPhoneVariants(last10)],
     );
-    res.json({ success: true, pro_sub: newProVal, updated });
+    if (!updated.length) return res.status(404).json({ error: "Nobody has this number." });
+    res.json({ success: true, pro_sub: newProVal });
   } catch (err) {
     console.error("Admin toggle pro error:", err);
     res.status(500).json({ error: err.message || "Could not update pro subscription." });
@@ -1505,7 +1555,7 @@ if (dbReady) {
 }
 
 // Start Server — bind 0.0.0.0 for container networking
-app.listen(PORT, "0.0.0.0", () => {
+const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`====================================================`);
   console.log(`  Maharashtra GR Portal API Service`);
   console.log(`  Running on: http://0.0.0.0:${PORT}`);
@@ -1514,3 +1564,16 @@ app.listen(PORT, "0.0.0.0", () => {
   console.log(`  Web app: ${SERVE_WEB ? WEB_DIR : "not served (API only)"}`);
   console.log(`====================================================`);
 });
+
+// A deploy sends SIGTERM: take no new requests, let open ones finish (a chat answer above
+// all), then stop. Docker kills the container after its own limit, 10 s unless the compose
+// file says otherwise, so SHUTDOWN_GRACE_MS must stay below that.
+const SHUTDOWN_GRACE_MS = Number(process.env.SHUTDOWN_GRACE_MS) || 8000;
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.once(signal, () => {
+    console.log(`${signal}: finishing open requests, for up to ${SHUTDOWN_GRACE_MS / 1000} s`);
+    server.close(() => process.exit(0));
+    server.closeIdleConnections();
+    setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS).unref();
+  });
+}
